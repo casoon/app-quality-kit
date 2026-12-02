@@ -1,5 +1,5 @@
 use anyhow::{Context, Result, bail};
-use aqk_core::automated::{AutomatedDriver, run_automated_scenario};
+use aqk_core::automated::{AutomatedDriver, run_automated_scenario_with};
 use aqk_core::doctor::{DiagnosticStatus, run_doctor};
 use aqk_core::models::{
     CheckOutcome, CheckResult, ExecutionMode, Finding, FindingStatus, RunRecord, Severity,
@@ -128,6 +128,9 @@ enum ScenarioAction {
         automated: bool,
         #[arg(long, value_enum, default_value = "webdriverio")]
         driver: DriverArg,
+        /// With --automated: start no session, record every check as not_checked
+        #[arg(long)]
+        dry_run: bool,
     },
 }
 
@@ -275,6 +278,7 @@ fn main() -> Result<()> {
                 guided,
                 automated,
                 driver,
+                dry_run,
             } => {
                 let kit_root = find_kit_root();
                 if automated && !guided {
@@ -285,7 +289,8 @@ fn main() -> Result<()> {
                         DriverArg::Webdriverio => AutomatedDriver::WebdriverIo,
                         DriverArg::Playwright => AutomatedDriver::Playwright,
                     };
-                    let run = run_automated_scenario(&kr, &cwd, &proj, &sc, drv)?;
+                    let dry = dry_run || std::env::var("AQK_DRY_RUN").is_ok_and(|v| v == "1");
+                    let run = run_automated_scenario_with(&kr, &cwd, &proj, &sc, drv, dry)?;
                     let saved = save_run(&cwd, &run)?;
                     println!("Automated run {} ({})", run.run_id, drv.as_str());
                     println!(

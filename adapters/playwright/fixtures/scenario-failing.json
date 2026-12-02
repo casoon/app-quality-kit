@@ -1,0 +1,12 @@
+{
+  "id": "fixture-failing",
+  "title": "Deliberately failing checks",
+  "objective": "Prove the adapter reports failures: wrong text, and axe violations on bad.html.",
+  "steps": [
+    { "action": "navigate", "value": "bad.html" }
+  ],
+  "assertions": [
+    { "id": "wrong-heading", "type": "text_equals", "target": { "selector": "h1" }, "value": "Nope" },
+    { "id": "a11y", "type": "a11y_no_violations" }
+  ]
+}

@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AQK fixture</title>
+    <style>
+      a,
+      button,
+      input {
+        display: inline-block;
+        min-width: 44px;
+        min-height: 44px;
+        margin: 8px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Records</h1>
+      <a href="bad.html">Broken page</a>
+      <form id="form">
+        <label for="name">Name</label>
+        <input id="name" name="name" required />
+        <button type="submit">Add</button>
+      </form>
+      <ul id="list" aria-label="Records">
+        <li>First</li>
+      </ul>
+      <p id="status" role="status"></p>
+    </main>
+    <script>
+      document.getElementById("form").addEventListener("submit", (e) => {
+        e.preventDefault();
+        const input = document.getElementById("name");
+        const li = document.createElement("li");
+        li.textContent = input.value;
+        document.getElementById("list").appendChild(li);
+        document.getElementById("status").textContent = "Saved";
+        input.value = "";
+      });
+    </script>
+  </body>
+</html>

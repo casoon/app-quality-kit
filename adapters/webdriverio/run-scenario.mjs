@@ -29,7 +29,7 @@ for (let i = 0; i < (scenario.steps || []).length; i++) {
     title: `Step ${i + 1}: ${step.action}`,
     outcome: "not_checked",
     note: !hasWdio
-      ? "@wdio/cli not installed in adapters/webdriverio (run `npm install` to enable live Tauri execution)."
+      ? "@wdio/cli not installed in adapters/webdriverio; live execution is not implemented in this adapter yet (preview), so installing it would not change this result."
       : dryRun
         ? "Dry-run mode active; live WebdriverIO session not started."
         : "Live WebdriverIO execution is not implemented yet (preview).",

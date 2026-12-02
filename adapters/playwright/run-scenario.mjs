@@ -1,10 +1,25 @@
 #!/usr/bin/env node
 /**
- * AQK Playwright + axe-core scenario runner bridge.
- * Emits CheckResult[] JSON. Missing dependencies always produce `not_checked`.
+ * AQK Playwright + axe-core scenario runner.
+ *
+ * Reads a scenario from AQK_SCENARIO_JSON, drives a Chromium browser against AQK_APP_URL
+ * and writes CheckResult[] JSON to stdout (the contract `aqk` reads).
+ *
+ * Rules (AGENTS.md): never report `passed` without evaluating; whatever cannot be evaluated
+ * here is `not_checked` with a note saying why.
+ *
+ * Environment:
+ *   AQK_SCENARIO_JSON  scenario as JSON (required)
+ *   AQK_APP_URL        base URL of the running web app (default http://localhost:1420)
+ *   AQK_PROJECT_ROOT   project directory; evidence goes to <root>/.aqk/runs/evidence/
+ *   AQK_DRY_RUN=1      do not start a browser; everything is `not_checked`
+ *
+ * axe impact -> AQK severity: critical -> critical, serious -> major, moderate -> minor,
+ * minor -> improvement.
  */
-import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const raw = process.env.AQK_SCENARIO_JSON;
 if (!raw) {
@@ -13,33 +28,382 @@ if (!raw) {
 }
 
 const scenario = JSON.parse(raw);
-const hasPw = existsSync(join(process.cwd(), "node_modules", "@playwright", "test"));
 const category = scenario.category || "functional";
+const adapterDir = dirname(fileURLToPath(import.meta.url));
+const baseUrl = process.env.AQK_APP_URL || "http://localhost:1420";
+const dryRun = process.env.AQK_DRY_RUN === "1";
+const steps = scenario.steps || [];
+const assertions = scenario.assertions || [];
 
-const results = (scenario.steps || []).map((step, i) => ({
-  id: `step-${String(i + 1).padStart(2, "0")}`,
-  category,
-  title: `Step ${i + 1}: ${step.action}`,
-  outcome: "not_checked",
-  note: !hasPw
-    ? "@playwright/test not installed in adapters/playwright (run `npm install` to enable live execution)."
-    : "Dry-run mode active; live Playwright browser session not started.",
-  evidence: [],
-}));
+const IMPACT_TO_SEVERITY = {
+  critical: "critical",
+  serious: "major",
+  moderate: "minor",
+  minor: "improvement",
+};
 
-for (const a of scenario.assertions || []) {
-  const id = typeof a === "string" ? a : a.id || "assertion";
-  const isA11y = typeof a === "object" && a.type === "a11y_no_violations";
-  results.push({
-    id: `assert-${id}`,
-    category: isA11y ? "accessibility" : category,
-    title: isA11y ? `axe-core accessibility check: ${id}` : `Assertion: ${id}`,
-    outcome: "not_checked",
-    note: isA11y
-      ? "Requires @axe-core/playwright against a live page."
-      : "Awaiting live Playwright session.",
-    evidence: [],
-  });
+const stepId = (i) => `step-${String(i + 1).padStart(2, "0")}`;
+const assertId = (a, i) => `assert-${typeof a === "string" ? a : a.id || i + 1}`;
+
+function firstLine(e) {
+  return String(e && e.message ? e.message : e).split("\n")[0];
 }
 
-process.stdout.write(JSON.stringify(results, null, 2));
+function stepResult(i, outcome, note, evidence = []) {
+  return {
+    id: stepId(i),
+    category,
+    title: `Step ${i + 1}: ${steps[i].action}`,
+    outcome,
+    note,
+    evidence,
+  };
+}
+
+function assertionResult(a, i, outcome, note, evidence = []) {
+  const id = typeof a === "string" ? a : a.id || `assertion-${i + 1}`;
+  const isA11y = typeof a === "object" && a.type === "a11y_no_violations";
+  return {
+    id: assertId(a, i),
+    category: isA11y ? "accessibility" : category,
+    title: isA11y ? `axe-core accessibility check: ${id}` : `Assertion: ${id}`,
+    outcome,
+    note,
+    evidence,
+  };
+}
+
+function emit(results) {
+  process.stdout.write(JSON.stringify(results, null, 2));
+}
+
+function allNotChecked(reason) {
+  return [
+    ...steps.map((_, i) => stepResult(i, "not_checked", reason)),
+    ...assertions.map((a, i) => assertionResult(a, i, "not_checked", reason)),
+  ];
+}
+
+if (dryRun) {
+  const hasPw = existsSync(join(adapterDir, "node_modules", "@playwright", "test"));
+  emit(
+    allNotChecked(
+      hasPw
+        ? "Dry run requested (--dry-run / AQK_DRY_RUN=1); no browser session started."
+        : "@playwright/test not installed in adapters/playwright (run `npm install` there to enable live execution); dry run.",
+    ),
+  );
+  process.exit(0);
+}
+
+let chromium;
+let AxeBuilder = null;
+try {
+  ({ chromium } = await import("@playwright/test"));
+} catch {
+  emit(allNotChecked("@playwright/test is not installed in adapters/playwright (run `npm install` there)."));
+  process.exit(0);
+}
+try {
+  AxeBuilder = (await import("@axe-core/playwright")).default;
+} catch {
+  // axe assertions become not_checked below
+}
+
+let browser;
+try {
+  browser = await chromium.launch();
+} catch (e) {
+  emit(
+    allNotChecked(
+      `Could not launch Chromium (run \`npx playwright install chromium\` in adapters/playwright): ${firstLine(e)}`,
+    ),
+  );
+  process.exit(0);
+}
+
+const context = await browser.newContext();
+const page = await context.newPage();
+const consoleErrors = [];
+page.on("console", (m) => {
+  if (m.type() === "error") consoleErrors.push(m.text());
+});
+page.on("pageerror", (e) => consoleErrors.push(`Uncaught: ${firstLine(e)}`));
+
+const evidenceDir = join(
+  process.env.AQK_PROJECT_ROOT || process.cwd(),
+  ".aqk",
+  "runs",
+  "evidence",
+  scenario.id || "scenario",
+);
+function writeEvidence(name, content) {
+  mkdirSync(evidenceDir, { recursive: true });
+  const p = join(evidenceDir, name);
+  writeFileSync(p, content);
+  return p;
+}
+
+// ---- target resolution -------------------------------------------------------------------
+
+function locateAll(target) {
+  if (target == null) throw new Error("target required");
+  if (typeof target === "string") return byLabelOrText(target);
+  if (target.test_id) return page.getByTestId(target.test_id);
+  if (target.selector) return page.locator(target.selector);
+  if (target.role) {
+    const name = target.label || target.text;
+    return page.getByRole(target.role, name ? { name } : {});
+  }
+  if (target.label) return byLabelOrText(target.label);
+  if (target.text) return page.getByText(target.text);
+  throw new Error("empty target");
+}
+
+function byLabelOrText(s) {
+  return page
+    .getByLabel(s)
+    .or(page.getByRole("button", { name: s }))
+    .or(page.getByRole("link", { name: s }))
+    .or(page.getByText(s, { exact: true }));
+}
+
+const locate = (target) => locateAll(target).first();
+
+// ---- condition evaluation ----------------------------------------------------------------
+// Shared by step `expect` and scenario assertions. Returns {outcome, note, evidence?}.
+
+const NOT_FEASIBLE = {
+  persisted_after_restart: "Needs an app restart; a browser session cannot restart the application under test.",
+  visual_baseline: "Visual baselines (.aqk/baselines/) are not implemented in the Playwright adapter yet.",
+  command_exit_zero: "Shell commands are not executed by the browser adapter.",
+  custom: "Custom expectations have no machine-evaluable definition.",
+};
+
+async function poll(deadline, check) {
+  for (;;) {
+    const r = await check();
+    if (r.done || Date.now() > deadline) return r;
+    await page.waitForTimeout(100);
+  }
+}
+
+async function evaluate(cond) {
+  const type = cond.type;
+  const timeout = cond.timeout_ms || 5000;
+  const v = cond.value;
+  const pass = (note) => ({ outcome: "passed", note });
+  const fail = (note) => ({ outcome: "failed", note });
+  const skip = (note) => ({ outcome: "not_checked", note });
+  try {
+    switch (type) {
+      case "visible":
+        await locate(cond.target).waitFor({ state: "visible", timeout });
+        return pass("Target is visible.");
+      case "hidden":
+        await locate(cond.target).waitFor({ state: "hidden", timeout });
+        return pass("Target is hidden or absent.");
+      case "text_contains":
+      case "text_equals": {
+        if (v == null) return skip("No expected `value` given.");
+        const loc = locate(cond.target);
+        const want = String(v);
+        const r = await poll(Date.now() + timeout, async () => {
+          const got = ((await loc.textContent({ timeout })) ?? "").trim();
+          return { done: type === "text_equals" ? got === want : got.includes(want), got };
+        });
+        const rel = type === "text_equals" ? "equal to" : "containing";
+        return r.done
+          ? pass(`Text is ${rel} "${want}".`)
+          : fail(`Expected text ${rel} "${want}", got "${r.got.slice(0, 200)}".`);
+      }
+      case "url_contains": {
+        if (v == null) return skip("No expected `value` given.");
+        const r = await poll(Date.now() + timeout, async () => ({ done: page.url().includes(String(v)) }));
+        return r.done ? pass(`URL contains "${v}".`) : fail(`URL "${page.url()}" does not contain "${v}".`);
+      }
+      case "count_equals":
+      case "count_gte": {
+        if (typeof v !== "number") return skip("No numeric `value` given.");
+        const loc = locateAll(cond.target);
+        const r = await poll(Date.now() + timeout, async () => {
+          const n = await loc.count();
+          return { done: type === "count_equals" ? n === v : n >= v, n };
+        });
+        const op = type === "count_equals" ? "==" : ">=";
+        return r.done ? pass(`Count ${r.n} ${op} ${v}.`) : fail(`Count is ${r.n}, expected ${op} ${v}.`);
+      }
+      case "enabled":
+      case "disabled": {
+        const loc = locate(cond.target);
+        await loc.waitFor({ state: "attached", timeout });
+        const en = await loc.isEnabled();
+        return (type === "enabled") === en ? pass(`Target is ${type}.`) : fail(`Target is ${en ? "enabled" : "disabled"}.`);
+      }
+      case "attribute_equals": {
+        if (!cond.attribute) return skip("No `attribute` given.");
+        const got = await locate(cond.target).getAttribute(cond.attribute, { timeout });
+        return got === String(v)
+          ? pass(`Attribute ${cond.attribute} equals "${v}".`)
+          : fail(`Attribute ${cond.attribute} is ${got === null ? "absent" : `"${got}"`}, expected "${v}".`);
+      }
+      case "no_console_errors":
+        return consoleErrors.length === 0
+          ? pass("No console errors or uncaught exceptions observed during the session.")
+          : fail(`${consoleErrors.length} console error(s): ${consoleErrors.slice(0, 3).join(" | ").slice(0, 300)}`);
+      case "a11y_no_violations":
+        return await runAxe();
+      default:
+        return skip(NOT_FEASIBLE[type] || `Unsupported type "${type}".`);
+    }
+  } catch (e) {
+    return fail(`Could not evaluate: ${firstLine(e)}`);
+  }
+}
+
+async function runAxe() {
+  if (!AxeBuilder) {
+    return { outcome: "not_checked", note: "@axe-core/playwright is not installed (run `npm install` in adapters/playwright)." };
+  }
+  const res = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+    .analyze();
+  const ev = writeEvidence(
+    `axe-${Date.now()}.json`,
+    JSON.stringify({ url: res.url, violations: res.violations, incomplete: res.incomplete }, null, 2),
+  );
+  const incomplete = res.incomplete.length
+    ? ` ${res.incomplete.length} rule(s) need manual review (axe "incomplete"); not counted as passed or failed.`
+    : "";
+  if (res.violations.length === 0) {
+    return { outcome: "passed", note: `axe-core ${res.testEngine.version}: no violations for WCAG 2.0-2.2 A/AA rules.${incomplete}`, evidence: [ev] };
+  }
+  const list = res.violations
+    .map((x) => `[${IMPACT_TO_SEVERITY[x.impact] || "minor"}] ${x.id} (${x.nodes.length} node${x.nodes.length === 1 ? "" : "s"})`)
+    .join("; ");
+  return { outcome: "failed", note: `${res.violations.length} violation(s): ${list}.${incomplete}`, evidence: [ev] };
+}
+
+// ---- step execution ----------------------------------------------------------------------
+
+const T = { timeout: 5000 };
+
+async function runStep(step, i) {
+  const t = step.target;
+  const v = step.value;
+  switch (step.action) {
+    case "navigate": {
+      const dest = typeof v === "string" ? v : typeof t === "string" ? t : "";
+      await page.goto(dest ? new URL(dest, baseUrl).href : baseUrl);
+      return;
+    }
+    case "click": return void (await locate(t).click(T));
+    case "double_click": return void (await locate(t).dblclick(T));
+    case "right_click": return void (await locate(t).click({ button: "right", ...T }));
+    case "fill": return void (await locate(t).fill(String(v ?? ""), T));
+    case "clear": return void (await locate(t).clear(T));
+    case "select": return void (await locate(t).selectOption(Array.isArray(v) ? v.map(String) : String(v), T));
+    case "check": return void (await locate(t).check(T));
+    case "uncheck": return void (await locate(t).uncheck(T));
+    case "press":
+      if (t != null) return void (await locate(t).press(String(v), T));
+      return void (await page.keyboard.press(String(v)));
+    case "hover": return void (await locate(t).hover(T));
+    case "scroll":
+      if (t != null) return void (await locate(t).scrollIntoViewIfNeeded(T));
+      return void (await page.mouse.wheel(0, typeof v === "number" ? v : 400));
+    case "wait":
+      if (typeof v === "number") return void (await page.waitForTimeout(v));
+      if (step.expect) return; // the expectation does the waiting
+      throw new Error("wait needs a numeric `value` (ms) or an `expect`");
+    case "upload": return void (await locate(t).setInputFiles(Array.isArray(v) ? v.map(String) : String(v), T));
+    case "resize_window": {
+      const [w, h] = (Array.isArray(v) ? v : String(v).split(/[x,]/)).map(Number);
+      if (!w || !h) throw new Error('resize_window needs a value like "800x600"');
+      return void (await page.setViewportSize({ width: w, height: h }));
+    }
+    case "screenshot":
+      return { evidence: [writeEvidence(`${stepId(i)}.png`, await page.screenshot())] };
+    case "assert":
+      if (!step.expect) throw new Error("assert step needs `expect`");
+      return;
+    default:
+      return { unsupported: true };
+  }
+}
+
+const UNSUPPORTED_ACTION = {
+  open_navigation: "Opening an app navigation is not a browser action; use `click` on the menu target.",
+  restart_app: "The browser adapter cannot restart the application under test.",
+};
+
+function normalizeExpect(e) {
+  if (e == null) return null;
+  if (typeof e === "string") return { type: "custom", description: e };
+  return e;
+}
+
+const results = [];
+let aborted = null;
+
+// Reachability: never run steps against a dead server.
+try {
+  await page.goto(baseUrl, { timeout: 10000 });
+} catch (e) {
+  await browser.close();
+  emit(allNotChecked(`App not reachable at ${baseUrl} (start the dev server or set the project's application.url): ${firstLine(e)}`));
+  process.exit(0);
+}
+
+for (let i = 0; i < steps.length; i++) {
+  const step = steps[i];
+  if (aborted) {
+    results.push(stepResult(i, "not_checked", `Skipped: step ${aborted} failed.`));
+    continue;
+  }
+  let evidence = [];
+  try {
+    const r = await runStep(step, i);
+    if (r && r.unsupported) {
+      results.push(stepResult(i, "not_checked", UNSUPPORTED_ACTION[step.action] || `Action "${step.action}" is not supported by the Playwright adapter.`));
+      continue;
+    }
+    if (r && r.evidence) evidence = r.evidence;
+  } catch (e) {
+    aborted = i + 1;
+    results.push(stepResult(i, "failed", `Action failed: ${firstLine(e)}`));
+    continue;
+  }
+  const exp = normalizeExpect(step.expect);
+  if (!exp) {
+    results.push(stepResult(i, "passed", "Action executed.", evidence));
+    continue;
+  }
+  const ev = await evaluate(exp);
+  if (ev.outcome === "failed") {
+    aborted = i + 1;
+    results.push(stepResult(i, "failed", `Action executed; expectation failed: ${ev.note}`, evidence));
+  } else if (ev.outcome === "passed") {
+    results.push(stepResult(i, "passed", `Action executed; expectation met: ${ev.note}`, [...evidence, ...(ev.evidence || [])]));
+  } else {
+    // Action ran but its expectation could not be evaluated: not a pass.
+    results.push(stepResult(i, "not_checked", `Action executed; expectation not evaluated: ${ev.note}`, evidence));
+  }
+}
+
+for (let i = 0; i < assertions.length; i++) {
+  const a = assertions[i];
+  if (typeof a === "string") {
+    results.push(assertionResult(a, i, "not_checked", "Assertion has no `type`; nothing machine-evaluable."));
+    continue;
+  }
+  if (aborted && a.type !== "no_console_errors") {
+    results.push(assertionResult(a, i, "not_checked", `Not evaluated: step ${aborted} failed, page state is not the one the scenario describes.`));
+    continue;
+  }
+  const ev = await evaluate(a);
+  results.push(assertionResult(a, i, ev.outcome, ev.note, ev.evidence || []));
+}
+
+await browser.close();
+emit(results);

@@ -48,15 +48,38 @@ pub fn run_fixture_reset(project_root: &Path, project: &ProjectConfig) -> Result
     Ok(Some(format!("Fixture reset executed: {cmd_str}")))
 }
 
+/// Dependency that must be installed in `adapters/<driver>/node_modules` for live execution.
+fn adapter_dependency(driver: AutomatedDriver) -> [&'static str; 2] {
+    match driver {
+        AutomatedDriver::Playwright => ["@playwright", "test"],
+        AutomatedDriver::WebdriverIo => ["@wdio", "cli"],
+    }
+}
+
 /// Runs an automated scenario via the configured TypeScript adapter (WebdriverIO or Playwright).
-/// If Node/npx or the adapter dependencies are not available, records checks as `not_checked`
-/// (never simulates a pass).
+/// Live unless `AQK_DRY_RUN=1` is set in the environment; see [`run_automated_scenario_with`].
 pub fn run_automated_scenario(
     kit_root: &Path,
     project_root: &Path,
     project: &ProjectConfig,
     scenario: &Scenario,
     driver: AutomatedDriver,
+) -> Result<RunRecord> {
+    let dry_run = std::env::var("AQK_DRY_RUN").is_ok_and(|v| v == "1");
+    run_automated_scenario_with(kit_root, project_root, project, scenario, driver, dry_run)
+}
+
+/// Runs an automated scenario via the configured TypeScript adapter.
+/// With `dry_run`, or when the adapter's dependencies are not installed, the adapter does not
+/// start a session and every check is `not_checked`; the same holds if Node is missing.
+/// A pass is never simulated.
+pub fn run_automated_scenario_with(
+    kit_root: &Path,
+    project_root: &Path,
+    project: &ProjectConfig,
+    scenario: &Scenario,
+    driver: AutomatedDriver,
+    dry_run: bool,
 ) -> Result<RunRecord> {
     let run_id = format!(
         "run-{}-{}",
@@ -121,13 +144,23 @@ pub fn run_automated_scenario(
         });
     } else {
         let scenario_json = serde_json::to_string(scenario)?;
-        let output = Command::new("node")
-            .arg(&runner_script)
+        let deps_installed = adapter_dependency(driver)
+            .iter()
+            .fold(adapter_dir.join("node_modules"), |p, part| p.join(part))
+            .is_dir();
+        let mut cmd = Command::new("node");
+        cmd.arg(&runner_script)
             .env("AQK_SCENARIO_JSON", scenario_json)
             .env("AQK_PROJECT_ROOT", project_root)
-            .env("AQK_DRY_RUN", "1")
-            .current_dir(&adapter_dir)
-            .output()?;
+            .env(
+                "AQK_DRY_RUN",
+                if dry_run || !deps_installed { "1" } else { "0" },
+            )
+            .current_dir(&adapter_dir);
+        if let Some(url) = &project.application.url {
+            cmd.env("AQK_APP_URL", url);
+        }
+        let output = cmd.output()?;
 
         if output.status.success() {
             let stdout = String::from_utf8_lossy(&output.stdout);
