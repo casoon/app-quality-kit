@@ -1,0 +1,76 @@
+id: open-save-upload
+title: File upload and invalid formats
+objective: Verify that a valid demo file can be uploaded and an invalid or oversized file is rejected with a clear message.
+category: files
+preconditions:
+  - id: reset_before_run
+    description: Test environment is reset (testing.reset_before_run).
+  - id: demo_files_available
+    description: Demo files exist in .aqk/fixtures (a valid file, a file with a wrong extension, an oversized file). No real documents.
+fixtures:
+  valid_file: fixtures/demo-document.pdf
+  invalid_file: fixtures/demo-invalid.exe
+  large_file: fixtures/demo-large.pdf
+steps:
+  - action: open_navigation
+    target:
+      label: Documents
+    expect:
+      type: visible
+      target:
+        label: Upload
+    caption: Open the document area.
+  - action: upload
+    target:
+      label: Upload
+    value: "{{fixture.valid_file}}"
+    expect:
+      type: visible
+      target:
+        text: Upload complete
+      description: Success message is shown.
+    caption: Upload a valid file.
+  - action: upload
+    target:
+      label: Upload
+    value: "{{fixture.invalid_file}}"
+    expect:
+      type: visible
+      target:
+        role: alert
+      description: Invalid format is rejected with a clear message.
+    caption: An unsupported format is rejected.
+  - action: upload
+    target:
+      label: Upload
+    value: "{{fixture.large_file}}"
+    expect:
+      type: visible
+      target:
+        role: alert
+      description: Oversized file is rejected with the allowed limit named.
+    caption: An oversized file is rejected.
+  - action: click
+    target:
+      label: Download
+    expect:
+      type: no_console_errors
+    caption: Download the uploaded file.
+assertions:
+  - id: uploaded_file_listed
+    type: text_contains
+    target:
+      role: main
+    value: demo-document.pdf
+    description: Uploaded file appears in the list.
+  - id: rejected_file_not_listed
+    type: hidden
+    target:
+      text: demo-invalid.exe
+    description: Rejected file does not appear in the list.
+  - id: upload_persisted
+    type: persisted_after_restart
+    target:
+      text: demo-document.pdf
+    description: Uploaded file remains after restarting the application.
+review: [usability, error_handling, data_integrity, security]

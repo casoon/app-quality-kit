@@ -1,0 +1,62 @@
+id: language-theme-persistence
+title: Settings for language and theme persist
+objective: Verify that language and dark mode can be changed, take effect immediately and remain after restarting the application.
+category: settings
+preconditions:
+  - id: reset_before_run
+    description: Test environment is reset (testing.reset_before_run) to default settings.
+fixtures:
+  language: Deutsch
+  theme: Dark
+  translated_heading: Einstellungen
+steps:
+  - action: open_navigation
+    target:
+      label: Settings
+    expect:
+      type: visible
+      target:
+        role: main
+    caption: Open the settings.
+  - action: select
+    target:
+      label: Language
+    value: "{{fixture.language}}"
+    expect:
+      type: visible
+      target:
+        text: "{{fixture.translated_heading}}"
+      description: UI language changes immediately without a restart.
+    caption: Switch the language.
+  - action: select
+    target:
+      label: Theme
+    value: "{{fixture.theme}}"
+    expect:
+      type: attribute_equals
+      target:
+        selector: html
+      attribute: data-theme
+      value: dark
+      description: Dark theme is applied.
+    caption: Switch to dark mode.
+  - action: screenshot
+    value: settings-dark.png
+  - action: restart_app
+    expect:
+      type: visible
+      target:
+        role: main
+assertions:
+  - id: language_persisted
+    type: persisted_after_restart
+    target:
+      text: "{{fixture.translated_heading}}"
+    description: Selected language remains after restart.
+  - id: dark_theme_contrast
+    type: a11y_no_violations
+    description: Dark theme has no accessibility violations such as insufficient contrast.
+  - id: no_errors_after_restart
+    type: no_console_errors
+    description: No console errors after restart.
+review: [usability, visual_consistency, accessibility]

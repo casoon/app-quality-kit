@@ -1,0 +1,78 @@
+id: offline-slow-timeout
+title: Offline, slow network and timeout
+objective: Verify that the app shows loading and offline states, handles a failed request with a retry option, and recovers when the connection returns. Requires a real backend whose network can be throttled or cut, not a mock, because a mock cannot reproduce realistic latency and connection loss.
+category: network
+preconditions:
+  - id: reset_before_run
+    description: Test environment is reset (testing.reset_before_run).
+  - id: real_backend
+    description: Backend is real and reachable through a controllable network (throttling, offline switch), not a mock.
+fixtures:
+  record_name: Demo Network 001
+steps:
+  - action: open_navigation
+    target:
+      label: Records
+    expect:
+      type: visible
+      target:
+        role: main
+    caption: Open the records overview while online.
+  - action: assert
+    note: Throttle the network to a slow profile and reload the overview.
+    expect:
+      type: visible
+      target:
+        role: progressbar
+      description: A loading indicator is shown while data loads slowly.
+    caption: Slow network shows a loading state.
+  - action: assert
+    note: Switch the network offline.
+    expect:
+      type: visible
+      target:
+        text: Offline
+      description: Offline state is communicated clearly.
+    caption: Going offline is communicated.
+  - action: click
+    target:
+      label: New Record
+    expect:
+      type: visible
+      target:
+        role: dialog
+  - action: fill
+    target:
+      label: Name
+    value: "{{fixture.record_name}}"
+  - action: click
+    target:
+      label: Save
+    expect:
+      type: visible
+      target:
+        role: alert
+      description: Failed save is reported with a retry option; input is kept.
+    caption: Saving offline fails visibly and keeps the input.
+  - action: assert
+    note: Switch the network back online and retry.
+    expect:
+      type: visible
+      target:
+        text: Saved
+      description: Retry succeeds after reconnecting.
+    caption: Reconnect and retry.
+assertions:
+  - id: record_saved_after_reconnect
+    type: text_contains
+    target:
+      role: main
+    value: "{{fixture.record_name}}"
+    description: Record appears after reconnecting.
+  - id: no_duplicate_after_retry
+    type: count_equals
+    target:
+      text: "{{fixture.record_name}}"
+    value: 1
+    description: Retry does not create duplicates.
+review: [error_handling, performance, usability, data_integrity]

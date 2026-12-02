@@ -37,8 +37,31 @@ the full list and the expectation types.
 ## Where scenarios come from
 
 `aqk` looks in `.aqk/scenarios/<id>.yaml` of your project first, then in the kit's
-`scenarios/` (navigation, forms, CRUD, desktop window behaviour), and finally treats the
-argument as a path.
+`scenarios/` (see below), and finally treats the argument as a path.
+
+## Bundled scenarios
+
+| Category | Scenario id | Covers |
+| --- | --- | --- |
+| `crud` | `create-record` | create a record, confirmation, persistence |
+| `navigation` | `primary-navigation` | main navigation, back/forward |
+| `forms` | `form-validation-and-cancel` | required fields, validation, safe cancel |
+| `desktop` | `window-and-restart` | minimum window size, restart |
+| `authentication` | `login-logout-session` | sign-in, wrong credentials, sign-out, session expiry |
+| `tables` | `sort-filter-search` | sorting, filtering, search, empty state, pagination |
+| `permissions` | `roles-and-access` | hidden and blocked functions for a restricted role |
+| `files` | `open-save-upload` | upload, invalid format, size limit, download |
+| `import-export` | `csv-roundtrip` | export, import, faulty rows |
+| `settings` | `language-theme-persistence` | language, dark mode, persistence |
+| `database` | `data-survives-restart` | persistence, connection loss (needs a real backend) |
+| `network` | `offline-slow-timeout` | offline, slow network, reconnect (needs a real backend) |
+
+The `database` and `network` scenarios need a real backend. A mock cannot prove persistence or
+fail realistically, so a run against a mock proves nothing; record it as `not_checked`.
+
+Each scenario lists a `reset_before_run` precondition that corresponds to
+`testing.reset_before_run` in `.aqk/project.yaml`. Targets and fixtures are placeholders: copy a
+scenario to `.aqk/scenarios/` and adapt it to your app.
 
 ## Guided run
 

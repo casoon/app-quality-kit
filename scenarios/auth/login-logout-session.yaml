@@ -1,0 +1,84 @@
+id: login-logout-session
+title: Login, logout and session expiry
+objective: Verify sign-in with a demo account, rejection of wrong credentials, sign-out, and the behavior after the session expires.
+category: authentication
+preconditions:
+  - id: reset_before_run
+    description: Test environment is reset (testing.reset_before_run) and seeded with a demo account only.
+  - id: demo_account_exists
+    description: A demo user exists. Never use real credentials.
+fixtures:
+  demo_user: demo.user@example.test
+  demo_password: demo-password-not-real
+  wrong_password: wrong-password-not-real
+steps:
+  - action: navigate
+    value: /login
+    expect:
+      type: visible
+      target:
+        label: Sign in
+      description: Login form is visible.
+    caption: Open the sign-in page.
+  - action: fill
+    target:
+      label: Email
+    value: "{{fixture.demo_user}}"
+  - action: fill
+    target:
+      label: Password
+    value: "{{fixture.wrong_password}}"
+  - action: click
+    target:
+      label: Sign in
+    expect:
+      type: visible
+      target:
+        role: alert
+      description: A clear error appears without revealing whether the account exists.
+    caption: Wrong credentials are rejected with a clear message.
+  - action: fill
+    target:
+      label: Password
+    value: "{{fixture.demo_password}}"
+  - action: click
+    target:
+      label: Sign in
+    expect:
+      type: visible
+      target:
+        role: main
+      description: Signed-in start page is visible.
+    caption: Sign in with the demo account.
+  - action: click
+    target:
+      label: Sign out
+    expect:
+      type: visible
+      target:
+        label: Sign in
+      description: User is returned to the login page.
+    caption: Sign out and return to the login page.
+  - action: navigate
+    value: /records
+    expect:
+      type: url_contains
+      value: /login
+      description: Protected page redirects to login after sign-out.
+  - action: assert
+    note: Sign in again, let the session expire (shorten the session lifetime or clear the session token), then trigger an action.
+    expect:
+      type: visible
+      target:
+        text: Session expired
+      description: Expired session is explained and offers sign-in without leaving the user in an error state.
+assertions:
+  - id: no_secrets_in_ui
+    type: hidden
+    target:
+      text: "{{fixture.demo_password}}"
+    description: Password is never displayed in the UI.
+  - id: no_errors_during_auth
+    type: no_console_errors
+    description: No console errors during the auth flow.
+review: [usability, error_handling, security, accessibility]
