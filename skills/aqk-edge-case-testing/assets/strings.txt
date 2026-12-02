@@ -1,0 +1,50 @@
+# label<TAB>value. Lines starting with # are comments. \uXXXX and \n are written as escapes; decode them when pasting.
+# "generate" lines: create with a script, e.g. python3 -c "print('A'*256)".
+empty
+space
+spaces-only
+tab-only	\t\t
+newline-only	\n
+leading-trailing-space	  padded
+nbsp	a\u00a0b
+zero-width-space	a\u200bb
+zero-width-joiner	a\u200db
+bom	\ufeffbom-prefixed
+null-char	a\u0000b
+ascii-specials	!@#$%^&*()_+-={}[]|\:";'<>?,./`~
+quotes	"double" 'single' `back` ‘smart’ “smart”
+backslash	C:\path\to\file\
+path-traversal	../../etc/passwd
+html	<b>bold</b> &amp; <script>alert(1)</script>
+html-attr	" onmouseover="alert(1)
+sql	' OR '1'='1'; --
+template	{{7*7}} ${7*7} %s %d {0}
+url	https://example.com/?a=b&c=d#frag
+emoji	😀 👍🏽 🏳️‍🌈 👨‍👩‍👧‍👦
+emoji-flag	🇩🇪🇯🇵
+astral-plane	𝒜𝓁𝓅𝒽𝒶 𠜎
+combining-nfc-nfd	\u00e9 (NFC) vs e\u0301 (NFD): must be treated as equal
+combining-stack	Z͑ͫ̓ͪ̂ͫ̽ A̴̵̜̰͔ͫ͗͢ L̠ͨͧͩ͘ G̴̻͈͍͔̹̑͗̎̅͛́
+rtl-arabic	مرحبا بالعالم
+rtl-hebrew	שלום עולם
+bidi-mixed	abc שלום 123 مرحبا def
+bidi-override	\u202ereversed\u202c
+cjk	日本語のテキスト 中文文本 한국어
+thai-no-spaces	สวัสดีชาวโลก
+indic	नमस्ते दुनिया
+umlauts	Müller Straße ÄÖÜß
+turkish-i	İstanbul ISTANBUL ı i
+lookalike	раураl (Cyrillic letters) vs paypal
+name-apostrophe	O'Brien
+name-mononym	Madonna
+name-long	Hubert Blaine Wolfeschlegelsteinhausenbergerdorff
+control-chars	\x01\x02\x1b[31m
+csv-injection	=HYPERLINK("http://x","y")
+csv-delimiters	a,b;c"d
+leading-zeros	007
+long-255	generate 255 x 'A'
+long-256	generate 256 x 'A'
+long-1000	generate 1000 x 'A'
+long-65536	generate 65536 x 'A'
+long-no-spaces	generate 200 x 'W' (no break opportunity)
+long-multiline	generate 1000 lines

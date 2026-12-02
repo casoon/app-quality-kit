@@ -13,6 +13,8 @@ Combine automated axe-core scans with manual inspection of contrast, labels, ARI
 
 - Detailed procedure: [PROCEDURE.md](PROCEDURE.md)
 - Manual checklist: [CHECKLIST.md](CHECKLIST.md)
+- Severity matrix (incl. axe impact): [references/severity.md](references/severity.md)
+- WCAG 2.2 A/AA mapping: [references/wcag-22-aa-mapping.md](references/wcag-22-aa-mapping.md)
 
 ## Agent Instructions
 
