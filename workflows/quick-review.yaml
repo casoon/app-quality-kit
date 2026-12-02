@@ -2,6 +2,9 @@ id: quick-review
 title: Quick Review
 description: Fast sanity check after a focused change.
 default_mode: hybrid
+release_gate:
+  block_on: [critical, major]
+  require_all_checked: true
 steps:
   - kind: skill
     target: aqk-usability-review

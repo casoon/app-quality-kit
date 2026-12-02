@@ -2,6 +2,9 @@ id: tutorial-production
 title: Tutorial Video & Documentation Production
 description: Verify a user scenario, record an interaction trace, produce a tutorial video, documentation, and publishing metadata.
 default_mode: guided
+release_gate:
+  block_on: [critical, major]
+  require_all_checked: true
 steps:
   - kind: skill
     target: aqk-user-journey-testing

@@ -4,7 +4,7 @@ description: Comprehensive quality review across functional, visual, accessibili
 default_mode: hybrid
 release_gate:
   block_on: [critical, major]
-  require_all_checked: false
+  require_all_checked: true
 steps:
   - kind: skill
     target: aqk-app-discovery

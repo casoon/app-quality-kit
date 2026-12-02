@@ -46,6 +46,10 @@ retest on its own. A finding is only fixed once the retest has verified it.
 ## Release gate per workflow
 
 `aqk release check` reads the blocking rule from the `release_gate` of the run's workflow:
-`block_on` (default `critical` and `major`) and `require_all_checked`. A failed check that is tied
+`block_on` (default `critical` and `major`) and the coverage rule. With `require_all_checked: true`
+every check must be `passed`, `failed` or `na`; a check that does not apply is set to `na`, not left
+`not_checked`. All bundled workflows set it. A project that wants a looser rule copies the workflow
+to `.aqk/workflows/` and sets `require_all_checked: false` with, for example, `min_checked: 0.8`
+(at least 80 % of checks evaluated); `require_all_checked` takes precedence. A failed check that is tied
 (`--check`) to a finding which does not block under that rule does not block on its own: the
 finding already carries the decision. A failed check without any finding blocks.

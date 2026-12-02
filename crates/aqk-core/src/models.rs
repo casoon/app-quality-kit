@@ -445,6 +445,10 @@ pub struct WorkflowReleaseGate {
     pub block_on: Vec<Severity>,
     #[serde(default)]
     pub require_all_checked: bool,
+    /// Minimum share (0–1) of checks that must be evaluated (not `not_checked`).
+    /// Ignored when `require_all_checked` is set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_checked: Option<f64>,
 }
 
 impl Default for WorkflowReleaseGate {
@@ -452,6 +456,7 @@ impl Default for WorkflowReleaseGate {
         Self {
             block_on: default_block_on(),
             require_all_checked: false,
+            min_checked: None,
         }
     }
 }

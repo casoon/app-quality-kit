@@ -27,7 +27,13 @@
           "items": { "type": "string", "enum": ["critical", "major", "minor", "improvement"] },
           "default": ["critical", "major"]
         },
-        "require_all_checked": { "type": "boolean", "default": false }
+        "require_all_checked": { "type": "boolean", "default": false },
+        "min_checked": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "description": "Minimum share of checks that must be evaluated (not not_checked). Ignored when require_all_checked is true."
+        }
       }
     },
     "steps": {

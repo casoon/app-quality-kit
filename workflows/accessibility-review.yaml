@@ -2,6 +2,9 @@ id: accessibility-review
 title: Accessibility Review
 description: Dedicated WCAG accessibility and keyboard navigation evaluation.
 default_mode: hybrid
+release_gate:
+  block_on: [critical, major]
+  require_all_checked: true
 steps:
   - kind: skill
     target: aqk-accessibility-audit

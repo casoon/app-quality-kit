@@ -315,6 +315,7 @@ fn gate_block_on_decides_which_findings_block() {
     let strict = WorkflowReleaseGate {
         block_on: vec![Severity::Critical, Severity::Major, Severity::Minor],
         require_all_checked: false,
+        min_checked: None,
     };
     let eval = evaluate_release_with_gate(&run, &strict, false);
     assert_eq!(eval.status, ReleaseStatus::Blocked);
@@ -332,6 +333,7 @@ fn gate_block_on_decides_which_findings_block() {
     let lenient = WorkflowReleaseGate {
         block_on: vec![Severity::Critical],
         require_all_checked: false,
+        min_checked: None,
     };
     assert_eq!(
         evaluate_release_with_gate(&major, &lenient, false).status,
@@ -390,9 +392,44 @@ fn gate_enforces_retest_for_all_non_retested_pass_findings() {
     let strict = WorkflowReleaseGate {
         block_on: vec![Severity::Critical, Severity::Major, Severity::Minor],
         require_all_checked: false,
+        min_checked: None,
     };
     assert_eq!(
         evaluate_release_with_gate(&minor, &strict, false).status,
         ReleaseStatus::Blocked
+    );
+}
+
+#[test]
+fn workflow_gate_requires_coverage() {
+    let run = sample_run(
+        "cov",
+        vec![
+            check("c-01", CheckOutcome::Passed),
+            check("c-02", CheckOutcome::Na),
+            check("c-03", CheckOutcome::Passed),
+            check("c-04", CheckOutcome::NotChecked),
+        ],
+        vec![],
+    );
+    let all = WorkflowReleaseGate {
+        require_all_checked: true,
+        ..WorkflowReleaseGate::default()
+    };
+    assert_eq!(
+        evaluate_release_with_gate(&run, &all, false).status,
+        ReleaseStatus::Incomplete
+    );
+
+    let share = |min| WorkflowReleaseGate {
+        min_checked: Some(min),
+        ..WorkflowReleaseGate::default()
+    };
+    let eval = evaluate_release_with_gate(&run, &share(0.8), false);
+    assert_eq!(eval.status, ReleaseStatus::Incomplete);
+    assert!(eval.reason.contains("3 of 4"), "{}", eval.reason);
+    assert_eq!(
+        evaluate_release_with_gate(&run, &share(0.75), false).status,
+        ReleaseStatus::Ready
     );
 }

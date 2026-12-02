@@ -2,6 +2,9 @@ id: regression
 title: Regression Suite
 description: Deterministic re-execution of known scenarios and visual baselines.
 default_mode: automated
+release_gate:
+  block_on: [critical, major]
+  require_all_checked: true
 steps:
   - kind: skill
     target: aqk-regression-testing

@@ -2,6 +2,9 @@ id: first-use
 title: First-Time User Review
 description: Evaluate onboarding and discoverability from the perspective of a new user without prior knowledge.
 default_mode: manual
+release_gate:
+  block_on: [critical, major]
+  require_all_checked: true
 steps:
   - kind: skill
     target: aqk-first-time-user-testing

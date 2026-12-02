@@ -166,6 +166,19 @@ pub fn evaluate_release_with_gate(
             ReleaseStatus::Incomplete,
             format!("Release incomplete: {not_checked_count} check(s) marked not_checked"),
         )
+    } else if let Some(min) = gate.min_checked.filter(|_| !require_all_checked)
+        && !run.checks.is_empty()
+        && ((run.checks.len() - not_checked_count) as f64) < min * run.checks.len() as f64
+    {
+        make(
+            ReleaseStatus::Incomplete,
+            format!(
+                "Release incomplete: {} of {} check(s) evaluated; the workflow requires at least {:.0}%",
+                run.checks.len() - not_checked_count,
+                run.checks.len(),
+                min * 100.0
+            ),
+        )
     } else if run.passed_checks() == 0 {
         make(
             ReleaseStatus::Incomplete,

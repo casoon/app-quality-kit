@@ -2,6 +2,9 @@ id: visual-review
 title: Visual Quality Review
 description: Evaluate UI polish, typography, spacing, themes, and responsive window sizes.
 default_mode: hybrid
+release_gate:
+  block_on: [critical, major]
+  require_all_checked: true
 steps:
   - kind: skill
     target: aqk-visual-ui-audit

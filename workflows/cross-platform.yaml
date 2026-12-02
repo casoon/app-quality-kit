@@ -2,6 +2,9 @@ id: cross-platform
 title: Cross-Platform Testing
 description: Compare behavior, shortcuts, window chrome, and rendering across macOS, Windows, and Linux.
 default_mode: hybrid
+release_gate:
+  block_on: [critical, major]
+  require_all_checked: true
 steps:
   - kind: skill
     target: aqk-cross-platform-testing

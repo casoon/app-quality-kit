@@ -2,6 +2,9 @@ id: feature-review
 title: Feature Review
 description: Focused quality evaluation of a single newly implemented feature.
 default_mode: hybrid
+release_gate:
+  block_on: [critical, major]
+  require_all_checked: true
 steps:
   - kind: skill
     target: aqk-user-journey-testing

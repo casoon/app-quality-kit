@@ -121,6 +121,19 @@ fn read_run(dir: &Path, id: &str) -> serde_json::Value {
     serde_json::from_str(&raw).unwrap()
 }
 
+/// Marks every `not_checked` check of a run `na`, so the bundled workflows' full-coverage
+/// rule is met and a test can look at the rest of the gate.
+fn mark_rest_na(dir: &Path, id: &str) {
+    let path = dir.join(format!(".aqk/runs/{id}/run.json"));
+    let mut run = read_run(dir, id);
+    for c in run["checks"].as_array_mut().unwrap() {
+        if c["outcome"] == "not_checked" {
+            c["outcome"] = "na".into();
+        }
+    }
+    fs::write(path, run.to_string()).unwrap();
+}
+
 fn init(dir: &Path) {
     assert!(aqk(dir, &["init", "--name", "smoke"]).status.success());
 }
@@ -319,7 +332,14 @@ fn release_check_uses_workflow_gate_for_minor_failed_check() {
     let first = checks[0]["id"].as_str().unwrap().to_string();
     let second = checks[1]["id"].as_str().unwrap().to_string();
     aqk_kit(tmp.path(), &["run", "check", &id, &first, "passed"]);
+
+    // full-review requires every check to be evaluated.
+    let out = aqk_kit(tmp.path(), &["release", "check"]);
+    assert_eq!(out.status.code(), Some(1), "{}", stdout(&out));
+    assert!(stdout(&out).contains("INCOMPLETE"), "{}", stdout(&out));
+
     aqk_kit(tmp.path(), &["run", "check", &id, &second, "failed"]);
+    mark_rest_na(tmp.path(), &id);
 
     // A failed check without a finding blocks.
     let out = aqk_kit(tmp.path(), &["release", "check"]);
@@ -375,6 +395,7 @@ fn finding_status_completes_retest_and_release_check_takes_run_id() {
         "retested_pass"
     );
     aqk_kit(tmp.path(), &["run", "check", &id, &first, "passed"]);
+    mark_rest_na(tmp.path(), &id);
     let out = aqk_kit(tmp.path(), &["release", "check", "--run", &id]);
     assert!(out.status.success(), "{}", stdout(&out));
 
