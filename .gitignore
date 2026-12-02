@@ -1,0 +1,8 @@
+plan/
+konzept.txt
+target/
+.aqk/runs/
+node_modules/
+.DS_Store
+*.log
+.serena/

@@ -1,0 +1,23 @@
+---
+name: aqk-video-publishing
+description: Prepare captions, thumbnail, YouTube metadata, and schema.org VideoObject.
+---
+
+# aqk-video-publishing
+
+## Goal
+
+Generate VTT/SRT captions, thumbnail, YouTube title/description/chapters, and video-object.json; never auto-publish.
+
+## Procedure & Checklist
+
+- Detailed procedure: [PROCEDURE.md](PROCEDURE.md)
+- Manual checklist: [CHECKLIST.md](CHECKLIST.md)
+
+## Agent Instructions
+
+1. Read `.aqk/project.yaml` and verify `testing.allow_production_data` is `false`.
+2. Execute every item in [CHECKLIST.md](CHECKLIST.md) following [PROCEDURE.md](PROCEDURE.md).
+3. Record each item as `passed`, `failed`, `not_checked`, or `na`. Missing tools must be recorded as `not_checked`.
+4. Emit every defect as an `AQK-XXXX` finding conforming to `schemas/finding.schema.json`.
+5. Save run results conforming to `schemas/run.schema.json`.

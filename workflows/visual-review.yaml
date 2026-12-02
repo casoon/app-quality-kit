@@ -1,0 +1,16 @@
+id: visual-review
+title: Visual Quality Review
+description: Evaluate UI polish, typography, spacing, themes, and responsive window sizes.
+default_mode: hybrid
+steps:
+  - kind: skill
+    target: aqk-visual-ui-audit
+    description: Inspect layout, alignment, dark/light themes, and window sizes.
+  - kind: automated_suite
+    target: visual-baselines
+    mode: automated
+    required: false
+    description: Compare rendered screenshots against approved baselines.
+  - kind: report
+    target: latest
+    description: Generate visual quality report.

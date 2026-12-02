@@ -1,0 +1,23 @@
+---
+name: aqk-error-handling-review
+description: Provoke controlled error conditions and evaluate clarity and recovery.
+---
+
+# aqk-error-handling-review
+
+## Goal
+
+Trigger validation, network, permission, and file errors in test mode and inspect user-facing recovery.
+
+## Procedure & Checklist
+
+- Detailed procedure: [PROCEDURE.md](PROCEDURE.md)
+- Manual checklist: [CHECKLIST.md](CHECKLIST.md)
+
+## Agent Instructions
+
+1. Read `.aqk/project.yaml` and verify `testing.allow_production_data` is `false`.
+2. Execute every item in [CHECKLIST.md](CHECKLIST.md) following [PROCEDURE.md](PROCEDURE.md).
+3. Record each item as `passed`, `failed`, `not_checked`, or `na`. Missing tools must be recorded as `not_checked`.
+4. Emit every defect as an `AQK-XXXX` finding conforming to `schemas/finding.schema.json`.
+5. Save run results conforming to `schemas/run.schema.json`.

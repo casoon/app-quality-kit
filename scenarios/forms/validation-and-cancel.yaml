@@ -1,0 +1,38 @@
+id: form-validation-and-cancel
+title: Form validation and safe cancellation
+objective: Verify required-field validation, clear error messages, and unsaved-change protection on cancel.
+category: forms
+preconditions:
+  - demo_data_loaded
+steps:
+  - action: click
+    target:
+      label: New Record
+    expect:
+      type: visible
+      target:
+        role: dialog
+  - action: click
+    target:
+      label: Save
+    expect:
+      type: visible
+      target:
+        role: alert
+      description: Validation error appears for missing required fields.
+  - action: fill
+    target:
+      label: Name
+    value: Unsaved Draft
+  - action: click
+    target:
+      label: Cancel
+    expect:
+      type: hidden
+      target:
+        role: dialog
+assertions:
+  - id: no_console_errors
+    type: no_console_errors
+    description: No unhandled console errors during validation or cancellation.
+review: [usability, error_handling, accessibility]

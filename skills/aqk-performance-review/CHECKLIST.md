@@ -1,0 +1,7 @@
+# aqk-performance-review Checklist
+
+- [ ] `perf-01` Application cold startup reaches an interactive state within acceptable bounds
+- [ ] `perf-02` View transitions and form inputs respond without noticeable jank or lag
+- [ ] `perf-03` Long-running operations display clear progress or loading indicators
+- [ ] `perf-04` Large tables or lists scroll smoothly without freezing the main thread
+- [ ] `perf-05` Memory and CPU usage remain stable across repeated workflows

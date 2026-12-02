@@ -1,0 +1,128 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://casoon.de/schemas/aqk/project.schema.json",
+  "title": "AQK Project Configuration",
+  "description": "Configuration for a project managed with App Quality Kit (.aqk/project.yaml).",
+  "type": "object",
+  "required": ["project", "application"],
+  "additionalProperties": false,
+  "properties": {
+    "project": {
+      "type": "object",
+      "required": ["name", "framework"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "framework": {
+          "type": "string",
+          "enum": ["tauri", "web", "electron", "native", "other"]
+        },
+        "version": {
+          "oneOf": [{ "type": "string" }, { "type": "integer" }]
+        }
+      }
+    },
+    "application": {
+      "type": "object",
+      "required": ["start"],
+      "additionalProperties": false,
+      "properties": {
+        "start": { "type": "string", "minLength": 1 },
+        "url": { "type": "string", "format": "uri" },
+        "binary": { "type": "string" },
+        "platform": {
+          "type": "array",
+          "items": { "type": "string", "enum": ["macos", "windows", "linux", "web"] },
+          "uniqueItems": true
+        }
+      }
+    },
+    "drivers": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "primary": {
+          "type": "string",
+          "enum": ["tauri-mcp", "webdriverio", "playwright", "computer-use", "manual"]
+        },
+        "regression": {
+          "type": "string",
+          "enum": ["webdriverio", "playwright", "tauri-mcp", "manual"]
+        },
+        "frontend": {
+          "type": "string",
+          "enum": ["playwright", "webdriverio", "manual"]
+        }
+      }
+    },
+    "testing": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "environment": {
+          "type": "string",
+          "enum": ["development", "staging", "test"]
+        },
+        "data": { "type": "string", "default": "fixtures/" },
+        "reset_before_run": { "type": "boolean", "default": true },
+        "reset_command": { "type": "string" },
+        "allow_production_data": { "type": "boolean", "default": false }
+      }
+    },
+    "review": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "language": { "type": "string", "pattern": "^[a-z]{2}(-[A-Z]{2})?$", "default": "en" },
+        "themes": {
+          "type": "array",
+          "items": { "type": "string", "enum": ["light", "dark", "system", "high-contrast"] },
+          "uniqueItems": true
+        },
+        "window_sizes": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "prefixItems": [
+              { "type": "integer", "minimum": 320 },
+              { "type": "integer", "minimum": 240 }
+            ],
+            "minItems": 2,
+            "maxItems": 2
+          }
+        }
+      }
+    },
+    "video": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean", "default": false },
+        "renderer": { "type": "string", "enum": ["hyperframes", "ffmpeg"], "default": "hyperframes" },
+        "recorder": { "type": "string", "enum": ["screencapture", "ffmpeg-avfoundation", "obs", "manual"] },
+        "resolution": {
+          "type": "array",
+          "prefixItems": [
+            { "type": "integer", "minimum": 640 },
+            { "type": "integer", "minimum": 360 }
+          ],
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "narration": { "type": "boolean", "default": false },
+        "captions": { "type": "boolean", "default": true },
+        "branding": { "type": "string" }
+      }
+    },
+    "publishing": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "youtube": { "type": "boolean", "default": false },
+        "github_issues": { "type": "boolean", "default": false },
+        "github_repo": { "type": "string" },
+        "require_approval": { "type": "boolean", "default": true }
+      }
+    }
+  }
+}

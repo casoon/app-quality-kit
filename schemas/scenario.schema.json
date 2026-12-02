@@ -1,0 +1,236 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://casoon.de/schemas/aqk/scenario.schema.json",
+  "title": "AQK Scenario Definition",
+  "description": "Defines a user workflow scenario usable for manual, guided, agent, automated testing, and tutorial video production.",
+  "type": "object",
+  "required": ["id", "title", "objective", "steps"],
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "title": { "type": "string", "minLength": 1 },
+    "objective": { "type": "string", "minLength": 1 },
+    "category": {
+      "type": "string",
+      "enum": [
+        "authentication",
+        "crud",
+        "tables",
+        "forms",
+        "navigation",
+        "permissions",
+        "files",
+        "import-export",
+        "desktop",
+        "settings",
+        "database",
+        "network",
+        "search",
+        "other"
+      ]
+    },
+    "preconditions": {
+      "type": "array",
+      "items": {
+        "oneOf": [
+          { "type": "string", "minLength": 1 },
+          {
+            "type": "object",
+            "required": ["id"],
+            "additionalProperties": false,
+            "properties": {
+              "id": { "type": "string", "minLength": 1 },
+              "description": { "type": "string" },
+              "fixture": { "type": "string" },
+              "setup_command": { "type": "string" }
+            }
+          }
+        ]
+      }
+    },
+    "fixtures": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "steps": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/step" }
+    },
+    "assertions": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/assertion" }
+    },
+    "review": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "navigation",
+          "usability",
+          "visual_consistency",
+          "accessibility",
+          "keyboard",
+          "error_handling",
+          "data_integrity",
+          "performance",
+          "security"
+        ]
+      },
+      "uniqueItems": true
+    },
+    "video": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean", "default": false },
+        "title": { "type": "string" },
+        "duration_target": { "type": "integer", "minimum": 5 },
+        "chapters": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["step", "label"],
+            "additionalProperties": false,
+            "properties": {
+              "step": { "type": "integer", "minimum": 1 },
+              "label": { "type": "string", "minLength": 1 }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "target": {
+      "oneOf": [
+        { "type": "string", "minLength": 1 },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "label": { "type": "string" },
+            "role": { "type": "string" },
+            "test_id": { "type": "string" },
+            "selector": { "type": "string" },
+            "text": { "type": "string" }
+          },
+          "minProperties": 1
+        }
+      ]
+    },
+    "expectation": {
+      "oneOf": [
+        { "type": "string", "minLength": 1 },
+        {
+          "type": "object",
+          "required": ["type"],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "visible",
+                "hidden",
+                "text_contains",
+                "text_equals",
+                "url_contains",
+                "count_equals",
+                "count_gte",
+                "enabled",
+                "disabled",
+                "no_console_errors",
+                "attribute_equals",
+                "custom"
+              ]
+            },
+            "target": { "$ref": "#/$defs/target" },
+            "value": {},
+            "attribute": { "type": "string" },
+            "timeout_ms": { "type": "integer", "minimum": 100 },
+            "description": { "type": "string" }
+          }
+        }
+      ]
+    },
+    "step": {
+      "type": "object",
+      "required": ["action"],
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "type": "string",
+          "enum": [
+            "open_navigation",
+            "navigate",
+            "click",
+            "double_click",
+            "right_click",
+            "fill",
+            "clear",
+            "select",
+            "check",
+            "uncheck",
+            "press",
+            "hover",
+            "scroll",
+            "wait",
+            "upload",
+            "resize_window",
+            "restart_app",
+            "screenshot",
+            "assert"
+          ]
+        },
+        "target": { "$ref": "#/$defs/target" },
+        "value": {
+          "oneOf": [
+            { "type": "string" },
+            { "type": "number" },
+            { "type": "boolean" },
+            { "type": "array" }
+          ]
+        },
+        "expect": { "$ref": "#/$defs/expectation" },
+        "note": { "type": "string" },
+        "caption": { "type": "string" }
+      }
+    },
+    "assertion": {
+      "oneOf": [
+        { "type": "string", "minLength": 1 },
+        {
+          "type": "object",
+          "required": ["id", "type"],
+          "additionalProperties": false,
+          "properties": {
+            "id": { "type": "string", "minLength": 1 },
+            "type": {
+              "type": "string",
+              "enum": [
+                "visible",
+                "hidden",
+                "text_contains",
+                "text_equals",
+                "count_equals",
+                "count_gte",
+                "persisted_after_restart",
+                "no_console_errors",
+                "a11y_no_violations",
+                "visual_baseline",
+                "command_exit_zero"
+              ]
+            },
+            "target": { "$ref": "#/$defs/target" },
+            "value": {},
+            "command": { "type": "string" },
+            "description": { "type": "string" }
+          }
+        }
+      ]
+    }
+  }
+}

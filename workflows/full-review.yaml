@@ -1,0 +1,41 @@
+id: full-review
+title: Full Quality Review
+description: Comprehensive quality review across functional, visual, accessibility, and data integrity layers.
+default_mode: hybrid
+release_gate:
+  block_on: [critical, major]
+  require_all_checked: false
+steps:
+  - kind: skill
+    target: aqk-app-discovery
+    description: Map views, dialogs, and navigation paths.
+  - kind: skill
+    target: aqk-user-journey-testing
+    description: Execute core user journeys end to end.
+  - kind: skill
+    target: aqk-usability-review
+    description: Evaluate clarity, labels, and workflow ergonomics.
+  - kind: skill
+    target: aqk-visual-ui-audit
+    description: Check layout, typography, spacing, and theme consistency.
+  - kind: skill
+    target: aqk-accessibility-audit
+    description: Verify WCAG AA contrast, semantics, and screen-reader labels.
+  - kind: skill
+    target: aqk-keyboard-navigation
+    description: Verify full keyboard operability and focus management.
+  - kind: skill
+    target: aqk-edge-case-testing
+    description: Probe boundary inputs and unexpected sequences.
+  - kind: skill
+    target: aqk-data-integrity-testing
+    description: Verify persistence and consistency across restarts.
+  - kind: skill
+    target: aqk-error-handling-review
+    description: Provoke errors and assess recovery guidance.
+  - kind: report
+    target: latest
+    description: Generate Markdown, HTML, and JSON quality reports.
+  - kind: release_gate
+    target: default
+    description: Evaluate release readiness against P0/P1 findings.

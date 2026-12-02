@@ -1,0 +1,14 @@
+id: cross-platform
+title: Cross-Platform Testing
+description: Compare behavior, shortcuts, window chrome, and rendering across macOS, Windows, and Linux.
+default_mode: hybrid
+steps:
+  - kind: skill
+    target: aqk-cross-platform-testing
+    description: Verify platform-specific behaviors, paths, menus, and DPI scaling.
+  - kind: skill
+    target: aqk-visual-ui-audit
+    description: Inspect platform font rendering and layout consistency.
+  - kind: report
+    target: latest
+    description: Summarize cross-platform differences and findings.

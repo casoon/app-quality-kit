@@ -1,0 +1,297 @@
+use aqk_core::automated::{AutomatedDriver, run_automated_scenario};
+use aqk_core::doctor::{DiagnosticStatus, check_tauri_mcp_production_safety};
+use aqk_core::models::{
+    CheckOutcome, CheckResult, ExecutionMode, Finding, FindingStatus, RunRecord, Severity,
+};
+use aqk_core::project::{
+    init_project, list_workflows, load_project, load_scenario, resolve_fixture_template, save_run,
+};
+use aqk_core::schema::{SchemaKind, validate_yaml_str};
+use aqk_core::skills::{
+    AgentTarget, InstallScope, install_skills, list_skills, parse_checklist, resolve_install_dir,
+    resolve_skill,
+};
+use aqk_core::video::create_video_bundle;
+use chrono::Utc;
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::PathBuf;
+use tempfile::tempdir;
+
+fn repo_root() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .to_path_buf()
+}
+
+#[test]
+fn validates_all_workflows_against_schema() {
+    let workflows = list_workflows(&repo_root()).expect("all 10 workflows should validate");
+    assert_eq!(workflows.len(), 10);
+}
+
+#[test]
+fn validates_all_bundled_scenarios_against_schema() {
+    let scenarios_dir = repo_root().join("scenarios");
+    let mut count = 0;
+    for entry in walkdir::WalkDir::new(scenarios_dir).into_iter().flatten() {
+        if entry.path().extension().and_then(|e| e.to_str()) == Some("yaml") {
+            let raw = fs::read_to_string(entry.path()).unwrap();
+            validate_yaml_str(SchemaKind::Scenario, &raw)
+                .unwrap_or_else(|e| panic!("Scenario {:?} failed schema: {e}", entry.path()));
+            count += 1;
+        }
+    }
+    assert!(count >= 4);
+}
+
+#[test]
+fn validates_finding_template_and_rejects_legacy_id() {
+    let raw = fs::read_to_string(repo_root().join("templates/bug-report/finding.yaml")).unwrap();
+    validate_yaml_str(SchemaKind::Finding, &raw).expect("finding template must validate");
+
+    let bad = raw.replace("AQK-0001", "OLD-0001");
+    assert!(validate_yaml_str(SchemaKind::Finding, &bad).is_err());
+}
+
+#[test]
+fn discovers_all_19_skills_and_installs_for_codex_and_claude() {
+    let root = repo_root();
+    let skills = list_skills(&root).unwrap();
+    assert_eq!(skills.len(), 19);
+    for s in &skills {
+        assert!(s.name.starts_with("aqk-"));
+        let items = parse_checklist(&s.path.join("CHECKLIST.md")).unwrap();
+        assert!(!items.is_empty(), "skill {} has empty checklist", s.name);
+    }
+
+    let resolved = resolve_skill(&root, "usability").unwrap();
+    assert_eq!(resolved.name, "aqk-usability-review");
+
+    let tmp = tempdir().unwrap();
+    let codex = install_skills(&root, tmp.path(), AgentTarget::Codex).unwrap();
+    assert_eq!(codex.len(), 19);
+    assert!(
+        tmp.path()
+            .join(".agents/skills/aqk-usability-review/SKILL.md")
+            .is_file()
+    );
+
+    let claude = install_skills(&root, tmp.path(), AgentTarget::Claude).unwrap();
+    assert_eq!(claude.len(), 19);
+    assert!(
+        tmp.path()
+            .join(".claude/skills/aqk-usability-review/SKILL.md")
+            .is_file()
+    );
+}
+
+#[test]
+fn init_project_and_tauri_mcp_safety_guard() {
+    let tmp = tempdir().unwrap();
+    init_project(tmp.path(), "DemoApp", "tauri", "npm run tauri dev").unwrap();
+    let cfg = load_project(tmp.path()).unwrap();
+    assert_eq!(cfg.project.name, "DemoApp");
+    assert!(!cfg.testing.allow_production_data);
+    let aqk_gitignore = fs::read_to_string(tmp.path().join(".aqk/.gitignore")).unwrap();
+    assert!(aqk_gitignore.contains("runs/"));
+
+    let global_claude =
+        resolve_install_dir(tmp.path(), AgentTarget::Claude, InstallScope::Global).unwrap();
+    assert!(global_claude.ends_with(".claude/skills"));
+    let global_codex =
+        resolve_install_dir(tmp.path(), AgentTarget::Codex, InstallScope::Global).unwrap();
+    assert!(global_codex.ends_with(".agents/skills"));
+
+    // Unguarded tauri-plugin-mcp in src-tauri/Cargo.toml must trigger Error
+    let src_tauri = tmp.path().join("src-tauri");
+    fs::create_dir_all(&src_tauri).unwrap();
+    fs::write(
+        src_tauri.join("Cargo.toml"),
+        "[dependencies]\ntauri-plugin-mcp = \"0.1\"\n",
+    )
+    .unwrap();
+    let diag = check_tauri_mcp_production_safety(tmp.path());
+    assert_eq!(diag.status, DiagnosticStatus::Error);
+
+    // Optional feature-gated tauri-plugin-mcp must pass
+    fs::write(
+        src_tauri.join("Cargo.toml"),
+        "[dependencies]\ntauri-plugin-mcp = { version = \"0.1\", optional = true }\n",
+    )
+    .unwrap();
+    let diag_ok = check_tauri_mcp_production_safety(tmp.path());
+    assert_eq!(diag_ok.status, DiagnosticStatus::Ok);
+
+    // `optional = true` on another dependency must not hide an unguarded bridge
+    fs::write(
+        src_tauri.join("Cargo.toml"),
+        "[dependencies]\nserde = { version = \"1\", optional = true }\ntauri-plugin-mcp = \"0.1\"\n\n[dev-dependencies]\ntempfile = \"3\"\n",
+    )
+    .unwrap();
+    let diag = check_tauri_mcp_production_safety(tmp.path());
+    assert_eq!(diag.status, DiagnosticStatus::Error);
+
+    // Dev-only bridge passes, also in the `[dependencies.<name>]` table form
+    fs::write(
+        src_tauri.join("Cargo.toml"),
+        "[dev-dependencies]\ntauri-plugin-mcp = \"0.1\"\n",
+    )
+    .unwrap();
+    assert_eq!(
+        check_tauri_mcp_production_safety(tmp.path()).status,
+        DiagnosticStatus::Ok
+    );
+    fs::write(
+        src_tauri.join("Cargo.toml"),
+        "[dependencies.tauri-plugin-mcp]\nversion = \"0.1\"\n",
+    )
+    .unwrap();
+    assert_eq!(
+        check_tauri_mcp_production_safety(tmp.path()).status,
+        DiagnosticStatus::Error
+    );
+    fs::write(
+        src_tauri.join("Cargo.toml"),
+        "[dependencies.tauri-plugin-mcp]\nversion = \"0.1\"\noptional = true\n",
+    )
+    .unwrap();
+    assert_eq!(
+        check_tauri_mcp_production_safety(tmp.path()).status,
+        DiagnosticStatus::Ok
+    );
+}
+
+#[test]
+fn video_pipeline_blocks_failing_run_and_generates_bundle_for_passing_run() {
+    let tmp = tempdir().unwrap();
+    init_project(tmp.path(), "DemoApp", "tauri", "npm run tauri dev").unwrap();
+    let cfg = load_project(tmp.path()).unwrap();
+    let scenario = load_scenario(tmp.path(), Some(&repo_root()), "create-record").unwrap();
+
+    let failing_run = RunRecord {
+        run_id: "run-fail-01".to_string(),
+        project: "DemoApp".to_string(),
+        started_at: Utc::now(),
+        finished_at: Some(Utc::now()),
+        mode: ExecutionMode::Guided,
+        workflow: None,
+        skill: None,
+        scenario: Some(scenario.id.clone()),
+        platform: Some("macos".to_string()),
+        git_commit: None,
+        tool_versions: BTreeMap::new(),
+        checks: vec![CheckResult {
+            id: "step-01".to_string(),
+            category: "crud".to_string(),
+            title: "Step 1".to_string(),
+            outcome: CheckOutcome::Failed,
+            note: None,
+            evidence: Vec::new(),
+        }],
+        findings: vec![Finding {
+            id: "AQK-0001".to_string(),
+            category: "functional".to_string(),
+            severity: Severity::Major,
+            status: FindingStatus::Open,
+            title: "Broken save".to_string(),
+            scenario: Some(scenario.id.clone()),
+            skill: None,
+            step: Some(5),
+            platform: Some("macos".to_string()),
+            source: Some(ExecutionMode::Guided),
+            expected: "Saved".to_string(),
+            observed: "Error".to_string(),
+            reproducible: true,
+            evidence: Vec::new(),
+            recommendation: None,
+            github_issue: None,
+            created_at: Some(Utc::now()),
+        }],
+    };
+    assert!(create_video_bundle(tmp.path(), &cfg, &scenario, &failing_run, None).is_err());
+
+    let passing_run = RunRecord {
+        run_id: "run-pass-01".to_string(),
+        project: "DemoApp".to_string(),
+        started_at: Utc::now(),
+        finished_at: Some(Utc::now()),
+        mode: ExecutionMode::Guided,
+        workflow: None,
+        skill: None,
+        scenario: Some(scenario.id.clone()),
+        platform: Some("macos".to_string()),
+        git_commit: Some("abc1234".to_string()),
+        tool_versions: BTreeMap::new(),
+        checks: vec![CheckResult {
+            id: "step-01".to_string(),
+            category: "crud".to_string(),
+            title: "Step 1".to_string(),
+            outcome: CheckOutcome::Passed,
+            note: None,
+            evidence: Vec::new(),
+        }],
+        findings: Vec::new(),
+    };
+    save_run(tmp.path(), &passing_run).unwrap();
+
+    // A run of another kind or with unverified steps must not produce a tutorial
+    let mut review_run = passing_run.clone();
+    review_run.scenario = None;
+    assert!(create_video_bundle(tmp.path(), &cfg, &scenario, &review_run, None).is_err());
+    let mut partial_run = passing_run.clone();
+    partial_run.checks.push(CheckResult {
+        id: "step-02".to_string(),
+        category: "crud".to_string(),
+        title: "Step 2".to_string(),
+        outcome: CheckOutcome::NotChecked,
+        note: None,
+        evidence: Vec::new(),
+    });
+    assert!(create_video_bundle(tmp.path(), &cfg, &scenario, &partial_run, None).is_err());
+
+    let bundle = create_video_bundle(tmp.path(), &cfg, &scenario, &passing_run, None).unwrap();
+    assert!(bundle.trace_path.is_file());
+    assert!(bundle.vtt_path.is_file());
+    assert!(bundle.srt_path.is_file());
+    assert!(bundle.documentation_path.is_file());
+    assert!(bundle.youtube_title_path.is_file());
+    assert!(bundle.youtube_description_path.is_file());
+    assert!(bundle.youtube_chapters_path.is_file());
+    assert!(bundle.video_object_path.is_file());
+}
+
+#[test]
+fn automated_adapter_marks_missing_runtime_as_not_checked() {
+    let tmp = tempdir().unwrap();
+    init_project(tmp.path(), "DemoApp", "tauri", "npm run tauri dev").unwrap();
+    let cfg = load_project(tmp.path()).unwrap();
+    let scenario = load_scenario(tmp.path(), Some(&repo_root()), "create-record").unwrap();
+
+    let run = run_automated_scenario(
+        &repo_root(),
+        tmp.path(),
+        &cfg,
+        &scenario,
+        AutomatedDriver::WebdriverIo,
+    )
+    .unwrap();
+    assert_eq!(run.passed_checks(), 0);
+    assert!(run.not_checked() > 0);
+}
+
+#[test]
+fn resolves_fixture_placeholders() {
+    let mut fixtures = BTreeMap::new();
+    fixtures.insert(
+        "maintenance_date".to_string(),
+        serde_json::Value::String("2026-12-01".to_string()),
+    );
+    assert_eq!(
+        resolve_fixture_template("Date: {{fixture.maintenance_date}}", &fixtures),
+        "Date: 2026-12-01"
+    );
+}

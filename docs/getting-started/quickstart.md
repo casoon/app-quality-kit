@@ -1,0 +1,49 @@
+---
+title: Quickstart
+description: Initialize a project, run a first manual review, read the report and check the release gate.
+order: 2
+---
+
+Run these in the root of the app you want to review.
+
+## 1. Initialize
+
+```sh
+aqk init
+```
+
+This creates `.aqk/` with `project.yaml`, a sample scenario `scenarios/smoke-check.yaml`, folders
+for fixtures, baselines and tests, and a `.gitignore` that keeps `runs/` out of Git. Adjust
+`project.yaml` – at least `application.start` and `review.language`. See
+[Project config](../../reference/project-config/).
+
+## 2. Check the environment
+
+```sh
+aqk doctor
+```
+
+Missing tools appear as `NOT CHECKED`. An `ERROR` (for example a Tauri MCP bridge in the
+production dependencies) makes the command fail.
+
+## 3. Review
+
+```sh
+aqk review usability --manual
+```
+
+The CLI walks through the checklist of `aqk-usability-review`. For each item you choose
+*OK*, *Fail*, *N/A* or *Not Checked*; a failure asks for severity, observed behaviour, evidence
+and a recommendation. The run is saved to `.aqk/runs/<run-id>/run.json`.
+
+## 4. Report and gate
+
+```sh
+aqk report latest
+aqk release check
+```
+
+`report latest` writes `report.md`, `report.html` and `report.json` next to the run.
+`release check` prints the gate status and exits with 1 unless it is `READY`.
+
+Next: [agent skills](../../guides/agent-skills/) to let Codex or Claude Code run the same checks.

@@ -1,0 +1,215 @@
+use aqk_core::models::{
+    CheckOutcome, CheckResult, ExecutionMode, Finding, FindingStatus, RunRecord, Severity,
+};
+use aqk_report::{
+    ReleaseStatus, compare_runs, evaluate_release, export_finding_to_github_issue, render_html,
+    render_json, render_markdown, summarize_run,
+};
+use chrono::Utc;
+use std::collections::BTreeMap;
+
+fn sample_run(id: &str, checks: Vec<CheckResult>, findings: Vec<Finding>) -> RunRecord {
+    RunRecord {
+        run_id: id.to_string(),
+        project: "DemoApp".to_string(),
+        started_at: Utc::now(),
+        finished_at: Some(Utc::now()),
+        mode: ExecutionMode::Manual,
+        workflow: None,
+        skill: Some("aqk-usability-review".to_string()),
+        scenario: None,
+        platform: Some("macos".to_string()),
+        git_commit: Some("1234567".to_string()),
+        tool_versions: BTreeMap::new(),
+        checks,
+        findings,
+    }
+}
+
+#[test]
+fn metrics_exclude_not_checked_and_na_from_pass_rate() {
+    let run = sample_run(
+        "run-1",
+        vec![
+            CheckResult {
+                id: "c1".into(),
+                category: "usability".into(),
+                title: "Nav clear".into(),
+                outcome: CheckOutcome::Passed,
+                note: None,
+                evidence: vec![],
+            },
+            CheckResult {
+                id: "c2".into(),
+                category: "usability".into(),
+                title: "Save feedback".into(),
+                outcome: CheckOutcome::Failed,
+                note: None,
+                evidence: vec![],
+            },
+            CheckResult {
+                id: "c3".into(),
+                category: "usability".into(),
+                title: "Screen reader".into(),
+                outcome: CheckOutcome::NotChecked,
+                note: None,
+                evidence: vec![],
+            },
+            CheckResult {
+                id: "c4".into(),
+                category: "usability".into(),
+                title: "Mobile layout".into(),
+                outcome: CheckOutcome::Na,
+                note: None,
+                evidence: vec![],
+            },
+        ],
+        vec![],
+    );
+
+    let summary = summarize_run(&run, false);
+    assert_eq!(summary.total_passed, 1);
+    assert_eq!(summary.total_failed, 1);
+    assert_eq!(summary.total_not_checked, 1);
+    assert_eq!(summary.total_na, 1);
+    // 1 passed out of 2 executed = 50.0% (not 25% and not 75%)
+    assert_eq!(summary.overall_pass_rate_percent, Some(50.0));
+}
+
+#[test]
+fn release_gate_blocks_on_open_critical_or_major_and_allows_minor() {
+    let minor_finding = Finding {
+        id: "AQK-0002".into(),
+        category: "visual".into(),
+        severity: Severity::Minor,
+        status: FindingStatus::Open,
+        title: "Slight alignment offset".into(),
+        scenario: None,
+        skill: None,
+        step: None,
+        platform: None,
+        source: None,
+        expected: "Aligned".into(),
+        observed: "2px off".into(),
+        reproducible: true,
+        evidence: vec![],
+        recommendation: None,
+        github_issue: None,
+        created_at: None,
+    };
+
+    let pass_check = CheckResult {
+        id: "c1".into(),
+        category: "usability".into(),
+        title: "Check 1".into(),
+        outcome: CheckOutcome::Passed,
+        note: None,
+        evidence: vec![],
+    };
+
+    let run_minor = sample_run(
+        "run-minor",
+        vec![pass_check.clone()],
+        vec![minor_finding.clone()],
+    );
+    assert_eq!(
+        evaluate_release(&run_minor, false).status,
+        ReleaseStatus::Ready
+    );
+
+    let mut major_finding = minor_finding;
+    major_finding.severity = Severity::Major;
+    let run_major = sample_run("run-major", vec![pass_check], vec![major_finding]);
+    assert_eq!(
+        evaluate_release(&run_major, false).status,
+        ReleaseStatus::Blocked
+    );
+}
+
+#[test]
+fn renders_markdown_html_json_and_compares_runs() {
+    let run1 = sample_run(
+        "run-001",
+        vec![CheckResult {
+            id: "c1".into(),
+            category: "usability".into(),
+            title: "Check 1".into(),
+            outcome: CheckOutcome::Failed,
+            note: None,
+            evidence: vec![],
+        }],
+        vec![Finding {
+            id: "AQK-0001".into(),
+            category: "usability".into(),
+            severity: Severity::Major,
+            status: FindingStatus::Open,
+            title: "Missing toast".into(),
+            scenario: None,
+            skill: None,
+            step: None,
+            platform: None,
+            source: None,
+            expected: "Toast".into(),
+            observed: "None".into(),
+            reproducible: true,
+            evidence: vec![],
+            recommendation: None,
+            github_issue: None,
+            created_at: None,
+        }],
+    );
+
+    let run2 = sample_run(
+        "run-002",
+        vec![CheckResult {
+            id: "c1".into(),
+            category: "usability".into(),
+            title: "Check 1".into(),
+            outcome: CheckOutcome::Passed,
+            note: None,
+            evidence: vec![],
+        }],
+        vec![],
+    );
+
+    let md = render_markdown(&run1, false);
+    assert!(md.contains("P1 Major"));
+    assert!(md.contains("BLOCKED"));
+
+    let html = render_html(&run2, false);
+    assert!(html.contains("READY"));
+
+    let js = render_json(&run2, false).unwrap();
+    assert!(js.contains("\"overall_pass_rate_percent\": 100.0"));
+
+    let cmp = compare_runs(&run1, &run2);
+    assert_eq!(cmp.pass_rate_delta, Some(100.0));
+    assert_eq!(cmp.resolved_findings, vec!["AQK-0001"]);
+    assert_eq!(cmp.newly_passing_checks, vec!["c1"]);
+}
+
+#[test]
+fn github_issue_export_requires_approval_and_confirmed_status() {
+    let finding = Finding {
+        id: "AQK-0009".into(),
+        category: "usability".into(),
+        severity: Severity::Major,
+        status: FindingStatus::Open,
+        title: "Unconfirmed".into(),
+        scenario: None,
+        skill: None,
+        step: None,
+        platform: None,
+        source: None,
+        expected: "A".into(),
+        observed: "B".into(),
+        reproducible: true,
+        evidence: vec![],
+        recommendation: None,
+        github_issue: None,
+        created_at: None,
+    };
+
+    assert!(export_finding_to_github_issue(&finding, "casoon/example", false).is_err());
+    assert!(export_finding_to_github_issue(&finding, "casoon/example", true).is_err());
+}

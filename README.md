@@ -1,0 +1,76 @@
+# App Quality Kit (AQK)
+
+Reusable review procedures, agent skills and a Rust CLI for testing, usability, visual QA,
+accessibility, documentation and tutorial videos of desktop and web apps. Built for
+**Tauri v2**, usable for any web or desktop application.
+
+> Test it. Experience it. Document it.
+
+**Documentation:** <https://casoon.github.io/app-quality-kit/>
+
+## What you get
+
+- **19 `aqk-*` skills** for Codex, Claude Code and other agents. Each skill defines its procedure
+  once (`PROCEDURE.md`) and its manual checklist once (`CHECKLIST.md`), so humans and agents check
+  against the same standard.
+- **`aqk` CLI** for guided manual reviews, scenario runs, reports, a release gate and
+  approval-gated GitHub Issue export. Every run is stored as schema-validated JSON in
+  `.aqk/runs/`.
+- **Workflows, scenarios, checklists and templates** you can use without any AI at all.
+- **Tutorial bundles** (captions, trace, documentation, YouTube metadata) generated only from
+  scenario runs in which every step was verified.
+
+Automated execution through the WebdriverIO and Playwright adapters is a **preview**: the bridges
+exist, but every step is recorded as `not_checked` until live execution lands.
+
+## Quick start
+
+```bash
+git clone https://github.com/casoon/app-quality-kit
+cd app-quality-kit
+cargo install --path crates/aqk-cli
+export AQK_HOME="$PWD"   # where aqk finds skills/, schemas/, workflows/ and scenarios/
+```
+
+Then, in the project you want to review:
+
+```bash
+aqk init                          # creates .aqk/project.yaml and a sample scenario
+aqk doctor                        # tools, safety guards, project config
+aqk install --agent claude        # or: --agent codex, add --global for all projects
+aqk review usability --manual     # guided checklist, saved as a run
+aqk scenario run create-record --guided
+aqk report latest                 # report.md, report.html, report.json
+aqk release check                 # exit code 1 unless the release gate is READY
+```
+
+Run `aqk` without arguments for the interactive menu.
+
+## Principles
+
+- Test environments and demo data only (`allow_production_data: false` is enforced).
+- Tauri MCP and WebDriver bridges never ship in production builds; `aqk doctor` checks this.
+- Missing tools and skipped checks are reported as `not_checked`, never as passed.
+- A finding is fixed only after the check was run again, not after a code change alone.
+- GitHub Issues and video publishing always need explicit approval.
+
+## Repository layout
+
+```text
+crates/      aqk-core (models, schemas, runners), aqk-report (reports, release gate), aqk-cli (aqk)
+skills/      aqk-* skills
+checklists/  standalone manual checklists
+adapters/    tauri-mcp, webdriverio, playwright, hyperframes, manual, computer-use
+workflows/   YAML workflow profiles
+schemas/     JSON Schemas for project, scenario, finding, run, workflow
+scenarios/   scenario templates
+templates/   report, bug, documentation, video and YouTube templates
+docs/        source of the documentation site
+site/        documentation site (Astro, @casoon/pages-theme)
+```
+
+Contributor conventions and local checks: [AGENTS.md](AGENTS.md). Security: [SECURITY.md](SECURITY.md).
+
+## License
+
+Dual-licensed under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option.

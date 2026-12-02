@@ -1,0 +1,14 @@
+id: first-use
+title: First-Time User Review
+description: Evaluate onboarding and discoverability from the perspective of a new user without prior knowledge.
+default_mode: manual
+steps:
+  - kind: skill
+    target: aqk-first-time-user-testing
+    description: Navigate the app cold without consulting documentation.
+  - kind: skill
+    target: aqk-usability-review
+    description: Record friction points, unclear labels, and missing feedback.
+  - kind: report
+    target: latest
+    description: Produce an onboarding usability summary.

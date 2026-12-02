@@ -1,0 +1,21 @@
+id: primary-navigation
+title: Primary navigation walkthrough
+objective: Verify all primary navigation items are reachable by click and keyboard without errors.
+category: navigation
+steps:
+  - action: open_navigation
+    target:
+      role: navigation
+    expect:
+      type: visible
+      target:
+        role: navigation
+  - action: press
+    value: Tab
+    expect:
+      type: no_console_errors
+assertions:
+  - id: a11y_clean
+    type: a11y_no_violations
+    description: Navigation landmarks pass accessibility checks.
+review: [navigation, keyboard, accessibility]

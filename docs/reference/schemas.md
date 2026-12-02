@@ -1,0 +1,27 @@
+---
+title: Schemas
+description: The JSON Schemas behind project config, scenarios, findings, runs and workflows.
+order: 5
+---
+
+All files AQK reads or writes are validated against the schemas in `schemas/` (JSON Schema
+2020-12). An agent that writes a run must match them too.
+
+| Schema | Validates | Required fields |
+| --- | --- | --- |
+| `project.schema.json` | `.aqk/project.yaml` | `project`, `application` |
+| `scenario.schema.json` | scenario YAML | `id`, `title`, `objective`, `steps` |
+| `workflow.schema.json` | workflow YAML | `id`, `title`, `description`, `steps` |
+| `run.schema.json` | `.aqk/runs/<run-id>/run.json` | `run_id`, `project`, `started_at`, `mode`, `checks`, `findings` |
+| `finding.schema.json` | each finding in a run | `id`, `category`, `severity`, `status`, `title`, `expected`, `observed`, `reproducible` |
+
+## Values
+
+- **Check outcome:** `passed`, `failed`, `not_checked`, `na`.
+- **Severity:** `critical`, `major`, `minor`, `improvement` – displayed as P0 to P3. `critical`
+  and `major` block a release.
+- **Finding status:** `open`, `confirmed`, `retested_pass`, `wont_fix`, `duplicate`.
+- **Finding ID:** `AQK-` followed by at least four digits.
+- **Execution mode:** `manual`, `guided`, `agent`, `automated`, `hybrid`.
+
+The template `templates/bug-report/finding.yaml` shows a complete finding.

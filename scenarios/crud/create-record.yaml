@@ -1,0 +1,72 @@
+id: create-record
+title: Create a new record
+objective: Create a new record using demo fixtures, save it, and verify persistence.
+category: crud
+preconditions:
+  - id: demo_data_loaded
+    description: Test environment is seeded with demo fixtures only.
+fixtures:
+  record_name: Demo Asset 001
+  record_date: "2026-12-01"
+steps:
+  - action: open_navigation
+    target:
+      label: Records
+    expect:
+      type: visible
+      target:
+        label: Records Overview
+      description: Records overview is visible.
+    caption: Open the Records overview from the main navigation.
+  - action: click
+    target:
+      label: New Record
+    expect:
+      type: visible
+      target:
+        role: dialog
+      description: Creation form is visible.
+    caption: Click New Record to open the creation form.
+  - action: fill
+    target:
+      label: Name
+    value: "{{fixture.record_name}}"
+    caption: Enter the demo record name.
+  - action: fill
+    target:
+      label: Date
+    value: "{{fixture.record_date}}"
+    caption: Enter the target date.
+  - action: click
+    target:
+      label: Save
+    expect:
+      type: visible
+      target:
+        text: Saved
+      description: Visible confirmation message appears after saving.
+    caption: Save the record and confirm the success notification.
+assertions:
+  - id: record_visible_in_overview
+    type: text_contains
+    target:
+      role: main
+    value: "{{fixture.record_name}}"
+    description: New record appears in the overview list.
+  - id: record_persisted_after_restart
+    type: persisted_after_restart
+    target:
+      text: "{{fixture.record_name}}"
+    description: New record remains present after restarting the application.
+review: [navigation, usability, visual_consistency, error_handling]
+video:
+  enabled: true
+  title: Create a New Record
+  duration_target: 60
+  chapters:
+    - step: 1
+      label: Open Overview
+    - step: 2
+      label: Fill Form
+    - step: 5
+      label: Save and Confirm

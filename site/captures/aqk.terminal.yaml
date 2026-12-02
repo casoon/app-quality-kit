@@ -1,0 +1,26 @@
+# Real output of aqk 0.1.0 in a fresh demo project (aqk init, then an automated preview run
+# and the release gate). Rebuild: npx -y -p @casoon/castwright@0.6.0 -p shiki castwright build aqk.terminal.yaml --format svg -o .
+version: 1
+terminal:
+  title: demo-app
+  cols: 76
+  rows: 14
+  theme: catppuccin-mocha
+steps:
+  - run: aqk init
+  - wait: 500
+  - output: |
+      Initialized AQK project in .aqk
+  - wait: 1200
+  - run: aqk scenario run create-record --automated
+  - wait: 700
+  - output: |
+      Automated run run-20261202-081806-0b95ac (playwright)
+        passed 0 · failed 0 · not_checked 7
+        saved to .aqk/runs/run-20261202-081806-0b95ac/run.json
+  - wait: 1500
+  - run: aqk release check
+  - wait: 500
+  - output: |
+      Release Gate [INCOMPLETE]: Release incomplete: zero checks were executed
+  - wait: 5000

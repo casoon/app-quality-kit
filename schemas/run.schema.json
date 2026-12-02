@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://casoon.de/schemas/aqk/run.schema.json",
+  "title": "AQK Quality Run Record",
+  "description": "Captures metadata, executed checks, skipped/not-checked items, and findings for a single AQK run.",
+  "type": "object",
+  "required": ["run_id", "project", "started_at", "mode", "checks", "findings"],
+  "additionalProperties": false,
+  "properties": {
+    "run_id": { "type": "string", "minLength": 1 },
+    "project": { "type": "string", "minLength": 1 },
+    "started_at": { "type": "string", "format": "date-time" },
+    "finished_at": { "type": "string", "format": "date-time" },
+    "mode": {
+      "type": "string",
+      "enum": ["manual", "guided", "agent", "automated", "hybrid"]
+    },
+    "workflow": { "type": "string" },
+    "skill": { "type": "string" },
+    "scenario": { "type": "string" },
+    "platform": { "type": "string" },
+    "git_commit": { "type": "string" },
+    "tool_versions": {
+      "type": "object",
+      "additionalProperties": { "type": "string" }
+    },
+    "checks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "category", "title", "outcome"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "category": { "type": "string", "minLength": 1 },
+          "title": { "type": "string", "minLength": 1 },
+          "outcome": {
+            "type": "string",
+            "enum": ["passed", "failed", "not_checked", "na"]
+          },
+          "note": { "type": "string" },
+          "evidence": {
+            "type": "array",
+            "items": { "type": "string" }
+          }
+        }
+      }
+    },
+    "findings": {
+      "type": "array",
+      "items": { "$ref": "finding.schema.json" }
+    }
+  }
+}

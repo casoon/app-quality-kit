@@ -1,0 +1,20 @@
+[package]
+name = "aqk-report"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+description = "Quality reporting, metrics, run comparison, release gates, and issue export for App Quality Kit (AQK)."
+
+[dependencies]
+anyhow.workspace = true
+aqk-core = { path = "../aqk-core" }
+chrono.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

@@ -1,0 +1,17 @@
+id: tutorial-production
+title: Tutorial Video & Documentation Production
+description: Verify a user scenario, record an interaction trace, produce a tutorial video, documentation, and publishing metadata.
+default_mode: guided
+steps:
+  - kind: skill
+    target: aqk-user-journey-testing
+    description: Verify the scenario passes without errors before recording.
+  - kind: skill
+    target: aqk-tutorial-video
+    description: Record raw capture, trace interactions, and render with HyperFrames + FFmpeg.
+  - kind: skill
+    target: aqk-documentation-generation
+    description: Generate step-by-step documentation from the verified trace.
+  - kind: skill
+    target: aqk-video-publishing
+    description: Generate captions, thumbnail, YouTube metadata, and VideoObject JSON-LD (approval required).

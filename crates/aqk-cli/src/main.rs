@@ -1,0 +1,897 @@
+use anyhow::{Context, Result, bail};
+use aqk_core::automated::{AutomatedDriver, run_automated_scenario};
+use aqk_core::doctor::{DiagnosticStatus, run_doctor};
+use aqk_core::models::{
+    CheckOutcome, CheckResult, ExecutionMode, Finding, FindingStatus, RunRecord, Severity,
+};
+use aqk_core::project::{
+    current_platform, git_commit_short, init_project, list_runs, list_workflows, load_latest_run,
+    load_project, load_scenario, load_workflow, resolve_fixture_template, save_run,
+};
+use aqk_core::skills::{
+    AgentTarget, InstallScope, find_kit_root, install_skills_scoped, list_skills, parse_checklist,
+    resolve_install_dir, resolve_skill,
+};
+use aqk_core::video::create_video_bundle;
+use aqk_report::{
+    ReleaseStatus, compare_runs, evaluate_release, export_finding_to_github_issue, render_html,
+    render_json, render_markdown,
+};
+use chrono::Utc;
+use clap::{Parser, Subcommand, ValueEnum};
+use dialoguer::{Confirm, Input, Select};
+use indicatif::{ProgressBar, ProgressStyle};
+use std::fs;
+use std::path::{Path, PathBuf};
+use uuid::Uuid;
+
+#[derive(Parser)]
+#[command(
+    name = "aqk",
+    version,
+    about = "App Quality Kit (AQK) — reusable, agent-assisted application quality assurance."
+)]
+struct Cli {
+    #[command(subcommand)]
+    command: Option<Commands>,
+}
+
+#[derive(Subcommand)]
+enum Commands {
+    /// Initialize .aqk/ in the current project
+    Init {
+        #[arg(long)]
+        name: Option<String>,
+        #[arg(long, default_value = "tauri")]
+        framework: String,
+        #[arg(long, default_value = "npm run tauri dev")]
+        start: String,
+    },
+    /// Check required tools, environment safety, and Tauri MCP production guards
+    Doctor,
+    /// Install AQK skills into .agents/skills/ (codex) or .claude/skills/ (claude)
+    Install {
+        #[arg(long, value_enum)]
+        agent: AgentArg,
+        /// Install globally into ~/.agents/skills/ or ~/.claude/skills/ instead of the current project
+        #[arg(long)]
+        global: bool,
+    },
+    /// Manage and inspect AQK skills
+    Skills {
+        #[command(subcommand)]
+        action: SkillsAction,
+    },
+    /// Run a skill review (manual checklist or agent-assisted)
+    Review {
+        /// Skill name or shorthand (e.g. usability, visual, discovery, aqk-usability-review)
+        skill: String,
+        /// Execute interactively as a manual human checklist
+        #[arg(long)]
+        manual: bool,
+        /// Print the hand-over for an AI agent (skill, procedure, schemas)
+        #[arg(long)]
+        agent: bool,
+    },
+    /// Run a scenario in guided or automated (preview) mode
+    Scenario {
+        #[command(subcommand)]
+        action: ScenarioAction,
+    },
+    /// List or run YAML workflow profiles
+    Workflow {
+        #[command(subcommand)]
+        action: WorkflowAction,
+    },
+    /// Generate tutorial video artifacts from a verified passing scenario run
+    Video {
+        #[command(subcommand)]
+        action: VideoAction,
+    },
+    /// Render quality reports and compare runs
+    Report {
+        #[command(subcommand)]
+        action: ReportAction,
+    },
+    /// Evaluate release readiness gate from the latest run
+    Release {
+        #[command(subcommand)]
+        action: ReleaseAction,
+    },
+    /// Export confirmed findings to GitHub Issues (approval required)
+    Issues {
+        #[command(subcommand)]
+        action: IssuesAction,
+    },
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum AgentArg {
+    Codex,
+    Claude,
+}
+
+#[derive(Subcommand)]
+enum SkillsAction {
+    /// List all available AQK skills
+    List,
+}
+
+#[derive(Subcommand)]
+enum ScenarioAction {
+    /// Execute a scenario by ID or path
+    Run {
+        scenario: String,
+        #[arg(long)]
+        guided: bool,
+        #[arg(long)]
+        automated: bool,
+        #[arg(long, value_enum, default_value = "webdriverio")]
+        driver: DriverArg,
+    },
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum DriverArg {
+    Webdriverio,
+    Playwright,
+}
+
+#[derive(Subcommand)]
+enum WorkflowAction {
+    /// List all available workflow profiles
+    List,
+    /// Show the steps of a workflow profile and how to run each one
+    Run { workflow: String },
+}
+
+#[derive(Subcommand)]
+enum VideoAction {
+    /// Create video bundle (trace, captions, documentation, YouTube metadata, VideoObject)
+    Create {
+        scenario: String,
+        /// Optional path to raw screen recording MP4
+        #[arg(long)]
+        recording: Option<PathBuf>,
+    },
+}
+
+#[derive(Subcommand)]
+enum ReportAction {
+    /// Generate report from the latest run
+    Latest {
+        #[arg(long, value_enum, default_value = "all")]
+        format: ReportFormat,
+        /// Compare against the second most recent run if available
+        #[arg(long)]
+        compare: bool,
+    },
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum ReportFormat {
+    Md,
+    Html,
+    Json,
+    All,
+}
+
+#[derive(Subcommand)]
+enum ReleaseAction {
+    /// Check release gate (blocks on open P0/P1 findings)
+    Check {
+        #[arg(long)]
+        require_all_checked: bool,
+    },
+}
+
+#[derive(Subcommand)]
+enum IssuesAction {
+    /// Export confirmed findings from the latest run via `gh`
+    Export {
+        #[arg(long)]
+        repo: String,
+        /// Explicit approval required to create external GitHub Issues
+        #[arg(long)]
+        approve: bool,
+    },
+}
+
+fn main() -> Result<()> {
+    let cli = Cli::parse();
+    let cwd = std::env::current_dir()?;
+
+    match cli.command {
+        None => run_interactive_menu(&cwd),
+        Some(Commands::Init {
+            name,
+            framework,
+            start,
+        }) => {
+            let project_name = name.unwrap_or_else(|| {
+                cwd.file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or("my-app")
+                    .to_string()
+            });
+            let dir = init_project(&cwd, &project_name, &framework, &start)?;
+            println!(
+                "Initialized AQK project in {}",
+                relative(&dir, &cwd).display()
+            );
+            println!("Next steps:");
+            println!("  1. Review .aqk/project.yaml");
+            println!("  2. Run `aqk doctor` to verify tools and safety");
+            println!("  3. Run `aqk review usability --manual` or `aqk` for the interactive menu");
+            Ok(())
+        }
+        Some(Commands::Doctor) => cmd_doctor(&cwd),
+        Some(Commands::Install { agent, global }) => {
+            let kit_root = require_kit_root()?;
+            let target = match agent {
+                AgentArg::Codex => AgentTarget::Codex,
+                AgentArg::Claude => AgentTarget::Claude,
+            };
+            let scope = if global {
+                InstallScope::Global
+            } else {
+                InstallScope::Project
+            };
+            let dest = resolve_install_dir(&cwd, target, scope)?;
+            let installed = install_skills_scoped(&kit_root, &cwd, target, scope)?;
+            println!(
+                "Installed {} AQK skills into {}",
+                installed.len(),
+                dest.display()
+            );
+            Ok(())
+        }
+        Some(Commands::Skills { action }) => match action {
+            SkillsAction::List => {
+                let kit_root = require_kit_root()?;
+                let skills = list_skills(&kit_root)?;
+                println!("Available AQK skills ({}):\n", skills.len());
+                for s in skills {
+                    println!("  {:<32} {}", s.name, s.description);
+                }
+                Ok(())
+            }
+        },
+        Some(Commands::Review {
+            skill,
+            manual,
+            agent,
+        }) => {
+            let kit_root = require_kit_root()?;
+            if agent && !manual {
+                cmd_review_agent(&kit_root, &cwd, &skill)
+            } else {
+                cmd_review_manual(&kit_root, &cwd, &skill)
+            }
+        }
+        Some(Commands::Scenario { action }) => match action {
+            ScenarioAction::Run {
+                scenario,
+                guided,
+                automated,
+                driver,
+            } => {
+                let kit_root = find_kit_root();
+                if automated && !guided {
+                    let kr = require_kit_root()?;
+                    let proj = load_project(&cwd)?;
+                    let sc = load_scenario(&cwd, Some(&kr), &scenario)?;
+                    let drv = match driver {
+                        DriverArg::Webdriverio => AutomatedDriver::WebdriverIo,
+                        DriverArg::Playwright => AutomatedDriver::Playwright,
+                    };
+                    let run = run_automated_scenario(&kr, &cwd, &proj, &sc, drv)?;
+                    let saved = save_run(&cwd, &run)?;
+                    println!("Automated run {} ({})", run.run_id, drv.as_str());
+                    println!(
+                        "  passed {} · failed {} · not_checked {}",
+                        run.passed_checks(),
+                        run.failed_checks(),
+                        run.not_checked()
+                    );
+                    println!("  saved to {}", relative(&saved, &cwd).display());
+                    Ok(())
+                } else {
+                    cmd_scenario_guided(&cwd, kit_root.as_deref(), &scenario)
+                }
+            }
+        },
+        Some(Commands::Workflow { action }) => {
+            let kit_root = require_kit_root()?;
+            match action {
+                WorkflowAction::List => {
+                    let workflows = list_workflows(&kit_root)?;
+                    println!("Available AQK workflows ({}):\n", workflows.len());
+                    for wf in workflows {
+                        println!("  {:<24} [{}] {}", wf.id, wf.default_mode, wf.description);
+                    }
+                    Ok(())
+                }
+                WorkflowAction::Run { workflow } => {
+                    let wf = load_workflow(&kit_root, &cwd, &workflow)?;
+                    println!("Workflow: {} ({})", wf.title, wf.id);
+                    println!("Description: {}", wf.description);
+                    println!("Default mode: {}\n", wf.default_mode);
+                    for (idx, step) in wf.steps.iter().enumerate() {
+                        let mode = step.mode.unwrap_or(wf.default_mode);
+                        println!(
+                            "  {:02}. [{} | {}] {} — {}",
+                            idx + 1,
+                            step.kind,
+                            mode,
+                            step.target,
+                            step.description.as_deref().unwrap_or("")
+                        );
+                    }
+                    println!(
+                        "\nRun individual steps with `aqk review <skill> --manual|--agent` or `aqk scenario run <id>`."
+                    );
+                    Ok(())
+                }
+            }
+        }
+        Some(Commands::Video { action }) => match action {
+            VideoAction::Create {
+                scenario,
+                recording,
+            } => {
+                let kit_root = find_kit_root();
+                let proj = load_project(&cwd)?;
+                let sc = load_scenario(&cwd, kit_root.as_deref(), &scenario)?;
+                let (_, latest_run) = load_latest_run(&cwd)?;
+                let bundle =
+                    create_video_bundle(&cwd, &proj, &sc, &latest_run, recording.as_deref())?;
+                println!("Video bundle created at {}", bundle.output_dir.display());
+                println!("  - Trace:         {}", bundle.trace_path.display());
+                println!("  - Captions VTT:  {}", bundle.vtt_path.display());
+                println!("  - Captions SRT:  {}", bundle.srt_path.display());
+                println!("  - Documentation: {}", bundle.documentation_path.display());
+                println!("  - VideoObject:   {}", bundle.video_object_path.display());
+                for note in &bundle.notes {
+                    println!("  Note: {note}");
+                }
+                Ok(())
+            }
+        },
+        Some(Commands::Report { action }) => match action {
+            ReportAction::Latest { format, compare } => {
+                let runs = list_runs(&cwd)?;
+                let (run_path, latest) = runs.first().context("No runs found in .aqk/runs/.")?;
+                let run_dir = run_path.parent().unwrap_or(&cwd);
+
+                match format {
+                    ReportFormat::Md => {
+                        let md = render_markdown(latest, false);
+                        let p = run_dir.join("report.md");
+                        fs::write(&p, &md)?;
+                        println!("{md}\nSaved: {}", p.display());
+                    }
+                    ReportFormat::Html => {
+                        let html = render_html(latest, false);
+                        let p = run_dir.join("report.html");
+                        fs::write(&p, &html)?;
+                        println!("HTML report saved to {}", p.display());
+                    }
+                    ReportFormat::Json => {
+                        let js = render_json(latest, false)?;
+                        let p = run_dir.join("report.json");
+                        fs::write(&p, &js)?;
+                        println!("{js}\nSaved: {}", p.display());
+                    }
+                    ReportFormat::All => {
+                        let md = render_markdown(latest, false);
+                        let html = render_html(latest, false);
+                        let js = render_json(latest, false)?;
+                        fs::write(run_dir.join("report.md"), &md)?;
+                        fs::write(run_dir.join("report.html"), &html)?;
+                        fs::write(run_dir.join("report.json"), &js)?;
+                        println!(
+                            "Generated report.md, report.html, and report.json in {}",
+                            run_dir.display()
+                        );
+                    }
+                }
+
+                if compare && runs.len() >= 2 {
+                    let cmp = compare_runs(&runs[1].1, latest);
+                    println!(
+                        "\nRun comparison ({} -> {}):",
+                        cmp.previous_run_id, cmp.current_run_id
+                    );
+                    if let Some(delta) = cmp.pass_rate_delta {
+                        println!("  Pass rate delta: {delta:+.1}%");
+                    }
+                    println!("  New findings:      {:?}", cmp.new_findings);
+                    println!("  Resolved findings: {:?}", cmp.resolved_findings);
+                }
+                Ok(())
+            }
+        },
+        Some(Commands::Release { action }) => match action {
+            ReleaseAction::Check {
+                require_all_checked,
+            } => {
+                let (_, latest) = load_latest_run(&cwd)?;
+                let eval = evaluate_release(&latest, require_all_checked);
+                println!("Release Gate [{}]: {}", eval.status, eval.reason);
+                if eval.status != ReleaseStatus::Ready {
+                    std::process::exit(1);
+                }
+                Ok(())
+            }
+        },
+        Some(Commands::Issues { action }) => match action {
+            IssuesAction::Export { repo, approve } => {
+                let (_, latest) = load_latest_run(&cwd)?;
+                let confirmed: Vec<&Finding> = latest
+                    .findings
+                    .iter()
+                    .filter(|f| f.status == FindingStatus::Confirmed)
+                    .collect();
+                if confirmed.is_empty() {
+                    println!(
+                        "No confirmed findings to export in run '{}'.",
+                        latest.run_id
+                    );
+                    return Ok(());
+                }
+                for finding in confirmed {
+                    let url = export_finding_to_github_issue(finding, &repo, approve)?;
+                    println!("Created issue for {}: {}", finding.id, url);
+                }
+                Ok(())
+            }
+        },
+    }
+}
+
+/// Shows paths inside the project relative to it, so output stays short and shareable.
+fn relative<'a>(path: &'a Path, cwd: &Path) -> &'a Path {
+    path.strip_prefix(cwd).unwrap_or(path)
+}
+
+fn require_kit_root() -> Result<PathBuf> {
+    find_kit_root().context(
+        "Could not locate AQK root directory (containing skills/ and schemas/). Set AQK_HOME.",
+    )
+}
+
+fn cmd_doctor(cwd: &Path) -> Result<()> {
+    let report = run_doctor(cwd);
+    println!("APP QUALITY KIT — Doctor\n");
+    for item in &report.items {
+        let badge = match item.status {
+            DiagnosticStatus::Ok => "[OK]         ",
+            DiagnosticStatus::NotChecked => "[NOT CHECKED]",
+            DiagnosticStatus::Warning => "[WARN]       ",
+            DiagnosticStatus::Error => "[ERROR]      ",
+        };
+        let ver = item
+            .version
+            .as_deref()
+            .map(|v| format!(" ({v})"))
+            .unwrap_or_default();
+        println!("  {} {:<20}{} — {}", badge, item.name, ver, item.detail);
+    }
+    if report.has_errors() {
+        bail!("Doctor found blocking safety or configuration errors.");
+    }
+    Ok(())
+}
+
+fn run_interactive_menu(cwd: &Path) -> Result<()> {
+    let project_label = load_project(cwd)
+        .map(|p| format!("{} · {}", p.project.name, p.project.framework))
+        .unwrap_or_else(|_| "Not initialized (run `aqk init`)".to_string());
+
+    println!("APP QUALITY KIT");
+    println!("Project: {project_label}\n");
+
+    let items = [
+        "01 Application discovery",
+        "02 Functional testing",
+        "03 Usability review",
+        "04 Visual quality audit",
+        "05 Accessibility testing",
+        "06 Edge-case testing",
+        "07 Cross-platform testing",
+        "08 Tutorial video production",
+        "09 Release validation",
+        "10 Full quality review",
+        "11 View previous reports",
+    ];
+
+    let selection = Select::new()
+        .with_prompt("Select an operation (↑ ↓ Navigate · Enter Select)")
+        .items(&items)
+        .default(2)
+        .interact()?;
+
+    let kit_root = require_kit_root()?;
+    match selection {
+        0 => cmd_review_manual(&kit_root, cwd, "discovery"),
+        1 => cmd_review_manual(&kit_root, cwd, "user-journey-testing"),
+        2 => cmd_review_manual(&kit_root, cwd, "usability"),
+        3 => cmd_review_manual(&kit_root, cwd, "visual"),
+        4 => cmd_review_manual(&kit_root, cwd, "accessibility"),
+        5 => cmd_review_manual(&kit_root, cwd, "edge-case"),
+        6 => cmd_review_manual(&kit_root, cwd, "cross-platform"),
+        7 => {
+            let scenario: String = Input::new()
+                .with_prompt("Scenario ID for tutorial video")
+                .interact_text()?;
+            let proj = load_project(cwd)?;
+            let sc = load_scenario(cwd, Some(&kit_root), &scenario)?;
+            let (_, latest) = load_latest_run(cwd)?;
+            let bundle = create_video_bundle(cwd, &proj, &sc, &latest, None)?;
+            println!("Video bundle created at {}", bundle.output_dir.display());
+            Ok(())
+        }
+        8 => {
+            let (_, latest) = load_latest_run(cwd)?;
+            let eval = evaluate_release(&latest, false);
+            println!("Release Gate [{}]: {}", eval.status, eval.reason);
+            Ok(())
+        }
+        9 => {
+            let wf = load_workflow(&kit_root, cwd, "full-review")?;
+            println!("Full Review Workflow ({} steps):", wf.steps.len());
+            for (i, s) in wf.steps.iter().enumerate() {
+                println!("  {:02}. {} ({})", i + 1, s.target, s.kind);
+            }
+            Ok(())
+        }
+        10 => {
+            let runs = list_runs(cwd)?;
+            if runs.is_empty() {
+                println!("No previous runs found in .aqk/runs/.");
+            } else {
+                for (_, r) in runs.iter().take(10) {
+                    println!(
+                        "  {} | {} | passed={} failed={} not_checked={}",
+                        r.run_id,
+                        r.mode,
+                        r.passed_checks(),
+                        r.failed_checks(),
+                        r.not_checked()
+                    );
+                }
+            }
+            Ok(())
+        }
+        _ => Ok(()),
+    }
+}
+
+fn cmd_review_manual(kit_root: &Path, cwd: &Path, skill_query: &str) -> Result<()> {
+    let skill = resolve_skill(kit_root, skill_query)?;
+    let checklist = parse_checklist(&skill.path.join("CHECKLIST.md"))?;
+    let project_name = load_project(cwd)
+        .map(|p| p.project.name)
+        .unwrap_or_else(|_| "unknown-project".to_string());
+
+    let started_at = Utc::now();
+    println!("\nManual Review: {} ({})", skill.name, project_name);
+    println!("Checklist items: {}\n", checklist.len());
+
+    let pb = ProgressBar::new(checklist.len() as u64);
+    pb.set_style(
+        ProgressStyle::with_template("[{pos}/{len}] {msg}")
+            .unwrap_or_else(|_| ProgressStyle::default_bar()),
+    );
+
+    let mut checks = Vec::new();
+    let mut findings = Vec::new();
+    let mut finding_seq = 1u32;
+
+    for item in &checklist {
+        pb.set_message(item.title.clone());
+        let choice = Select::new()
+            .with_prompt(format!("[{}] {}", item.id, item.title))
+            .items(&["OK (Passed)", "Fail (Record Finding)", "N/A", "Not Checked"])
+            .default(0)
+            .interact()?;
+
+        let outcome = match choice {
+            0 => CheckOutcome::Passed,
+            1 => CheckOutcome::Failed,
+            2 => CheckOutcome::Na,
+            _ => CheckOutcome::NotChecked,
+        };
+
+        let note: String = Input::new()
+            .with_prompt("Note (optional, Enter to skip)")
+            .allow_empty(true)
+            .interact_text()?;
+
+        let mut evidence = Vec::new();
+        if outcome == CheckOutcome::Failed {
+            let screenshot: String = Input::new()
+                .with_prompt("Screenshot/evidence path (optional)")
+                .allow_empty(true)
+                .interact_text()?;
+            if !screenshot.trim().is_empty() {
+                evidence.push(screenshot.trim().to_string());
+            }
+
+            let sev_idx = Select::new()
+                .with_prompt("Finding severity")
+                .items(&[
+                    "P0 Critical (critical)",
+                    "P1 Major (major)",
+                    "P2 Minor (minor)",
+                    "P3 Improvement (improvement)",
+                ])
+                .default(1)
+                .interact()?;
+            let severity = match sev_idx {
+                0 => Severity::Critical,
+                1 => Severity::Major,
+                2 => Severity::Minor,
+                _ => Severity::Improvement,
+            };
+
+            let observed: String = Input::new()
+                .with_prompt("Observed behavior")
+                .default(if note.is_empty() {
+                    format!("Failed check: {}", item.title)
+                } else {
+                    note.clone()
+                })
+                .interact_text()?;
+
+            let recommendation: String = Input::new()
+                .with_prompt("Recommendation (optional)")
+                .allow_empty(true)
+                .interact_text()?;
+
+            findings.push(Finding {
+                id: format!("AQK-{finding_seq:04}"),
+                category: skill_to_category(&skill.name).to_string(),
+                severity,
+                status: FindingStatus::Open,
+                title: item.title.clone(),
+                scenario: None,
+                skill: Some(skill.name.clone()),
+                step: None,
+                platform: Some(current_platform().to_string()),
+                source: Some(ExecutionMode::Manual),
+                expected: item.title.clone(),
+                observed,
+                reproducible: true,
+                evidence: evidence.clone(),
+                recommendation: if recommendation.trim().is_empty() {
+                    None
+                } else {
+                    Some(recommendation.trim().to_string())
+                },
+                github_issue: None,
+                created_at: Some(Utc::now()),
+            });
+            finding_seq += 1;
+        }
+
+        checks.push(CheckResult {
+            id: item.id.clone(),
+            category: skill_to_category(&skill.name).to_string(),
+            title: item.title.clone(),
+            outcome,
+            note: if note.trim().is_empty() {
+                None
+            } else {
+                Some(note.trim().to_string())
+            },
+            evidence,
+        });
+        pb.inc(1);
+    }
+    pb.finish_and_clear();
+
+    let doctor = run_doctor(cwd);
+    let run = RunRecord {
+        run_id: format!(
+            "run-{}-{}",
+            Utc::now().format("%Y%m%d-%H%M%S"),
+            &Uuid::new_v4().to_string()[..6]
+        ),
+        project: project_name,
+        started_at,
+        finished_at: Some(Utc::now()),
+        mode: ExecutionMode::Manual,
+        workflow: None,
+        skill: Some(skill.name),
+        scenario: None,
+        platform: Some(current_platform().to_string()),
+        git_commit: git_commit_short(cwd),
+        tool_versions: doctor.tool_versions(),
+        checks,
+        findings,
+    };
+
+    let saved = save_run(cwd, &run)?;
+    println!(
+        "\nReview complete: {} passed, {} failed, {} not_checked.",
+        run.passed_checks(),
+        run.failed_checks(),
+        run.not_checked()
+    );
+    println!("Run saved to {}", relative(&saved, cwd).display());
+    println!("Generate report with `aqk report latest`.");
+    Ok(())
+}
+
+fn cmd_review_agent(kit_root: &Path, _cwd: &Path, skill_query: &str) -> Result<()> {
+    let skill = resolve_skill(kit_root, skill_query)?;
+    println!("Agent Review Dispatch: {}", skill.name);
+    println!("  Skill path:     {}", skill.path.display());
+    println!(
+        "  Procedure:      {}",
+        skill.path.join("PROCEDURE.md").display()
+    );
+    println!(
+        "  Checklist:      {}",
+        skill.path.join("CHECKLIST.md").display()
+    );
+    println!(
+        "  Finding schema: {}",
+        kit_root.join("schemas/finding.schema.json").display()
+    );
+    println!(
+        "  Run schema:     {}\n",
+        kit_root.join("schemas/run.schema.json").display()
+    );
+    println!(
+        "Ensure skills are installed (`aqk install --agent codex|claude`) and invoke your agent with:"
+    );
+    println!(
+        "  \"Execute skill {} against this project in test mode (tauri-mcp/playwright) and write results to .aqk/runs/<run-id>/run.json.\"",
+        skill.name
+    );
+    Ok(())
+}
+
+fn cmd_scenario_guided(cwd: &Path, kit_root: Option<&Path>, scenario_id: &str) -> Result<()> {
+    let scenario = load_scenario(cwd, kit_root, scenario_id)?;
+    let project_name = load_project(cwd)
+        .map(|p| p.project.name)
+        .unwrap_or_else(|_| "unknown-project".to_string());
+
+    let started_at = Utc::now();
+    println!("\nGuided Scenario: {} ({})", scenario.title, scenario.id);
+    println!("Objective: {}\n", scenario.objective);
+
+    let mut checks = Vec::new();
+    let mut findings = Vec::new();
+    let mut finding_seq = 1u32;
+
+    for (idx, step) in scenario.steps.iter().enumerate() {
+        let step_num = idx + 1;
+        let value_str = step
+            .value
+            .as_ref()
+            .map(|v| resolve_fixture_template(&v.to_string(), &scenario.fixtures))
+            .unwrap_or_default();
+        println!(
+            "Step {step_num}/{}: {} target={:?} {}",
+            scenario.steps.len(),
+            step.action,
+            step.target,
+            if value_str.is_empty() {
+                String::new()
+            } else {
+                format!("value={value_str}")
+            }
+        );
+        if let Some(exp) = &step.expect {
+            println!("  Expected: {exp}");
+        }
+
+        let passed = Confirm::new()
+            .with_prompt("Did this step succeed as expected?")
+            .default(true)
+            .interact()?;
+
+        let outcome = if passed {
+            CheckOutcome::Passed
+        } else {
+            let observed: String = Input::new()
+                .with_prompt("Describe what actually happened")
+                .interact_text()?;
+            findings.push(Finding {
+                id: format!("AQK-{finding_seq:04}"),
+                category: scenario
+                    .category
+                    .clone()
+                    .unwrap_or_else(|| "functional".to_string()),
+                severity: Severity::Major,
+                status: FindingStatus::Open,
+                title: format!("Scenario '{}' failed at step {step_num}", scenario.id),
+                scenario: Some(scenario.id.clone()),
+                skill: Some("aqk-user-journey-testing".to_string()),
+                step: Some(step_num as u32),
+                platform: Some(current_platform().to_string()),
+                source: Some(ExecutionMode::Guided),
+                expected: step
+                    .expect
+                    .as_ref()
+                    .map(|e| e.to_string())
+                    .unwrap_or_else(|| format!("Step {} succeeds", step.action)),
+                observed,
+                reproducible: true,
+                evidence: Vec::new(),
+                recommendation: None,
+                github_issue: None,
+                created_at: Some(Utc::now()),
+            });
+            finding_seq += 1;
+            CheckOutcome::Failed
+        };
+
+        checks.push(CheckResult {
+            id: format!("step-{step_num:02}"),
+            category: scenario
+                .category
+                .clone()
+                .unwrap_or_else(|| "functional".to_string()),
+            title: format!("Step {step_num}: {}", step.action),
+            outcome,
+            note: None,
+            evidence: Vec::new(),
+        });
+    }
+
+    let doctor = run_doctor(cwd);
+    let run = RunRecord {
+        run_id: format!(
+            "run-{}-{}",
+            Utc::now().format("%Y%m%d-%H%M%S"),
+            &Uuid::new_v4().to_string()[..6]
+        ),
+        project: project_name,
+        started_at,
+        finished_at: Some(Utc::now()),
+        mode: ExecutionMode::Guided,
+        workflow: None,
+        skill: Some("aqk-user-journey-testing".to_string()),
+        scenario: Some(scenario.id),
+        platform: Some(current_platform().to_string()),
+        git_commit: git_commit_short(cwd),
+        tool_versions: doctor.tool_versions(),
+        checks,
+        findings,
+    };
+
+    let saved = save_run(cwd, &run)?;
+    println!(
+        "\nGuided scenario run saved to {}",
+        relative(&saved, cwd).display()
+    );
+    Ok(())
+}
+
+fn skill_to_category(skill_name: &str) -> &'static str {
+    if skill_name.contains("usability") || skill_name.contains("first-time") {
+        "usability"
+    } else if skill_name.contains("visual") {
+        "visual"
+    } else if skill_name.contains("accessibility") {
+        "accessibility"
+    } else if skill_name.contains("keyboard") {
+        "keyboard"
+    } else if skill_name.contains("data-integrity") {
+        "data_integrity"
+    } else if skill_name.contains("error-handling") {
+        "error_handling"
+    } else if skill_name.contains("performance") {
+        "performance"
+    } else if skill_name.contains("cross-platform") {
+        "cross_platform"
+    } else {
+        "functional"
+    }
+}

@@ -1,0 +1,12 @@
+id: regression
+title: Regression Suite
+description: Deterministic re-execution of known scenarios and visual baselines.
+default_mode: automated
+steps:
+  - kind: skill
+    target: aqk-regression-testing
+    mode: automated
+    description: Run automated WebdriverIO and Playwright regression suites.
+  - kind: report
+    target: latest
+    description: Compare results against the previous run.

@@ -1,0 +1,21 @@
+id: window-and-restart
+title: Desktop window resize and restart persistence
+objective: Confirm layout stability at minimum supported window size and clean restart behavior.
+category: desktop
+steps:
+  - action: resize_window
+    value: [1024, 768]
+    expect:
+      type: no_console_errors
+  - action: screenshot
+    value: min-window-size.png
+  - action: restart_app
+    expect:
+      type: visible
+      target:
+        role: main
+assertions:
+  - id: clean_restart
+    type: no_console_errors
+    description: Application restarts cleanly without errors.
+review: [visual_consistency, usability]

@@ -1,0 +1,57 @@
+---
+title: Project config
+description: The fields of .aqk/project.yaml as aqk init writes them.
+order: 2
+---
+
+`aqk init` writes this file; it is validated against `schemas/project.schema.json` on every load.
+
+```yaml
+project:
+  name: my-app
+  framework: tauri
+  version: 2
+
+application:
+  start: npm run tauri dev
+  platform: [macos, windows, linux]
+
+drivers:
+  primary: tauri-mcp
+  regression: webdriverio
+  frontend: playwright
+
+testing:
+  environment: development
+  data: fixtures/
+  reset_before_run: true
+  allow_production_data: false
+
+review:
+  language: en
+  themes: [light, dark]
+  window_sizes: [[1024, 768], [1440, 900], [1920, 1080]]
+
+video:
+  enabled: false
+  renderer: hyperframes
+  resolution: [2560, 1440]
+  narration: false
+  captions: true
+
+publishing:
+  youtube: false
+  github_issues: false
+  require_approval: true
+```
+
+| Field | Meaning |
+| --- | --- |
+| `application.start` | command that starts the app in test mode |
+| `drivers` | which adapter is used for what (`tauri-mcp`, `webdriverio`, `playwright`) |
+| `testing.reset_before_run`, `testing.reset_command` | reset fixtures before automated runs; the command runs in the project root |
+| `testing.allow_production_data` | must stay `false`; `aqk` refuses to run otherwise |
+| `review.language` | language of generated reports, documentation and videos |
+| `review.themes`, `review.window_sizes` | what visual reviews cover |
+| `video` | renderer, resolution, captions and narration for tutorials |
+| `publishing.require_approval` | external actions need an explicit approval |

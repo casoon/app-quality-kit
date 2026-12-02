@@ -1,0 +1,176 @@
+use crate::models::{CheckOutcome, CheckResult, ExecutionMode, ProjectConfig, RunRecord, Scenario};
+use crate::project::{current_platform, git_commit_short};
+use crate::video::command_exists;
+use anyhow::Result;
+use chrono::Utc;
+use std::collections::BTreeMap;
+use std::path::Path;
+use std::process::Command;
+use uuid::Uuid;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AutomatedDriver {
+    WebdriverIo,
+    Playwright,
+}
+
+impl AutomatedDriver {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::WebdriverIo => "webdriverio",
+            Self::Playwright => "playwright",
+        }
+    }
+}
+
+pub fn run_fixture_reset(project_root: &Path, project: &ProjectConfig) -> Result<Option<String>> {
+    if !project.testing.reset_before_run {
+        return Ok(None);
+    }
+    let Some(cmd_str) = &project.testing.reset_command else {
+        return Ok(Some(
+            "reset_before_run=true (no custom reset_command configured)".to_string(),
+        ));
+    };
+    let status = Command::new("sh")
+        .arg("-c")
+        .arg(cmd_str)
+        .current_dir(project_root)
+        .status()?;
+    if !status.success() {
+        anyhow::bail!("Fixture reset command failed with exit status: {status}");
+    }
+    Ok(Some(format!("Fixture reset executed: {cmd_str}")))
+}
+
+/// Runs an automated scenario via the configured TypeScript adapter (WebdriverIO or Playwright).
+/// If Node/npx or the adapter dependencies are not available, records checks as `not_checked`
+/// (never simulates a pass).
+pub fn run_automated_scenario(
+    kit_root: &Path,
+    project_root: &Path,
+    project: &ProjectConfig,
+    scenario: &Scenario,
+    driver: AutomatedDriver,
+) -> Result<RunRecord> {
+    let run_id = format!(
+        "run-{}-{}",
+        Utc::now().format("%Y%m%d-%H%M%S"),
+        &Uuid::new_v4().to_string()[..6]
+    );
+    let started_at = Utc::now();
+    let mut tool_versions = BTreeMap::new();
+    tool_versions.insert("aqk".to_string(), env!("CARGO_PKG_VERSION").to_string());
+    tool_versions.insert("driver".to_string(), driver.as_str().to_string());
+
+    let mut checks = Vec::new();
+
+    if !command_exists("node") {
+        for (idx, step) in scenario.steps.iter().enumerate() {
+            checks.push(CheckResult {
+                id: format!("step-{:02}", idx + 1),
+                category: scenario
+                    .category
+                    .clone()
+                    .unwrap_or_else(|| "functional".to_string()),
+                title: format!("Step {}: {}", idx + 1, step.action),
+                outcome: CheckOutcome::NotChecked,
+                note: Some(
+                    "Node.js not installed; automated driver could not execute.".to_string(),
+                ),
+                evidence: Vec::new(),
+            });
+        }
+        return Ok(RunRecord {
+            run_id,
+            project: project.project.name.clone(),
+            started_at,
+            finished_at: Some(Utc::now()),
+            mode: ExecutionMode::Automated,
+            workflow: None,
+            skill: Some("aqk-regression-testing".to_string()),
+            scenario: Some(scenario.id.clone()),
+            platform: Some(current_platform().to_string()),
+            git_commit: git_commit_short(project_root),
+            tool_versions,
+            checks,
+            findings: Vec::new(),
+        });
+    }
+
+    let _reset_note = run_fixture_reset(project_root, project)?;
+
+    let adapter_dir = kit_root.join("adapters").join(driver.as_str());
+    let runner_script = adapter_dir.join("run-scenario.mjs");
+    if !runner_script.is_file() {
+        checks.push(CheckResult {
+            id: "adapter-check".to_string(),
+            category: "functional".to_string(),
+            title: format!("Invoke {} adapter", driver.as_str()),
+            outcome: CheckOutcome::NotChecked,
+            note: Some(format!(
+                "Adapter runner script not found at {}",
+                runner_script.display()
+            )),
+            evidence: Vec::new(),
+        });
+    } else {
+        let scenario_json = serde_json::to_string(scenario)?;
+        let output = Command::new("node")
+            .arg(&runner_script)
+            .env("AQK_SCENARIO_JSON", scenario_json)
+            .env("AQK_PROJECT_ROOT", project_root)
+            .env("AQK_DRY_RUN", "1")
+            .current_dir(&adapter_dir)
+            .output()?;
+
+        if output.status.success() {
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            if let Ok(parsed) = serde_json::from_str::<Vec<CheckResult>>(&stdout) {
+                checks = parsed;
+            } else {
+                checks.push(CheckResult {
+                    id: "adapter-output".to_string(),
+                    category: "functional".to_string(),
+                    title: format!("Execute {} adapter", driver.as_str()),
+                    outcome: CheckOutcome::NotChecked,
+                    note: Some(format!(
+                        "Adapter exited 0 without structured CheckResult JSON: {}",
+                        stdout.trim()
+                    )),
+                    evidence: Vec::new(),
+                });
+            }
+        } else {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            checks.push(CheckResult {
+                id: "adapter-execution".to_string(),
+                category: "functional".to_string(),
+                title: format!("Execute {} adapter", driver.as_str()),
+                outcome: CheckOutcome::NotChecked,
+                note: Some(format!(
+                    "Adapter exited with {}; the app was not tested. {}",
+                    output.status,
+                    stderr.trim()
+                )),
+                evidence: Vec::new(),
+            });
+        }
+    }
+
+    Ok(RunRecord {
+        run_id,
+        project: project.project.name.clone(),
+        started_at,
+        finished_at: Some(Utc::now()),
+        mode: ExecutionMode::Automated,
+        workflow: None,
+        skill: Some("aqk-regression-testing".to_string()),
+        scenario: Some(scenario.id.clone()),
+        platform: Some(current_platform().to_string()),
+        git_commit: git_commit_short(project_root),
+        tool_versions,
+        checks,
+        findings: Vec::new(),
+    })
+}

@@ -1,0 +1,14 @@
+id: accessibility-review
+title: Accessibility Review
+description: Dedicated WCAG accessibility and keyboard navigation evaluation.
+default_mode: hybrid
+steps:
+  - kind: skill
+    target: aqk-accessibility-audit
+    description: Run axe-core checks and manual semantic/contrast verification.
+  - kind: skill
+    target: aqk-keyboard-navigation
+    description: Test complete application operability using keyboard only.
+  - kind: report
+    target: latest
+    description: Generate accessibility quality report.

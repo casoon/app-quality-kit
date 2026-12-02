@@ -1,0 +1,17 @@
+id: feature-review
+title: Feature Review
+description: Focused quality evaluation of a single newly implemented feature.
+default_mode: hybrid
+steps:
+  - kind: skill
+    target: aqk-user-journey-testing
+    description: Verify the primary happy path of the new feature.
+  - kind: skill
+    target: aqk-edge-case-testing
+    description: Test boundary values, cancellation, and empty states.
+  - kind: skill
+    target: aqk-usability-review
+    description: Check labels, feedback, and visual fit.
+  - kind: report
+    target: latest
+    description: Summarize feature review findings.

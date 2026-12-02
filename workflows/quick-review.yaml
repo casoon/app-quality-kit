@@ -1,0 +1,17 @@
+id: quick-review
+title: Quick Review
+description: Fast sanity check after a focused change.
+default_mode: hybrid
+steps:
+  - kind: skill
+    target: aqk-usability-review
+    mode: manual
+    description: Rapid usability pass on changed screens.
+  - kind: skill
+    target: aqk-error-handling-review
+    mode: agent
+    required: false
+    description: Check error states and console output.
+  - kind: report
+    target: latest
+    description: Summarize findings for the current run.

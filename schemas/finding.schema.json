@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://casoon.de/schemas/aqk/finding.schema.json",
+  "title": "AQK Quality Finding",
+  "description": "Unified finding format for manual, guided, agent-assisted, and automated quality checks.",
+  "type": "object",
+  "required": [
+    "id",
+    "category",
+    "severity",
+    "status",
+    "title",
+    "expected",
+    "observed",
+    "reproducible"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^AQK-[0-9]{4,}$"
+    },
+    "category": {
+      "type": "string",
+      "enum": [
+        "functional",
+        "usability",
+        "visual",
+        "accessibility",
+        "keyboard",
+        "data_integrity",
+        "error_handling",
+        "performance",
+        "cross_platform",
+        "security",
+        "documentation"
+      ]
+    },
+    "severity": {
+      "type": "string",
+      "description": "Semantic severity scale mapped to P0 (critical), P1 (major), P2 (minor), P3 (improvement) in display.",
+      "enum": ["critical", "major", "minor", "improvement"]
+    },
+    "status": {
+      "type": "string",
+      "enum": ["open", "confirmed", "retested_pass", "wont_fix", "duplicate"]
+    },
+    "title": { "type": "string", "minLength": 1 },
+    "scenario": { "type": "string" },
+    "skill": { "type": "string" },
+    "step": { "type": "integer", "minimum": 1 },
+    "platform": {
+      "type": "string",
+      "enum": ["macos", "windows", "linux", "web", "all"]
+    },
+    "source": {
+      "type": "string",
+      "enum": ["manual", "guided", "agent", "automated", "hybrid"]
+    },
+    "expected": { "type": "string", "minLength": 1 },
+    "observed": { "type": "string", "minLength": 1 },
+    "reproducible": { "type": "boolean" },
+    "evidence": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "recommendation": { "type": "string" },
+    "github_issue": { "type": "string" },
+    "created_at": { "type": "string", "format": "date-time" }
+  }
+}

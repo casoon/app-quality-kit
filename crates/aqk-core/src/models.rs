@@ -1,0 +1,481 @@
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ExecutionMode {
+    Manual,
+    Guided,
+    Agent,
+    Automated,
+    Hybrid,
+}
+
+impl std::fmt::Display for ExecutionMode {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let s = match self {
+            Self::Manual => "manual",
+            Self::Guided => "guided",
+            Self::Agent => "agent",
+            Self::Automated => "automated",
+            Self::Hybrid => "hybrid",
+        };
+        f.write_str(s)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Severity {
+    Critical,
+    Major,
+    Minor,
+    Improvement,
+}
+
+impl Severity {
+    pub fn priority_code(&self) -> &'static str {
+        match self {
+            Self::Critical => "P0",
+            Self::Major => "P1",
+            Self::Minor => "P2",
+            Self::Improvement => "P3",
+        }
+    }
+
+    pub fn display_label(&self) -> &'static str {
+        match self {
+            Self::Critical => "P0 Critical",
+            Self::Major => "P1 Major",
+            Self::Minor => "P2 Minor",
+            Self::Improvement => "P3 Improvement",
+        }
+    }
+
+    pub fn blocks_release(&self) -> bool {
+        matches!(self, Self::Critical | Self::Major)
+    }
+}
+
+impl std::fmt::Display for Severity {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.display_label())
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FindingStatus {
+    Open,
+    Confirmed,
+    RetestedPass,
+    WontFix,
+    Duplicate,
+}
+
+impl FindingStatus {
+    pub fn is_open(&self) -> bool {
+        matches!(self, Self::Open | Self::Confirmed)
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Finding {
+    pub id: String,
+    pub category: String,
+    pub severity: Severity,
+    pub status: FindingStatus,
+    pub title: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scenario: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub skill: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub step: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub platform: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source: Option<ExecutionMode>,
+    pub expected: String,
+    pub observed: String,
+    pub reproducible: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub evidence: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub recommendation: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub github_issue: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub created_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CheckOutcome {
+    Passed,
+    Failed,
+    NotChecked,
+    Na,
+}
+
+impl std::fmt::Display for CheckOutcome {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let s = match self {
+            Self::Passed => "passed",
+            Self::Failed => "failed",
+            Self::NotChecked => "not_checked",
+            Self::Na => "na",
+        };
+        f.write_str(s)
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CheckResult {
+    pub id: String,
+    pub category: String,
+    pub title: String,
+    pub outcome: CheckOutcome,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub evidence: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RunRecord {
+    pub run_id: String,
+    pub project: String,
+    pub started_at: DateTime<Utc>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub finished_at: Option<DateTime<Utc>>,
+    pub mode: ExecutionMode,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub workflow: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub skill: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scenario: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub platform: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub git_commit: Option<String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub tool_versions: BTreeMap<String, String>,
+    pub checks: Vec<CheckResult>,
+    pub findings: Vec<Finding>,
+}
+
+impl RunRecord {
+    pub fn passed_checks(&self) -> usize {
+        self.checks
+            .iter()
+            .filter(|c| c.outcome == CheckOutcome::Passed)
+            .count()
+    }
+
+    pub fn failed_checks(&self) -> usize {
+        self.checks
+            .iter()
+            .filter(|c| c.outcome == CheckOutcome::Failed)
+            .count()
+    }
+
+    pub fn not_checked(&self) -> usize {
+        self.checks
+            .iter()
+            .filter(|c| c.outcome == CheckOutcome::NotChecked)
+            .count()
+    }
+
+    pub fn is_passing(&self) -> bool {
+        let has_blocking_finding = self
+            .findings
+            .iter()
+            .any(|f| f.status.is_open() && f.severity.blocks_release());
+        self.failed_checks() == 0 && self.passed_checks() > 0 && !has_blocking_finding
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ProjectConfig {
+    pub project: ProjectMeta,
+    pub application: ApplicationConfig,
+    #[serde(default)]
+    pub drivers: DriversConfig,
+    #[serde(default)]
+    pub testing: TestingConfig,
+    #[serde(default)]
+    pub review: ReviewConfig,
+    #[serde(default)]
+    pub video: VideoConfig,
+    #[serde(default)]
+    pub publishing: PublishingConfig,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ProjectMeta {
+    pub name: String,
+    pub framework: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub version: Option<serde_json::Value>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ApplicationConfig {
+    pub start: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub binary: Option<String>,
+    #[serde(default)]
+    pub platform: Vec<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct DriversConfig {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub primary: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub regression: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub frontend: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TestingConfig {
+    #[serde(default = "default_env")]
+    pub environment: String,
+    #[serde(default = "default_fixtures_dir")]
+    pub data: String,
+    #[serde(default = "default_true")]
+    pub reset_before_run: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reset_command: Option<String>,
+    #[serde(default)]
+    pub allow_production_data: bool,
+}
+
+impl Default for TestingConfig {
+    fn default() -> Self {
+        Self {
+            environment: default_env(),
+            data: default_fixtures_dir(),
+            reset_before_run: true,
+            reset_command: None,
+            allow_production_data: false,
+        }
+    }
+}
+
+fn default_env() -> String {
+    "development".to_string()
+}
+
+fn default_fixtures_dir() -> String {
+    "fixtures/".to_string()
+}
+
+fn default_true() -> bool {
+    true
+}
+
+fn default_lang() -> String {
+    "en".to_string()
+}
+
+fn default_renderer() -> String {
+    "hyperframes".to_string()
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ReviewConfig {
+    #[serde(default = "default_lang")]
+    pub language: String,
+    #[serde(default)]
+    pub themes: Vec<String>,
+    #[serde(default)]
+    pub window_sizes: Vec<[u32; 2]>,
+}
+
+impl Default for ReviewConfig {
+    fn default() -> Self {
+        Self {
+            language: default_lang(),
+            themes: vec!["light".to_string(), "dark".to_string()],
+            window_sizes: vec![[1024, 768], [1440, 900]],
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct VideoConfig {
+    #[serde(default)]
+    pub enabled: bool,
+    #[serde(default = "default_renderer")]
+    pub renderer: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub recorder: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub resolution: Option<[u32; 2]>,
+    #[serde(default)]
+    pub narration: bool,
+    #[serde(default = "default_true")]
+    pub captions: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub branding: Option<String>,
+}
+
+impl Default for VideoConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            renderer: default_renderer(),
+            recorder: None,
+            resolution: Some([2560, 1440]),
+            narration: false,
+            captions: true,
+            branding: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PublishingConfig {
+    #[serde(default)]
+    pub youtube: bool,
+    #[serde(default)]
+    pub github_issues: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub github_repo: Option<String>,
+    #[serde(default = "default_true")]
+    pub require_approval: bool,
+}
+
+impl Default for PublishingConfig {
+    fn default() -> Self {
+        Self {
+            youtube: false,
+            github_issues: false,
+            github_repo: None,
+            require_approval: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Scenario {
+    pub id: String,
+    pub title: String,
+    pub objective: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub category: Option<String>,
+    #[serde(default)]
+    pub preconditions: Vec<serde_json::Value>,
+    #[serde(default)]
+    pub fixtures: BTreeMap<String, serde_json::Value>,
+    pub steps: Vec<ScenarioStep>,
+    #[serde(default)]
+    pub assertions: Vec<serde_json::Value>,
+    #[serde(default)]
+    pub review: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub video: Option<ScenarioVideo>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ScenarioStep {
+    pub action: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub target: Option<serde_json::Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub value: Option<serde_json::Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub expect: Option<serde_json::Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub caption: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ScenarioVideo {
+    #[serde(default)]
+    pub enabled: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub duration_target: Option<u32>,
+    #[serde(default)]
+    pub chapters: Vec<VideoChapter>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct VideoChapter {
+    pub step: u32,
+    pub label: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Workflow {
+    pub id: String,
+    pub title: String,
+    pub description: String,
+    #[serde(default = "default_hybrid")]
+    pub default_mode: ExecutionMode,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub release_gate: Option<WorkflowReleaseGate>,
+    pub steps: Vec<WorkflowStep>,
+}
+
+fn default_hybrid() -> ExecutionMode {
+    ExecutionMode::Hybrid
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WorkflowReleaseGate {
+    #[serde(default = "default_block_on")]
+    pub block_on: Vec<Severity>,
+    #[serde(default)]
+    pub require_all_checked: bool,
+}
+
+fn default_block_on() -> Vec<Severity> {
+    vec![Severity::Critical, Severity::Major]
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WorkflowStep {
+    pub kind: String,
+    pub target: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mode: Option<ExecutionMode>,
+    #[serde(default = "default_true")]
+    pub required: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct InteractionTrace {
+    pub scenario_id: String,
+    pub run_id: String,
+    pub started_at: DateTime<Utc>,
+    pub events: Vec<TraceEvent>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TraceEvent {
+    pub step: usize,
+    pub timestamp_ms: u64,
+    pub duration_ms: u64,
+    pub action: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub target: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub caption: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub screenshot: Option<String>,
+    pub state: String,
+}

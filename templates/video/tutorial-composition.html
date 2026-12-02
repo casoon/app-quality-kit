@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>AQK Tutorial Video Composition</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      width: 2560px;
+      height: 1440px;
+      background: #0f172a;
+      color: #f8fafc;
+      font-family: system-ui, -apple-system, sans-serif;
+      overflow: hidden;
+      position: relative;
+    }
+    .stage {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .caption-bar {
+      position: absolute;
+      left: 120px;
+      right: 120px;
+      bottom: 72px;
+      background: rgba(15, 23, 42, 0.88);
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      border-radius: 16px;
+      padding: 28px 40px;
+      font-size: 40px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+    .click-ring {
+      position: absolute;
+      width: 72px;
+      height: 72px;
+      border-radius: 50%;
+      border: 6px solid #38bdf8;
+      pointer-events: none;
+      opacity: 0;
+    }
+  </style>
+</head>
+<body>
+  <div id="root" data-composition-id="aqk-tutorial" data-width="2560" data-height="1440" data-fps="30" data-duration="30">
+    <div class="stage">
+      <video id="raw-recording" src="recording-raw.mp4" muted playsinline style="max-width: 92%; max-height: 82%; border-radius: 12px;"></video>
+    </div>
+    <div id="click-ring" class="click-ring"></div>
+    <div id="caption" class="caption-bar">App Quality Kit — Tutorial</div>
+  </div>
+</body>
+</html>

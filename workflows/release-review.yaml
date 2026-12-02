@@ -1,0 +1,24 @@
+id: release-review
+title: Release Review
+description: Pre-release validation combining regression, data integrity, and release gate checks.
+default_mode: hybrid
+release_gate:
+  block_on: [critical, major]
+  require_all_checked: true
+steps:
+  - kind: skill
+    target: aqk-regression-testing
+    mode: automated
+    description: Re-run known regression scenarios.
+  - kind: skill
+    target: aqk-data-integrity-testing
+    description: Confirm data persistence and migration safety.
+  - kind: skill
+    target: aqk-release-validation
+    description: Verify release checklist and absence of debug/MCP bridges.
+  - kind: report
+    target: latest
+    description: Generate release quality report.
+  - kind: release_gate
+    target: release
+    description: Block release if any critical (P0) or major (P1) finding is open.

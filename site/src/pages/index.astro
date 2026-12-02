@@ -1,0 +1,185 @@
+---
+import config from 'virtual:casoon-pages/config';
+import {
+  AnchorGrid,
+  Badge,
+  Badges,
+  CallToAction,
+  CodeBlock,
+  Faq,
+  Features,
+  Flow,
+  Hero,
+  Install,
+  Quickstart,
+  Tradeoffs,
+} from '@casoon/pages-theme/components';
+import Base from '@casoon/pages-theme/layouts/Base.astro';
+import { url } from '@casoon/pages-theme/url';
+// Animated SVGs built with castwright from site/captures/aqk*.terminal.yaml: real output of
+// aqk 0.1.0 in a fresh demo project. The narrow scene keeps the text readable on phones.
+import aqkNarrowSvg from '../../captures/aqk-narrow.svg?url';
+import aqkSvg from '../../captures/aqk.svg?url';
+
+const start = `aqk init
+aqk doctor
+aqk review usability --manual
+aqk report latest
+aqk release check`;
+---
+
+<Base>
+  <Hero
+    title="One quality standard for people and agents."
+    lead="App Quality Kit gives you review procedures, checklists and agent skills for functional testing, usability, visual quality, accessibility and tutorial videos – plus a CLI that stores every run as validated JSON and refuses to count what nobody checked."
+  >
+    <Install
+      commands={[
+        {
+          label: 'cargo',
+          command: 'git clone https://github.com/casoon/app-quality-kit && cargo install --path app-quality-kit/crates/aqk-cli',
+        },
+      ]}
+    />
+    <Badges>
+      <Badge>MIT OR Apache-2.0</Badge>
+      <Badge>v{config.version}</Badge>
+      <Badge>Tauri v2 · web · desktop</Badge>
+      <Badge>Codex · Claude Code</Badge>
+    </Badges>
+    <picture slot="output">
+      <source media="(max-width: 640px)" srcset={aqkNarrowSvg} width="460.8" height="296" />
+      <img
+        class="terminal-demo"
+        src={aqkSvg}
+        width="662.4"
+        height="296"
+        alt="Terminal in a demo project. aqk init prints: Initialized AQK project in .aqk. aqk scenario run create-record --automated prints: Automated run with the playwright driver, passed 0, failed 0, not_checked 7, saved to .aqk/runs/…/run.json. aqk release check prints: Release Gate INCOMPLETE, release incomplete, zero checks were executed."
+      />
+    </picture>
+  </Hero>
+
+  <AnchorGrid
+    items={[
+      {
+        label: 'Manual',
+        title: 'Checklists for reviewers',
+        body: 'Guided reviews in the terminal: pass, fail, N/A or not checked per item, findings with severity and evidence.',
+        href: url('docs/guides/manual-reviews/'),
+        tone: 'accent',
+      },
+      {
+        label: 'Agents',
+        title: '19 aqk-* skills',
+        body: 'The same procedures as skills for Codex and Claude Code, installed per project or globally.',
+        href: url('docs/guides/agent-skills/'),
+        tone: 'accent',
+      },
+      {
+        label: 'Reports',
+        title: 'Reports and release gate',
+        body: 'Markdown, HTML and JSON reports, run comparison and a gate that blocks on open P0/P1 findings.',
+        href: url('docs/guides/reports-and-release-gate/'),
+        tone: 'brand',
+      },
+      {
+        label: 'Video',
+        title: 'Tutorials from verified runs',
+        body: 'Captions, chapters, documentation and YouTube metadata – only when every step passed.',
+        href: url('docs/guides/tutorial-videos/'),
+        tone: 'brand',
+      },
+    ]}
+  />
+
+  <Features
+    items={[
+      {
+        title: 'Defined once, used by everyone',
+        body: 'Each skill keeps its procedure in PROCEDURE.md and its checklist in CHECKLIST.md. A reviewer in the terminal and an agent in your editor check the same items with the same IDs.',
+      },
+      {
+        title: 'Not checked is not passed',
+        body: 'A missing tool, a skipped item or a driver that could not run is recorded as not_checked. Pass rates count executed checks only, and the release gate never turns that into READY.',
+      },
+      {
+        title: 'Safe by default',
+        body: 'Production data is refused, Tauri MCP bridges outside dev builds stop aqk doctor, and GitHub Issues or video publishing need an explicit approval.',
+      },
+      {
+        title: 'Plain files in your repository',
+        body: 'Project config, scenarios and workflows are YAML, runs are JSON – all validated against the JSON Schemas in the kit.',
+      },
+    ]}
+  />
+
+  <Flow
+    eyebrow="From review to release"
+    title="Every run leaves evidence."
+    lead="A review produces a run; **reports, the release gate and tutorial videos are made from runs, never from claims.**"
+    stages={[
+      { label: 'Set up', artifact: '.aqk/project.yaml', title: 'Initialize', body: 'aqk init writes the project config and a sample scenario; aqk doctor checks tools and safety.' },
+      { label: 'Review', artifact: 'run.json', title: 'Check', body: 'A manual checklist, a guided scenario or an agent with an aqk-* skill records each check and finding.' },
+      { label: 'Report', artifact: 'report.html', title: 'Report', body: 'Pass rates per category, findings by severity, comparison with the previous run.' },
+      { label: 'Release', artifact: 'READY', title: 'Gate', body: 'aqk release check exits non-zero while P0/P1 findings are open or nothing was executed.' },
+    ]}
+  />
+
+  <Tradeoffs
+    title="What AQK does not do yet"
+    items={[
+      '**Automated execution is a preview.** The WebdriverIO and Playwright bridges receive the scenario, but record every step as not_checked until live execution lands.',
+      '**The kit is a directory, not a single binary.** aqk reads skills, schemas, workflows and scenarios from a checkout of this repository (AQK_HOME).',
+      '**Agent reviews run in your agent.** aqk review --agent prints the skill, procedure and schemas to hand over; the agent writes the run.',
+    ]}
+  />
+
+  <Quickstart
+    lead="Install the CLI from a checkout, point AQK_HOME at it, then run these in the app you want to review."
+    steps={[
+      'Clone the repository and run <code>cargo install --path crates/aqk-cli</code>.',
+      'Set <code>AQK_HOME</code> to the checkout.',
+      'In your app: initialize, check the environment, review, report, gate.',
+    ]}
+  >
+    <CodeBlock code={start} lang="sh" title="Terminal" label="First review" />
+  </Quickstart>
+
+  <Faq
+    items={[
+      {
+        q: 'Do I need an AI agent?',
+        a: 'No. Every skill has a manual checklist, and the CLI runs it as a guided review. Agents are one way to execute the same procedures.',
+      },
+      {
+        q: 'Is it only for Tauri?',
+        a: 'Tauri v2 is the primary target (Tauri MCP, WebdriverIO with @wdio/tauri-service, the doctor’s bridge check). Checklists, scenarios, reports and the release gate work for any web or desktop app.',
+      },
+      {
+        q: 'Where do results go?',
+        a: 'Into .aqk/runs/<run-id>/ in your project, as run.json plus reports. aqk init adds a .gitignore so runs stay local unless you decide otherwise.',
+      },
+      {
+        q: 'Does AQK publish anything on its own?',
+        a: 'No. Issue export needs --approve, and video bundles only prepare metadata; uploading stays with you.',
+      },
+    ]}
+  />
+
+  <CallToAction
+    title="Your first review in a few minutes."
+    href={url('docs/getting-started/quickstart/')}
+    label="Read the quickstart"
+  />
+</Base>
+
+<style>
+  /* Never scale the SVG beyond a readable terminal size. */
+  .terminal-demo {
+    display: block;
+    width: 100%;
+    max-width: 720px;
+    height: auto;
+    margin: 0 auto;
+  }
+</style>
