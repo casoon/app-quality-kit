@@ -2,7 +2,7 @@
 //! The live tests skip (and say so) when Node, the adapter dependencies or Chromium are missing:
 //! `cd adapters/playwright && npm install && npx playwright install chromium`.
 
-use aqk_core::automated::{AutomatedDriver, run_automated_scenario_with};
+use aqk_core::automated::{AutomatedDriver, run_automated_scenario_recorded};
 use aqk_core::models::{CheckOutcome, RunRecord, Scenario};
 use aqk_core::project::{init_project, load_project};
 use std::fs;
@@ -19,6 +19,15 @@ fn repo_root() -> PathBuf {
 }
 
 fn run_fixture(scenario_file: &str, dry_run: bool) -> RunRecord {
+    run_fixture_in(scenario_file, dry_run, false).1
+}
+
+/// Returns the project directory (kept alive by the caller) and the run.
+fn run_fixture_in(
+    scenario_file: &str,
+    dry_run: bool,
+    record: bool,
+) -> (tempfile::TempDir, RunRecord) {
     let fixtures = repo_root().join("adapters/playwright/fixtures");
     let tmp = tempdir().unwrap();
     init_project(tmp.path(), "FixtureApp", "tauri", "npm run dev").unwrap();
@@ -26,15 +35,17 @@ fn run_fixture(scenario_file: &str, dry_run: bool) -> RunRecord {
     cfg.application.url = Some(format!("file://{}", fixtures.join("index.html").display()));
     let scenario: Scenario =
         serde_json::from_str(&fs::read_to_string(fixtures.join(scenario_file)).unwrap()).unwrap();
-    run_automated_scenario_with(
+    let run = run_automated_scenario_recorded(
         &repo_root(),
         tmp.path(),
         &cfg,
         &scenario,
         AutomatedDriver::Playwright,
         dry_run,
+        record,
     )
-    .unwrap()
+    .unwrap();
+    (tmp, run)
 }
 
 fn runnable(run: &RunRecord) -> bool {
@@ -93,4 +104,52 @@ fn live_run_reports_failures_and_axe_severity() {
         .and_then(|c| c.note.clone())
         .unwrap();
     assert!(note.contains("[critical] image-alt"), "{note}");
+}
+
+#[test]
+fn recorded_run_writes_video_and_monotonic_trace() {
+    let (tmp, run) = run_fixture_in("scenario.json", false, true);
+    if !runnable(&run) {
+        return;
+    }
+    let rec = aqk_core::video::recording_dir(tmp.path(), &run.run_id);
+    let video = rec.join("recording.webm");
+    assert!(video.is_file(), "missing {}", video.display());
+    assert!(fs::metadata(&video).unwrap().len() > 0);
+
+    let trace: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(rec.join("interaction-trace.json")).unwrap())
+            .unwrap();
+    assert_eq!(trace["video"], "recording.webm");
+    let events = trace["events"].as_array().unwrap();
+    assert_eq!(events.len(), 4);
+    let mut last_end = 0;
+    for (i, ev) in events.iter().enumerate() {
+        let (start, end) = (
+            ev["start_ms"].as_u64().unwrap(),
+            ev["end_ms"].as_u64().unwrap(),
+        );
+        assert!(start <= end, "step {} ends before it starts", i + 1);
+        assert!(
+            start >= last_end,
+            "step {} starts before the previous ended",
+            i + 1
+        );
+        last_end = end;
+    }
+    assert!(last_end <= trace["duration_ms"].as_u64().unwrap());
+    assert_eq!(events[2]["action"], "click");
+    assert_eq!(events[2]["outcome"], "passed");
+    assert!(events[2]["bbox"]["width"].as_u64().unwrap() > 0);
+    // The unsupported step is recorded as it was: not passed.
+    assert_eq!(events[3]["outcome"], "not_checked");
+}
+
+#[test]
+fn run_without_record_writes_no_recording() {
+    let (tmp, run) = run_fixture_in("scenario.json", false, false);
+    if !runnable(&run) {
+        return;
+    }
+    assert!(!aqk_core::video::recording_dir(tmp.path(), &run.run_id).exists());
 }

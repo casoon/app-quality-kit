@@ -81,6 +81,35 @@ pub fn run_automated_scenario_with(
     driver: AutomatedDriver,
     dry_run: bool,
 ) -> Result<RunRecord> {
+    run_automated_scenario_recorded(
+        kit_root,
+        project_root,
+        project,
+        scenario,
+        driver,
+        dry_run,
+        false,
+    )
+}
+
+/// Like [`run_automated_scenario_with`]; with `record` the Playwright adapter also writes a
+/// screen recording and an interaction trace to `.aqk/runs/<run-id>/recording/`
+/// (`recording.webm`, `interaction-trace.json`). Recording is only available for the Playwright
+/// driver. The `CheckResult` contract is unchanged; trace and video are plain files.
+pub fn run_automated_scenario_recorded(
+    kit_root: &Path,
+    project_root: &Path,
+    project: &ProjectConfig,
+    scenario: &Scenario,
+    driver: AutomatedDriver,
+    dry_run: bool,
+    record: bool,
+) -> Result<RunRecord> {
+    if record && driver != AutomatedDriver::Playwright {
+        anyhow::bail!(
+            "--record is only supported with the Playwright driver (`--driver playwright`)."
+        );
+    }
     let run_id = format!(
         "run-{}-{}",
         Utc::now().format("%Y%m%d-%H%M%S"),
@@ -157,7 +186,11 @@ pub fn run_automated_scenario_with(
                 "AQK_DRY_RUN",
                 if dry_run || !deps_installed { "1" } else { "0" },
             )
+            .env("AQK_RUN_ID", &run_id)
             .current_dir(&adapter_dir);
+        if record {
+            cmd.env("AQK_RECORD", "1");
+        }
         if let Some(url) = &project.application.url {
             cmd.env("AQK_APP_URL", url);
         }

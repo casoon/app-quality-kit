@@ -13,11 +13,15 @@
  *   AQK_APP_URL        base URL of the running web app (default http://localhost:1420)
  *   AQK_PROJECT_ROOT   project directory; evidence goes to <root>/.aqk/runs/evidence/
  *   AQK_DRY_RUN=1      do not start a browser; everything is `not_checked`
+ *   AQK_RECORD=1       record a video (Playwright `recordVideo`) and write an interaction trace
+ *   AQK_RUN_ID         run id; with AQK_RECORD the files go to <root>/.aqk/runs/<run id>/recording/
+ *                      (otherwise <evidence dir>/recording/): `recording.webm`, `interaction-trace.json`
+ *   AQK_STEP_HOLD_MS   pause after each step while recording so the result is visible (default 700)
  *
  * axe impact -> AQK severity: critical -> critical, serious -> major, moderate -> minor,
  * minor -> improvement.
  */
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -32,6 +36,9 @@ const category = scenario.category || "functional";
 const adapterDir = dirname(fileURLToPath(import.meta.url));
 const baseUrl = process.env.AQK_APP_URL || "http://localhost:1420";
 const dryRun = process.env.AQK_DRY_RUN === "1";
+const record = process.env.AQK_RECORD === "1";
+const stepHoldMs = Number(process.env.AQK_STEP_HOLD_MS ?? 700);
+const VIEWPORT = { width: 1280, height: 720 };
 const steps = scenario.steps || [];
 const assertions = scenario.assertions || [];
 
@@ -122,14 +129,6 @@ try {
   process.exit(0);
 }
 
-const context = await browser.newContext();
-const page = await context.newPage();
-const consoleErrors = [];
-page.on("console", (m) => {
-  if (m.type() === "error") consoleErrors.push(m.text());
-});
-page.on("pageerror", (e) => consoleErrors.push(`Uncaught: ${firstLine(e)}`));
-
 const evidenceDir = join(
   process.env.AQK_PROJECT_ROOT || process.cwd(),
   ".aqk",
@@ -137,12 +136,30 @@ const evidenceDir = join(
   "evidence",
   scenario.id || "scenario",
 );
+const recordingDir = process.env.AQK_RUN_ID
+  ? join(process.env.AQK_PROJECT_ROOT || process.cwd(), ".aqk", "runs", process.env.AQK_RUN_ID, "recording")
+  : join(evidenceDir, "recording");
 function writeEvidence(name, content) {
   mkdirSync(evidenceDir, { recursive: true });
   const p = join(evidenceDir, name);
   writeFileSync(p, content);
   return p;
 }
+
+
+// The video starts when the page is created; trace timestamps are relative to this moment.
+const videoT0 = Date.now();
+const context = await browser.newContext({
+  viewport: VIEWPORT,
+  ...(record ? { recordVideo: { dir: join(recordingDir, "tmp"), size: VIEWPORT } } : {}),
+});
+const page = await context.newPage();
+const sinceStart = () => Date.now() - videoT0;
+const consoleErrors = [];
+page.on("console", (m) => {
+  if (m.type() === "error") consoleErrors.push(m.text());
+});
+page.on("pageerror", (e) => consoleErrors.push(`Uncaught: ${firstLine(e)}`));
 
 // ---- target resolution -------------------------------------------------------------------
 
@@ -355,29 +372,52 @@ try {
   process.exit(0);
 }
 
-for (let i = 0; i < steps.length; i++) {
-  const step = steps[i];
+const traceEvents = [];
+
+/** Human-readable target description for the trace (never the typed value: no secrets in traces). */
+function describeTarget(t) {
+  if (t == null) return null;
+  if (typeof t === "string") return t;
+  return t.test_id || t.label || t.text || t.selector || (t.role ? `role:${t.role}` : null);
+}
+
+async function boundingBoxOf(step) {
+  if (!record || step.target == null) return null;
+  const NO_BOX = ["navigate", "screenshot", "assert", "wait", "resize_window"];
+  if (NO_BOX.includes(step.action)) return null;
+  try {
+    const loc = locate(step.target);
+    await loc.waitFor({ state: "visible", timeout: 1500 });
+    await loc.scrollIntoViewIfNeeded({ timeout: 1500 });
+    const b = await loc.boundingBox({ timeout: 1500 });
+    return b ? { x: Math.round(b.x), y: Math.round(b.y), width: Math.round(b.width), height: Math.round(b.height) } : null;
+  } catch {
+    return null;
+  }
+}
+
+async function execStep(step, i) {
   if (aborted) {
     results.push(stepResult(i, "not_checked", `Skipped: step ${aborted} failed.`));
-    continue;
+    return;
   }
   let evidence = [];
   try {
     const r = await runStep(step, i);
     if (r && r.unsupported) {
       results.push(stepResult(i, "not_checked", UNSUPPORTED_ACTION[step.action] || `Action "${step.action}" is not supported by the Playwright adapter.`));
-      continue;
+      return;
     }
     if (r && r.evidence) evidence = r.evidence;
   } catch (e) {
     aborted = i + 1;
     results.push(stepResult(i, "failed", `Action failed: ${firstLine(e)}`));
-    continue;
+    return;
   }
   const exp = normalizeExpect(step.expect);
   if (!exp) {
     results.push(stepResult(i, "passed", "Action executed.", evidence));
-    continue;
+    return;
   }
   const ev = await evaluate(exp);
   if (ev.outcome === "failed") {
@@ -388,6 +428,29 @@ for (let i = 0; i < steps.length; i++) {
   } else {
     // Action ran but its expectation could not be evaluated: not a pass.
     results.push(stepResult(i, "not_checked", `Action executed; expectation not evaluated: ${ev.note}`, evidence));
+  }
+}
+
+for (let i = 0; i < steps.length; i++) {
+  const step = steps[i];
+  const skipped = Boolean(aborted);
+  const startMs = sinceStart();
+  const bbox = skipped ? null : await boundingBoxOf(step);
+  await execStep(step, i);
+  if (record && !skipped && stepHoldMs > 0) await page.waitForTimeout(stepHoldMs);
+  const res = results[results.length - 1];
+  if (record && !skipped) {
+    traceEvents.push({
+      step: i + 1,
+      action: step.action,
+      target: describeTarget(step.target),
+      selector: step.target && typeof step.target === "object" ? step.target.selector ?? null : null,
+      start_ms: startMs,
+      end_ms: sinceStart(),
+      outcome: res.outcome,
+      screenshot: res.evidence.find((e) => e.endsWith(".png")) ?? null,
+      bbox,
+    });
   }
 }
 
@@ -405,5 +468,41 @@ for (let i = 0; i < assertions.length; i++) {
   results.push(assertionResult(a, i, ev.outcome, ev.note, ev.evidence || []));
 }
 
+const endMs = sinceStart();
+const video = page.video();
+await context.close();
+if (record) await finishRecording();
 await browser.close();
 emit(results);
+
+async function finishRecording() {
+  let videoFile = null;
+  try {
+    if (video) {
+      videoFile = join(recordingDir, "recording.webm");
+      await video.saveAs(videoFile);
+    }
+  } catch (e) {
+    videoFile = null;
+    console.error(`Could not save the recording: ${firstLine(e)}`);
+  }
+  rmSync(join(recordingDir, "tmp"), { recursive: true, force: true });
+  mkdirSync(recordingDir, { recursive: true });
+  writeFileSync(
+    join(recordingDir, "interaction-trace.json"),
+    JSON.stringify(
+      {
+        version: 1,
+        scenario_id: scenario.id || "scenario",
+        app_url: baseUrl,
+        viewport: VIEWPORT,
+        video: videoFile ? "recording.webm" : null,
+        duration_ms: endMs,
+        started_at: new Date(videoT0).toISOString(),
+        events: traceEvents,
+      },
+      null,
+      2,
+    ),
+  );
+}

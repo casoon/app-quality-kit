@@ -256,7 +256,41 @@ fn video_pipeline_blocks_failing_run_and_generates_bundle_for_passing_run() {
     });
     assert!(create_video_bundle(tmp.path(), &cfg, &scenario, &partial_run, None).is_err());
 
+    // No recorded run: clear error, no synthetic fallback
+    let err = create_video_bundle(tmp.path(), &cfg, &scenario, &passing_run, None).unwrap_err();
+    assert!(err.to_string().contains("--record"), "{err}");
+
+    // A recorded run supplies the real trace and the video
+    let rec = aqk_core::video::recording_dir(tmp.path(), &passing_run.run_id);
+    fs::create_dir_all(&rec).unwrap();
+    fs::write(rec.join("recording.webm"), b"not a real video").unwrap();
+    let events: Vec<_> = scenario
+        .steps
+        .iter()
+        .enumerate()
+        .map(|(i, st)| {
+            serde_json::json!({
+                "step": i + 1, "action": st.action,
+                "start_ms": 1000 + i * 2000, "end_ms": 2800 + i * 2000,
+                "outcome": "passed",
+            })
+        })
+        .collect();
+    fs::write(
+        rec.join("interaction-trace.json"),
+        serde_json::json!({
+            "scenario_id": scenario.id, "video": "recording.webm",
+            "started_at": "2026-12-02T10:00:00Z", "duration_ms": 20000, "events": events,
+        })
+        .to_string(),
+    )
+    .unwrap();
     let bundle = create_video_bundle(tmp.path(), &cfg, &scenario, &passing_run, None).unwrap();
+    let trace: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&bundle.trace_path).unwrap()).unwrap();
+    assert_eq!(trace["events"][0]["timestamp_ms"], 1000);
+    assert_eq!(trace["video"], "recording-raw.webm");
+    assert!(bundle.output_dir.join("recording-raw.webm").is_file());
     assert!(bundle.trace_path.is_file());
     assert!(bundle.vtt_path.is_file());
     assert!(bundle.srt_path.is_file());
