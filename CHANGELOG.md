@@ -8,9 +8,12 @@ schemas and CLI behaviour.
 
 ### Added
 
+- **Install:** `aqk` carries the skills, schemas, workflows and scenarios inside the binary, so `aqk install` works without a checkout; a kit on disk (`AQK_HOME`) still takes precedence.
+- **Releases:** prebuilt binaries for macOS (arm64, x86_64), Linux and Windows with `SHA256SUMS` and build provenance attestation. Details: [Installation](https://casoon.github.io/app-quality-kit/docs/getting-started/installation/).
 - **CLI:** `aqk run new|check|finding add|validate|retest` record a run step by step, including agent runs; `aqk report <run-id>` reports a specific run. Details: [Recording runs](https://casoon.github.io/app-quality-kit/docs/guides/recording-runs/).
 - **CLI:** `aqk workflow run` creates a run with one check per checklist item instead of only listing the steps.
 - **Playwright:** scenarios run live in Chromium against `application.url`; assertions the browser can't evaluate stay `not_checked` with a reason. `aqk scenario run --dry-run` keeps the old behaviour.
+- **Video:** `aqk scenario run --automated --driver playwright --record` records the run as video with a real interaction trace; `aqk video create` builds captions and chapters from it, and the HyperFrames adapter writes a composition with step captions and click markers.
 - **Accessibility:** axe-core scans run in Playwright scenarios; violations map to AQK severities (serious → major).
 - **Scenarios:** templates for authentication, tables, permissions, files, import/export, settings, persistence and network.
 - **Skills:** exploratory, edge-case, accessibility and performance gained references and assets: session charters and test heuristics, input lists, a full WCAG 2.2 AA mapping, a severity matrix and performance thresholds; new checks `exp-06`–`08`, `edge-06`–`10`, `a11y-08`–`18`, `perf-06`–`08`.
@@ -19,6 +22,8 @@ schemas and CLI behaviour.
 ### Changed
 
 - **Release gate:** applies the `release_gate` of the run's workflow; a failed check tied to a non-blocking finding no longer blocks.
+- **Release gate:** every finding that is not `retested_pass` counts as open, including `wont_fix` and `duplicate`; the reason names the status.
+- **Video:** `aqk video create` needs a recorded, fully passed run and no longer generates a synthetic trace.
 - **Runs:** invalid `run.json` files are reported as warnings instead of being skipped silently; runs are validated against the schema when loaded.
 - **Skills:** every `PROCEDURE.md` describes each check with steps, test data, expected result, stop criterion and severity.
 
