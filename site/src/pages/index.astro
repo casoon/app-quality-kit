@@ -6,6 +6,7 @@ import {
   Badges,
   CallToAction,
   CodeBlock,
+  Compare,
   Faq,
   Features,
   Flow,
@@ -88,6 +89,34 @@ aqk release check`;
         body: 'Captions, chapters, documentation and YouTube metadata – only when every step passed.',
         href: url('docs/guides/tutorial-videos/'),
         tone: 'brand',
+      },
+    ]}
+  />
+
+  <Compare
+    title="Why not just ask an AI to test it?"
+    lead="AI is great at handling volume and repetitive checks, but free-form prompting is hard to trust for releases. **AQK keeps testing on fixed, repeatable rails** – so agents assist within a structure you control."
+    columns={['Ad-hoc AI prompting', 'With App Quality Kit']}
+    rows={[
+      {
+        topic: 'Scope',
+        other: 'Depends on the prompt; every session checks slightly different things.',
+        own: '**Fixed checklists and scenarios** versioned in the repo, with stable IDs.',
+      },
+      {
+        topic: 'Skipped checks',
+        other: 'Easy to miss in a prose summary or quietly treated as fine.',
+        own: 'Explicitly recorded as `not_checked` and never counted as passed.',
+      },
+      {
+        topic: 'Across releases',
+        other: 'Hard to compare one chat log against the last release.',
+        own: 'Schema-validated `run.json` files, diffable reports and a **release gate**.',
+      },
+      {
+        topic: 'Control',
+        other: 'All-or-nothing delegation to an agent.',
+        own: 'Same procedures for **agents and human reviewers** – works without AI too.',
       },
     ]}
   />

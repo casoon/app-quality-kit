@@ -8,6 +8,23 @@ accessibility, documentation and tutorial videos of desktop and web apps. Built 
 
 **Documentation:** <https://casoon.github.io/app-quality-kit/>
 
+## Why AQK?
+
+Asking an AI agent directly to "test the app" works for a quick spot-check, but it rarely gives
+you repeatable quality assurance. Every prompt checks slightly different things, skipped areas
+disappear into a prose summary, and there is no consistent record you can compare across
+releases.
+
+AQK is built for workflows where AI helps with volume and automation, while testing stays on
+**fixed, controlled rails**:
+
+- **Fixed criteria instead of ad-hoc prompts:** Procedures, checklists and scenarios live in your
+  repository as versioned files, so every run checks the same items with the same IDs.
+- **Verifiable results instead of prose:** Runs are stored as schema-validated `run.json` files
+  where skipped checks stay `not_checked` and the release gate decides on recorded evidence.
+- **Human control by design:** Agents can execute reviews within these guardrails, or you can run
+  the exact same checklists manually without any AI at all.
+
 ## What you get
 
 - **19 `aqk-*` skills** for Codex, Claude Code and other agents. Each skill defines its procedure
@@ -59,7 +76,7 @@ Run `aqk` without arguments for the interactive menu.
 ```text
 crates/      aqk-core (models, schemas, runners), aqk-report (reports, release gate), aqk-cli (aqk)
 skills/      aqk-* skills
-checklists/  standalone manual checklists
+checklists/  manual checklists without a skill (desktop, functional, security)
 adapters/    tauri-mcp, webdriverio, playwright, hyperframes, manual, computer-use
 workflows/   YAML workflow profiles
 schemas/     JSON Schemas for project, scenario, finding, run, workflow

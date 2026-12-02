@@ -32,8 +32,13 @@ pub fn run_fixture_reset(project_root: &Path, project: &ProjectConfig) -> Result
             "reset_before_run=true (no custom reset_command configured)".to_string(),
         ));
     };
-    let status = Command::new("sh")
-        .arg("-c")
+    let (shell, flag) = if cfg!(windows) {
+        ("cmd", "/C")
+    } else {
+        ("sh", "-c")
+    };
+    let status = Command::new(shell)
+        .arg(flag)
         .arg(cmd_str)
         .current_dir(project_root)
         .status()?;

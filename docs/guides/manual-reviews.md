@@ -31,8 +31,9 @@ the observed behaviour, an optional evidence path and a recommendation. Findings
 
 ## Without the CLI
 
-The standalone checklists in `checklists/` (accessibility, desktop, functional, release,
-security, usability, visual) work on paper or in an issue. They do not produce a run.
+Every skill keeps its checklist once, in `skills/<skill>/CHECKLIST.md`, and every item ID is
+unique across the kit. `checklists/` adds three checklists without a skill of their own –
+desktop, functional and security – for use on paper or in an issue; they do not produce a run.
 
 ## Interactive menu
 

@@ -11,7 +11,7 @@ use aqk_core::skills::{
     AgentTarget, InstallScope, install_skills, list_skills, parse_checklist, resolve_install_dir,
     resolve_skill,
 };
-use aqk_core::video::create_video_bundle;
+use aqk_core::video::{command_in_path, create_video_bundle};
 use chrono::Utc;
 use std::collections::BTreeMap;
 use std::fs;
@@ -294,4 +294,52 @@ fn resolves_fixture_placeholders() {
         resolve_fixture_template("Date: {{fixture.maintenance_date}}", &fixtures),
         "Date: 2026-12-01"
     );
+}
+
+#[test]
+fn command_lookup_searches_path_and_windows_extensions() {
+    let bin = tempdir().unwrap();
+    let other = tempdir().unwrap();
+    fs::write(bin.path().join("aqk-probe"), "").unwrap();
+    fs::write(bin.path().join("aqk-win.EXE"), "").unwrap();
+    let path = std::env::join_paths([other.path(), bin.path()]).unwrap();
+
+    assert!(command_in_path("aqk-probe", &path, ""));
+    assert!(!command_in_path("aqk-missing", &path, ""));
+    assert!(!command_in_path("aqk-win", &path, ""));
+    assert!(command_in_path("aqk-win", &path, ".COM;.EXE"));
+}
+
+#[test]
+fn checklist_item_ids_are_unique_across_the_kit() {
+    let root = repo_root();
+    let mut files: Vec<PathBuf> = fs::read_dir(root.join("checklists"))
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.extension().is_some_and(|e| e == "md") && !p.ends_with("README.md"))
+        .collect();
+    files.extend(
+        fs::read_dir(root.join("skills"))
+            .unwrap()
+            .map(|e| e.unwrap().path().join("CHECKLIST.md")),
+    );
+    let mut seen = BTreeMap::new();
+    for file in files {
+        for item in parse_checklist(&file).unwrap() {
+            assert!(
+                !item.id.starts_with("item-"),
+                "{} has an item without an ID: {}",
+                file.display(),
+                item.title
+            );
+            if let Some(first) = seen.insert(item.id.clone(), file.clone()) {
+                panic!(
+                    "checklist ID {} is used in {} and {}",
+                    item.id,
+                    first.display(),
+                    file.display()
+                );
+            }
+        }
+    }
 }

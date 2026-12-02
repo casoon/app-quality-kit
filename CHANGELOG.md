@@ -6,6 +6,14 @@ schemas and CLI behaviour.
 
 ## [Unreleased]
 
+### Changed
+
+- **Checklists:** each skill's `CHECKLIST.md` is the only copy; the duplicated usability, visual, accessibility and release checklists in `checklists/` are gone, and `aqk-release-validation` gained `rel-06` (fixed findings re-verified). Item IDs are now unique across the kit.
+
+### Fixed
+
+- **CLI:** tool detection (`node`, `ffmpeg`) and the fixture reset command work on Windows; they no longer depend on `which` and `sh`.
+
 ## [0.1.0] - 2026-12-02
 
 ### Added

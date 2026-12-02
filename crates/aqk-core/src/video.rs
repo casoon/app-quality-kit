@@ -363,12 +363,29 @@ fn render_documentation(
     md
 }
 
+/// Looks `cmd` up in `PATH` without spawning a helper, so it works the same on macOS, Linux and
+/// Windows (where `PATHEXT` supplies the extensions such as `.exe` or `.cmd`).
 pub fn command_exists(cmd: &str) -> bool {
-    Command::new("which")
-        .arg(cmd)
-        .output()
-        .map(|o| o.status.success())
-        .unwrap_or(false)
+    let Some(path) = std::env::var_os("PATH") else {
+        return false;
+    };
+    let extensions = if cfg!(windows) {
+        std::env::var("PATHEXT").unwrap_or_else(|_| ".COM;.EXE;.BAT;.CMD".to_string())
+    } else {
+        String::new()
+    };
+    command_in_path(cmd, &path, &extensions)
+}
+
+/// `command_exists` for a given `PATH` value and `;`-separated extension list.
+pub fn command_in_path(cmd: &str, path: &std::ffi::OsStr, extensions: &str) -> bool {
+    std::env::split_paths(path).any(|dir| {
+        dir.join(cmd).is_file()
+            || extensions
+                .split(';')
+                .filter(|ext| !ext.is_empty())
+                .any(|ext| dir.join(format!("{cmd}{ext}")).is_file())
+    })
 }
 
 /// Starts a macOS screen recording command helper (returns the command string for manual/scripted invocation).
