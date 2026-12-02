@@ -1,6 +1,7 @@
 use anyhow::{Context, Result, bail};
 use aqk_core::automated::{AutomatedDriver, run_automated_scenario_with};
 use aqk_core::doctor::{DiagnosticStatus, run_doctor};
+use aqk_core::kit::{require_kit_root as embedded_or_disk_root, resolve_kit_root};
 use aqk_core::models::{
     CheckOutcome, CheckResult, ExecutionMode, Finding, FindingStatus, RunRecord, Severity, Workflow,
 };
@@ -13,7 +14,7 @@ use aqk_core::runs::{
     set_check, skill_category,
 };
 use aqk_core::skills::{
-    AgentTarget, InstallScope, find_kit_root, install_skills_scoped, list_skills, parse_checklist,
+    AgentTarget, InstallScope, install_skills_scoped, list_skills, parse_checklist,
     resolve_install_dir, resolve_skill,
 };
 use aqk_core::video::create_video_bundle;
@@ -415,7 +416,7 @@ fn main() -> Result<()> {
                 driver,
                 dry_run,
             } => {
-                let kit_root = find_kit_root();
+                let kit_root = resolve_kit_root();
                 if automated && !guided {
                     let kr = require_kit_root()?;
                     let proj = load_project(&cwd)?;
@@ -480,7 +481,7 @@ fn main() -> Result<()> {
                 scenario,
                 recording,
             } => {
-                let kit_root = find_kit_root();
+                let kit_root = resolve_kit_root();
                 let proj = load_project(&cwd)?;
                 let sc = load_scenario(&cwd, kit_root.as_deref(), &scenario)?;
                 let (_, latest_run) = load_latest_run(&cwd)?;
@@ -515,7 +516,7 @@ fn main() -> Result<()> {
                 require_all_checked,
             } => {
                 let (_, latest) = load_latest_run(&cwd)?;
-                let gate = release_gate_for(find_kit_root().as_deref(), &cwd, &latest);
+                let gate = release_gate_for(resolve_kit_root().as_deref(), &cwd, &latest);
                 let eval = evaluate_release_with_gate(&latest, &gate, require_all_checked);
                 println!("Release Gate [{}]: {}", eval.status, eval.reason);
                 if eval.status != ReleaseStatus::Ready {
@@ -555,9 +556,7 @@ fn relative<'a>(path: &'a Path, cwd: &Path) -> &'a Path {
 }
 
 fn require_kit_root() -> Result<PathBuf> {
-    find_kit_root().context(
-        "Could not locate AQK root directory (containing skills/ and schemas/). Set AQK_HOME.",
-    )
+    embedded_or_disk_root().context("Could not locate or extract the AQK kit. Set AQK_HOME.")
 }
 
 fn cmd_report(cwd: &Path, run_id: Option<&str>, format: ReportFormat, compare: bool) -> Result<()> {
@@ -576,7 +575,7 @@ fn cmd_report(cwd: &Path, run_id: Option<&str>, format: ReportFormat, compare: b
     };
     let (run_path, latest) = &runs[index];
     let run_dir = run_path.parent().unwrap_or(cwd);
-    let gate = release_gate_for(find_kit_root().as_deref(), cwd, latest);
+    let gate = release_gate_for(resolve_kit_root().as_deref(), cwd, latest);
     match format {
         ReportFormat::Md => {
             let md = render_markdown_with_gate(latest, &gate, false);
@@ -1087,7 +1086,7 @@ fn cmd_run(cwd: &Path, action: RunAction) -> Result<()> {
         } => {
             let (_, mut run) = load_run(cwd, &run_id)?;
             let id = add_finding(
-                find_kit_root().as_deref(),
+                resolve_kit_root().as_deref(),
                 &mut run,
                 NewFinding {
                     severity: severity.into(),

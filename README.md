@@ -42,14 +42,39 @@ exist, but every step is recorded as `not_checked` until live execution lands.
 
 ## Quick start
 
+Download the archive for your platform from the
+[latest release](https://github.com/casoon/app-quality-kit/releases/latest) (macOS arm64 and
+x86_64, Linux x86_64, Windows x86_64), unpack it and put `aqk` on your `PATH`. The binary carries
+the skills, schemas, workflows and scenarios, so it needs no checkout.
+
+Or build it from source:
+
 ```bash
 git clone https://github.com/casoon/app-quality-kit
 cd app-quality-kit
 cargo install --path crates/aqk-cli
-export AQK_HOME="$PWD"   # where aqk finds skills/, schemas/, workflows/ and scenarios/
 ```
 
-Then, in the project you want to review:
+Setting `AQK_HOME` to a checkout makes `aqk` use that kit instead of the embedded one (for
+working on skills). The Node adapters under `adapters/` for automated scenario runs stay in the
+repository and need such a checkout.
+
+### Verify the download
+
+Official binaries come only from the GitHub releases of `casoon/app-quality-kit`, built there by
+the release workflow, never on a developer machine. To verify a download by hand, check the hash
+and the signed build provenance:
+
+```bash
+shasum -a 256 -c aqk-vX.Y.Z-<target>.tar.gz.sha256
+gh attestation verify aqk-vX.Y.Z-<target>.tar.gz --repo casoon/app-quality-kit
+```
+
+`SHA256SUMS` in the release lists all archives. Windows archives are `.zip`.
+
+### First steps
+
+In the project you want to review:
 
 ```bash
 aqk init                          # creates .aqk/project.yaml and a sample scenario

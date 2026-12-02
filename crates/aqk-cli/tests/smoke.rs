@@ -336,3 +336,55 @@ fn release_check_uses_workflow_gate_for_minor_failed_check() {
     assert_eq!(out.status.code(), Some(1));
     assert!(stdout(&out).contains("P1 Major"));
 }
+
+/// Runs `aqk` with the disk kit lookup switched off, so only the embedded kit can answer.
+/// The test binary lives in the target directory, possibly inside a checkout, so the
+/// lookup is disabled explicitly instead of relying on the working directory.
+fn aqk_embedded(dir: &Path, cache: &Path, args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_aqk"))
+        .args(args)
+        .current_dir(dir)
+        .env_remove("AQK_HOME")
+        .env("AQK_EMBEDDED_ONLY", "1")
+        .env("XDG_CACHE_HOME", cache)
+        .env("LOCALAPPDATA", cache)
+        .env("HOME", cache)
+        .env("USERPROFILE", cache)
+        .output()
+        .expect("failed to run aqk")
+}
+
+#[test]
+fn install_works_from_embedded_kit_without_kit_root() {
+    let project = tempfile::tempdir().unwrap();
+    let cache = tempfile::tempdir().unwrap();
+
+    let out = aqk_embedded(
+        project.path(),
+        cache.path(),
+        &["install", "--agent", "claude"],
+    );
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(String::from_utf8_lossy(&out.stdout).contains("Installed 19 AQK skills"));
+
+    let skills_dir = project.path().join(".claude/skills");
+    let skills: Vec<_> = fs::read_dir(&skills_dir)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .collect();
+    assert_eq!(skills.len(), 19);
+    for skill in skills {
+        assert!(skill.join("SKILL.md").is_file(), "{}", skill.display());
+    }
+
+    let out = aqk_embedded(project.path(), cache.path(), &["workflow", "list"]);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
