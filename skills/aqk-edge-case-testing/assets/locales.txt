@@ -1,0 +1,17 @@
+# locale<TAB>what differs
+en-US	MM/DD/YYYY, 1,234.56, Sunday week start, 12h clock
+en-GB	DD/MM/YYYY, Monday week start
+de-DE	DD.MM.YYYY, 1.234,56, long compound words, umlauts, ß
+fr-FR	1 234,56 (narrow no-break space), « guillemets », accents
+tr-TR	dotted/dotless I casing, 1.234,56
+ar-SA / ar-EG	RTL, Arabic-Indic digits, Hijri calendar, Saturday week start
+he-IL	RTL, Sunday week start
+ja-JP	CJK, no spaces, full-width characters, era years
+zh-CN	CJK, year/month/day date format
+ko-KR	Hangul, AM/PM words
+th-TH	Buddhist calendar (year 2568), no word spaces
+hi-IN	Devanagari, lakh/crore grouping 12,34,567.89
+pt-BR	1.234,56, currency placement
+sv-SE / lt-LT	Sort order differences (å ä ö; č š ž)
+de-CH	Apostrophe grouping 1'234.56
+pseudo-locale	Expand strings 30-40% and wrap in [!! !!] to find hard-coded text and truncation

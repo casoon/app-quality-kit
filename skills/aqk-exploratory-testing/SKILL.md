@@ -13,6 +13,9 @@ Explore uncharted navigation paths, rapid interactions, and multi-step combinati
 
 - Detailed procedure: [PROCEDURE.md](PROCEDURE.md)
 - Manual checklist: [CHECKLIST.md](CHECKLIST.md)
+- Severity matrix: [references/severity.md](references/severity.md)
+- Heuristics (SFDPOT, HICCUPPS, tours): [references/heuristics.md](references/heuristics.md)
+- Session charter template: [assets/session-charter.md](assets/session-charter.md)
 
 ## Agent Instructions
 

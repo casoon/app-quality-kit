@@ -13,6 +13,7 @@ Measure perceived and actual responsiveness during startup, navigation, search, 
 
 - Detailed procedure: [PROCEDURE.md](PROCEDURE.md)
 - Manual checklist: [CHECKLIST.md](CHECKLIST.md)
+- Severity matrix: [references/severity.md](references/severity.md)
 
 ## Agent Instructions
 

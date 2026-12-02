@@ -13,6 +13,8 @@ Systematically challenge forms, tables, and actions with boundary and adversaria
 
 - Detailed procedure: [PROCEDURE.md](PROCEDURE.md)
 - Manual checklist: [CHECKLIST.md](CHECKLIST.md)
+- Severity matrix: [references/severity.md](references/severity.md)
+- Input lists: [assets/strings.txt](assets/strings.txt), [assets/numbers-and-dates.txt](assets/numbers-and-dates.txt), [assets/locales.txt](assets/locales.txt)
 
 ## Agent Instructions
 

@@ -1,0 +1,65 @@
+# label<TAB>value
+## Integers
+zero	0
+minus-zero	-0
+one	1
+minus-one	-1
+int8-max	127
+int8-max-plus1	128
+int16-max	32767
+int16-max-plus1	32768
+uint16-max	65535
+int32-max	2147483647
+int32-max-plus1	2147483648
+int32-min	-2147483648
+int32-min-minus1	-2147483649
+uint32-max	4294967295
+js-max-safe-int	9007199254740991
+js-max-safe-int-plus1	9007199254740992
+int64-max	9223372036854775807
+int64-max-plus1	9223372036854775808
+## Decimals and floats
+decimal	0.1
+float-sum	0.1+0.2 (expect 0.30, not 0.30000000000000004)
+rounding-half	2.5, 3.5, 1.005
+comma-decimal	1,5
+thousands-sep	1,234.56 vs 1.234,56 vs 1 234,56
+exponent	1e3, 1E-9
+huge-float	1e308, 1e309
+nan-inf	NaN, Infinity, -Infinity
+hex-octal	0x10, 010
+plus-sign	+5
+padded	" 5 "
+currency	$12.50, 12,50 €, ¥1000
+percent	100%, 100.01%, -1%
+## Dates and times
+epoch	1970-01-01T00:00:00Z
+before-epoch	1969-12-31T23:59:59Z
+y2038	2038-01-19T03:14:07Z
+y2038-plus1	2038-01-19T03:14:08Z
+min-date	0001-01-01
+max-date	9999-12-31
+year-2-digit	01/02/03
+leap-day	2024-02-29
+leap-day-invalid	2023-02-29
+century-non-leap	1900-02-29
+century-leap	2000-02-29
+month-end	2024-01-31 plus 1 month
+invalid-month-day	2024-04-31, 2024-13-01
+dst-spring-gap-eu	2025-03-30T02:30:00 Europe/Berlin (does not exist)
+dst-autumn-overlap-eu	2025-10-26T02:30:00 Europe/Berlin (occurs twice)
+dst-spring-gap-us	2025-03-09T02:30:00 America/New_York (does not exist)
+dst-autumn-overlap-us	2025-11-02T01:30:00 America/New_York (occurs twice)
+tz-half-hour	Asia/Kolkata (UTC+5:30), Australia/Adelaide
+tz-45min	Asia/Kathmandu (UTC+5:45)
+tz-extreme	Pacific/Kiritimati (UTC+14), Pacific/Pago_Pago (UTC-11)
+tz-no-dst	America/Phoenix, Asia/Tokyo
+midnight	00:00, 24:00, 23:59:60 (leap second)
+week-number	2024-12-30 (ISO week 1 of 2025), 2021-01-03 (ISO week 53 of 2020)
+first-day-of-week	Monday (ISO, de) vs Sunday (en-US) vs Saturday (ar-EG)
+date-formats	31.12.2025, 12/31/2025, 2025-12-31, 31 Dec 2025
+clock-skew	device clock one day ahead / behind
+## Counts and sizes
+list-counts	0, 1, 2, 9, 10, 99, 100, 101, 999, 1000, 10000, 100000
+page-boundary	exactly page size, page size + 1
+file-size	0 bytes, 1 byte, limit-1, limit, limit+1
