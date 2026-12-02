@@ -1,0 +1,104 @@
+id: sort-filter-search
+title: Table sorting, filtering, search and pagination
+objective: Verify that a data table can be sorted, filtered and searched, that results are correct, and that empty results and pagination behave sensibly.
+category: tables
+preconditions:
+  - id: reset_before_run
+    description: Test environment is reset (testing.reset_before_run).
+  - id: demo_data_loaded
+    description: At least 30 demo records are seeded so pagination appears.
+fixtures:
+  search_term: Demo Asset 001
+  no_match_term: zzz-no-such-record
+  filter_value: Active
+steps:
+  - action: open_navigation
+    target:
+      label: Records
+    expect:
+      type: visible
+      target:
+        role: table
+      description: Table is visible.
+    caption: Open the records table.
+  - action: click
+    target:
+      role: columnheader
+      text: Name
+    expect:
+      type: attribute_equals
+      target:
+        role: columnheader
+        text: Name
+      attribute: aria-sort
+      value: ascending
+      description: Sort direction is exposed and applied.
+    caption: Sort by name ascending.
+  - action: click
+    target:
+      role: columnheader
+      text: Name
+    expect:
+      type: attribute_equals
+      target:
+        role: columnheader
+        text: Name
+      attribute: aria-sort
+      value: descending
+    caption: Click again to sort descending.
+  - action: fill
+    target:
+      label: Search
+    value: "{{fixture.search_term}}"
+    expect:
+      type: text_contains
+      target:
+        role: table
+      value: "{{fixture.search_term}}"
+      description: Matching row is shown.
+    caption: Search for a known record.
+  - action: clear
+    target:
+      label: Search
+  - action: select
+    target:
+      label: Status
+    value: "{{fixture.filter_value}}"
+    expect:
+      type: visible
+      target:
+        role: table
+    caption: Filter by status.
+  - action: fill
+    target:
+      label: Search
+    value: "{{fixture.no_match_term}}"
+    expect:
+      type: visible
+      target:
+        text: No results
+      description: Empty state is shown instead of an empty table.
+    caption: A search without matches shows an empty state.
+  - action: clear
+    target:
+      label: Search
+  - action: click
+    target:
+      label: Next page
+    expect:
+      type: visible
+      target:
+        role: table
+      description: Next page of results is shown.
+    caption: Go to the next page.
+assertions:
+  - id: rows_present_after_reset
+    type: count_gte
+    target:
+      role: row
+    value: 2
+    description: Table shows a header and at least one data row after clearing the search.
+  - id: no_errors_in_table
+    type: no_console_errors
+    description: No console errors while sorting, filtering and paging.
+review: [usability, accessibility, keyboard, performance, visual_consistency]

@@ -1,0 +1,82 @@
+id: csv-roundtrip
+title: CSV export, import and faulty data
+objective: Verify that data can be exported and imported without loss and that a faulty import file is reported row by row without corrupting existing data.
+category: import-export
+preconditions:
+  - id: reset_before_run
+    description: Test environment is reset (testing.reset_before_run).
+  - id: demo_data_loaded
+    description: Test environment is seeded with demo fixtures only.
+fixtures:
+  valid_import_file: fixtures/demo-import.csv
+  faulty_import_file: fixtures/demo-import-faulty.csv
+  imported_record: Demo Import 001
+steps:
+  - action: open_navigation
+    target:
+      label: Records
+    expect:
+      type: visible
+      target:
+        label: Export
+    caption: Open the records overview.
+  - action: click
+    target:
+      label: Export
+    expect:
+      type: visible
+      target:
+        text: Export complete
+      description: Export finishes with a confirmation.
+    caption: Export the records as CSV.
+  - action: click
+    target:
+      label: Import
+    expect:
+      type: visible
+      target:
+        role: dialog
+    caption: Open the import dialog.
+  - action: upload
+    target:
+      label: Import file
+    value: "{{fixture.valid_import_file}}"
+    expect:
+      type: visible
+      target:
+        text: Import complete
+      description: Valid file is imported with a summary of imported rows.
+    caption: Import a valid file.
+  - action: click
+    target:
+      label: Import
+    expect:
+      type: visible
+      target:
+        role: dialog
+  - action: upload
+    target:
+      label: Import file
+    value: "{{fixture.faulty_import_file}}"
+    expect:
+      type: visible
+      target:
+        role: alert
+      description: Faulty rows are reported with row number and reason.
+    caption: A faulty file is reported instead of silently imported.
+assertions:
+  - id: imported_record_visible
+    type: text_contains
+    target:
+      role: main
+    value: "{{fixture.imported_record}}"
+    description: Imported record appears in the overview.
+  - id: import_persisted
+    type: persisted_after_restart
+    target:
+      text: "{{fixture.imported_record}}"
+    description: Imported data remains after restarting the application.
+  - id: no_errors_during_import
+    type: no_console_errors
+    description: No console errors during export and import.
+review: [data_integrity, error_handling, usability, performance]

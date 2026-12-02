@@ -1,0 +1,69 @@
+id: roles-and-access
+title: Roles and restricted functions
+objective: Verify that a restricted role cannot see or use privileged functions and that direct access to them is blocked with a clear message.
+category: permissions
+preconditions:
+  - id: reset_before_run
+    description: Test environment is reset (testing.reset_before_run).
+  - id: demo_roles_exist
+    description: Demo users exist for an admin role and a restricted role. Never use real accounts.
+fixtures:
+  restricted_user: viewer@example.test
+  restricted_password: demo-password-not-real
+  admin_url: /admin
+steps:
+  - action: navigate
+    value: /login
+    expect:
+      type: visible
+      target:
+        label: Sign in
+  - action: fill
+    target:
+      label: Email
+    value: "{{fixture.restricted_user}}"
+  - action: fill
+    target:
+      label: Password
+    value: "{{fixture.restricted_password}}"
+  - action: click
+    target:
+      label: Sign in
+    expect:
+      type: visible
+      target:
+        role: main
+    caption: Sign in as the restricted demo user.
+  - action: assert
+    expect:
+      type: hidden
+      target:
+        label: Administration
+      description: Privileged navigation entry is not offered.
+    caption: Privileged menu entries are hidden.
+  - action: navigate
+    value: "{{fixture.admin_url}}"
+    expect:
+      type: visible
+      target:
+        text: Access denied
+      description: Direct access shows a clear access-denied message.
+    caption: Direct URL access is blocked with a clear message.
+  - action: assert
+    expect:
+      type: disabled
+      target:
+        label: Delete
+      description: Destructive actions are disabled for the restricted role.
+assertions:
+  - id: admin_entry_hidden
+    type: hidden
+    target:
+      label: Administration
+    description: Restricted role does not see administration entries.
+  - id: access_denied_visible
+    type: visible
+    target:
+      text: Access denied
+    description: Blocked access is explained to the user.
+review: [security, usability, error_handling]

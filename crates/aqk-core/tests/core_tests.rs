@@ -45,7 +45,7 @@ fn validates_all_bundled_scenarios_against_schema() {
             count += 1;
         }
     }
-    assert!(count >= 4);
+    assert!(count >= 12);
 }
 
 #[test]
