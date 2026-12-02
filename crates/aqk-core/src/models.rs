@@ -477,7 +477,30 @@ pub struct InteractionTrace {
     pub scenario_id: String,
     pub run_id: String,
     pub started_at: DateTime<Utc>,
+    /// File name of the recorded video inside the run's recording directory.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub video: Option<String>,
+    /// Video/viewport size in pixels; `bbox` values are in this coordinate space.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub viewport: Option<Viewport>,
+    /// Total length of the recording in milliseconds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duration_ms: Option<u64>,
     pub events: Vec<TraceEvent>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Viewport {
+    pub width: u32,
+    pub height: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BoundingBox {
+    pub x: i64,
+    pub y: i64,
+    pub width: i64,
+    pub height: i64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -492,5 +515,8 @@ pub struct TraceEvent {
     pub caption: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub screenshot: Option<String>,
+    /// Element box (video pixels) for click markers; only for actions that target an element.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bbox: Option<BoundingBox>,
     pub state: String,
 }

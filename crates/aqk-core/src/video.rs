@@ -1,6 +1,9 @@
-use crate::models::{InteractionTrace, ProjectConfig, RunRecord, Scenario, TraceEvent};
+use crate::models::{
+    BoundingBox, InteractionTrace, ProjectConfig, RunRecord, Scenario, TraceEvent, Viewport,
+};
 use anyhow::{Context, Result, bail};
 use chrono::Utc;
+use serde::Deserialize;
 use serde_json::json;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -59,49 +62,162 @@ pub fn assert_passing_run(run: &RunRecord, scenario_id: &str) -> Result<()> {
     Ok(())
 }
 
-pub fn build_interaction_trace(scenario: &Scenario, run: &RunRecord) -> InteractionTrace {
-    let mut events = Vec::new();
-    let step_duration_ms: u64 = scenario
-        .video
-        .as_ref()
-        .and_then(|v| v.duration_target)
-        .map(|secs| (secs as u64 * 1000) / scenario.steps.len().max(1) as u64)
-        .unwrap_or(4000);
+/// Interaction trace as written by the Playwright adapter during a recorded run
+/// (`.aqk/runs/<run-id>/recording/interaction-trace.json`). Times are milliseconds since the
+/// start of the video.
+#[derive(Debug, Clone, Deserialize)]
+pub struct RecordedTrace {
+    pub scenario_id: String,
+    #[serde(default)]
+    pub video: Option<String>,
+    #[serde(default)]
+    pub viewport: Option<Viewport>,
+    #[serde(default)]
+    pub duration_ms: Option<u64>,
+    pub started_at: chrono::DateTime<Utc>,
+    pub events: Vec<RecordedEvent>,
+}
 
-    for (idx, step) in scenario.steps.iter().enumerate() {
-        let target = step.target.as_ref().map(|t| match t {
-            serde_json::Value::String(s) => s.clone(),
-            serde_json::Value::Object(map) => map
-                .get("label")
-                .or_else(|| map.get("text"))
-                .or_else(|| map.get("selector"))
-                .and_then(|v| v.as_str())
-                .unwrap_or("element")
-                .to_string(),
-            other => other.to_string(),
-        });
+#[derive(Debug, Clone, Deserialize)]
+pub struct RecordedEvent {
+    pub step: usize,
+    pub action: String,
+    #[serde(default)]
+    pub target: Option<String>,
+    #[serde(default)]
+    pub selector: Option<String>,
+    pub start_ms: u64,
+    pub end_ms: u64,
+    pub outcome: String,
+    #[serde(default)]
+    pub screenshot: Option<String>,
+    #[serde(default)]
+    pub bbox: Option<BoundingBox>,
+}
+
+/// Captions are never shorter than this, so a very fast step stays readable.
+const MIN_CAPTION_MS: u64 = 500;
+
+/// Directory the recorded run wrote its video and trace to.
+pub fn recording_dir(project_root: &Path, run_id: &str) -> PathBuf {
+    project_root
+        .join(".aqk")
+        .join("runs")
+        .join(run_id)
+        .join("recording")
+}
+
+/// Loads the trace of the recorded run. There is deliberately no synthetic fallback: a tutorial
+/// is only built from what a real, recorded run did.
+pub fn load_recorded_trace(
+    project_root: &Path,
+    run: &RunRecord,
+    scenario_id: &str,
+) -> Result<RecordedTrace> {
+    let path = recording_dir(project_root, &run.run_id).join("interaction-trace.json");
+    if !path.is_file() {
+        bail!(
+            "Run '{}' has no recording ({} missing). Record it first: `aqk scenario run {} --automated --driver playwright --record`, then run `aqk video create` again.",
+            run.run_id,
+            path.display(),
+            scenario_id
+        );
+    }
+    let raw = fs::read_to_string(&path)?;
+    serde_json::from_str(&raw)
+        .with_context(|| format!("Invalid interaction trace {}", path.display()))
+}
+
+fn describe_target(step_target: Option<&serde_json::Value>) -> Option<String> {
+    step_target.map(|t| match t {
+        serde_json::Value::String(s) => s.clone(),
+        serde_json::Value::Object(map) => map
+            .get("label")
+            .or_else(|| map.get("text"))
+            .or_else(|| map.get("selector"))
+            .and_then(|v| v.as_str())
+            .unwrap_or("element")
+            .to_string(),
+        other => other.to_string(),
+    })
+}
+
+/// Builds the bundle's trace from a recorded one: real timestamps, outcomes, bounding boxes.
+/// Captions come from the scenario step (`caption`) or are derived from action and target.
+/// Fails when the recording does not match the scenario or a step is not `passed`.
+pub fn build_interaction_trace(
+    scenario: &Scenario,
+    run: &RunRecord,
+    recorded: &RecordedTrace,
+) -> Result<InteractionTrace> {
+    if recorded.scenario_id != scenario.id {
+        bail!(
+            "Recording belongs to scenario '{}', not '{}'.",
+            recorded.scenario_id,
+            scenario.id
+        );
+    }
+    if recorded.events.len() != scenario.steps.len() {
+        bail!(
+            "Recording has {} step(s) but scenario '{}' has {}; the scenario changed since the recorded run. Record it again.",
+            recorded.events.len(),
+            scenario.id,
+            scenario.steps.len()
+        );
+    }
+    let mut events = Vec::new();
+    let mut last_start = 0;
+    for (idx, (step, ev)) in scenario.steps.iter().zip(&recorded.events).enumerate() {
+        if ev.step != idx + 1 || ev.action != step.action {
+            bail!(
+                "Recorded step {} ('{}') does not match scenario step {} ('{}').",
+                ev.step,
+                ev.action,
+                idx + 1,
+                step.action
+            );
+        }
+        if ev.outcome != "passed" {
+            bail!(
+                "Recorded step {} has outcome '{}'; a tutorial shows only passed steps.",
+                ev.step,
+                ev.outcome
+            );
+        }
+        if ev.end_ms < ev.start_ms || ev.start_ms < last_start {
+            bail!("Recorded timestamps of step {} are not monotonic.", ev.step);
+        }
+        last_start = ev.start_ms;
+        let target = ev
+            .target
+            .clone()
+            .or_else(|| describe_target(step.target.as_ref()));
         let caption = step.caption.clone().unwrap_or_else(|| match &target {
             Some(t) => format!("{}: {}", step.action.replace('_', " "), t),
             None => step.action.replace('_', " "),
         });
         events.push(TraceEvent {
             step: idx + 1,
-            timestamp_ms: idx as u64 * step_duration_ms,
-            duration_ms: step_duration_ms,
+            timestamp_ms: ev.start_ms,
+            duration_ms: (ev.end_ms - ev.start_ms).max(MIN_CAPTION_MS),
             action: step.action.clone(),
             target,
             caption: Some(caption),
-            screenshot: Some(format!("screenshots/step-{:03}.png", idx + 1)),
-            state: "passed".to_string(),
+            screenshot: ev.screenshot.clone(),
+            bbox: ev.bbox,
+            state: ev.outcome.clone(),
         });
     }
 
-    InteractionTrace {
+    Ok(InteractionTrace {
         scenario_id: scenario.id.clone(),
         run_id: run.run_id.clone(),
-        started_at: Utc::now(),
+        started_at: recorded.started_at,
+        video: recorded.video.clone(),
+        viewport: recorded.viewport,
+        duration_ms: recorded.duration_ms,
         events,
-    }
+    })
 }
 
 pub fn create_video_bundle(
@@ -129,8 +245,29 @@ pub fn create_video_bundle(
         serde_json::to_string_pretty(run)?,
     )?;
 
-    // Interaction trace
-    let trace = build_interaction_trace(scenario, run);
+    // Interaction trace and video of the recorded run (never synthesized)
+    let recorded = load_recorded_trace(project_root, run, &scenario.id)?;
+    let mut trace = build_interaction_trace(scenario, run, &recorded)?;
+    let rec_dir = recording_dir(project_root, &run.run_id);
+    let video_source: PathBuf = match raw_recording {
+        Some(p) => p.to_path_buf(),
+        None => match &recorded.video {
+            Some(name) => rec_dir.join(name),
+            None => bail!(
+                "The recorded run '{}' produced no video file. Record it again with `--record`.",
+                run.run_id
+            ),
+        },
+    };
+    if !video_source.is_file() {
+        bail!("Recording video not found: {}", video_source.display());
+    }
+    let video_ext = video_source
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("webm");
+    let raw_name = format!("recording-raw.{video_ext}");
+    trace.video = Some(raw_name.clone());
     let trace_path = out_dir.join("interaction-trace.json");
     fs::write(&trace_path, serde_json::to_string_pretty(&trace)?)?;
 
@@ -169,9 +306,9 @@ pub fn create_video_bundle(
 
     // schema.org VideoObject JSON-LD
     let total_secs: u64 = trace
-        .events
-        .last()
-        .map(|e| (e.timestamp_ms + e.duration_ms) / 1000)
+        .duration_ms
+        .or_else(|| trace.events.last().map(|e| e.timestamp_ms + e.duration_ms))
+        .map(|ms| ms.div_ceil(1000))
         .unwrap_or(30);
     let video_object = json!({
         "@context": "https://schema.org",
@@ -194,12 +331,14 @@ pub fn create_video_bundle(
     let mut rendered_video = None;
     let mut thumbnail_path = None;
 
-    if let Some(raw_src) = raw_recording
-        && raw_src.is_file()
     {
-        let raw_dst = out_dir.join("recording-raw.mp4");
-        fs::copy(raw_src, &raw_dst)?;
-
+        let raw_dst = out_dir.join(&raw_name);
+        fs::copy(&video_source, &raw_dst)?;
+        notes.push(format!(
+            "Video and trace come from recorded run '{}'. Compose with title and click markers: `node adapters/hyperframes/render-tutorial.mjs {}`.",
+            run.run_id,
+            out_dir.display()
+        ));
         // Attempt FFmpeg thumbnail extraction + normalized tutorial.mp4
         if command_exists("ffmpeg") {
             let thumb = out_dir.join("thumbnail.png");
@@ -247,11 +386,6 @@ pub fn create_video_bundle(
                     .to_string(),
             );
         }
-    } else {
-        notes.push(
-            "No raw recording supplied: metadata, captions, trace, and documentation generated. Provide `--recording <file.mp4>` or capture via macOS `screencapture -v` to render tutorial.mp4."
-                .to_string(),
-        );
     }
 
     if project.publishing.require_approval {
@@ -394,4 +528,118 @@ pub fn macos_recorder_command(output_path: &Path) -> Result<String> {
         .to_str()
         .context("Invalid UTF-8 in output path")?;
     Ok(format!("screencapture -v -k \"{path_str}\""))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::models::{ExecutionMode, ScenarioStep};
+    use std::collections::BTreeMap;
+
+    fn step(action: &str, target: Option<&str>, caption: Option<&str>) -> ScenarioStep {
+        ScenarioStep {
+            action: action.to_string(),
+            target: target.map(|t| serde_json::json!(t)),
+            value: None,
+            expect: None,
+            note: None,
+            caption: caption.map(str::to_string),
+        }
+    }
+
+    fn scenario() -> Scenario {
+        Scenario {
+            id: "demo".to_string(),
+            title: "Demo".to_string(),
+            objective: "Demo".to_string(),
+            category: None,
+            preconditions: Vec::new(),
+            fixtures: BTreeMap::new(),
+            steps: vec![
+                step("navigate", None, Some("Open the app")),
+                step("click", Some("Add"), None),
+                step("resize_window", None, None),
+            ],
+            assertions: Vec::new(),
+            review: Vec::new(),
+            video: None,
+        }
+    }
+
+    fn run() -> RunRecord {
+        RunRecord {
+            run_id: "run-1".to_string(),
+            project: "P".to_string(),
+            started_at: Utc::now(),
+            finished_at: None,
+            mode: ExecutionMode::Automated,
+            workflow: None,
+            retest_of: None,
+            skill: None,
+            scenario: Some("demo".to_string()),
+            platform: None,
+            git_commit: None,
+            tool_versions: BTreeMap::new(),
+            checks: Vec::new(),
+            findings: Vec::new(),
+        }
+    }
+
+    fn recorded(json: serde_json::Value) -> RecordedTrace {
+        serde_json::from_value(json).unwrap()
+    }
+
+    fn good() -> serde_json::Value {
+        serde_json::json!({
+            "scenario_id": "demo", "video": "recording.webm",
+            "started_at": "2026-12-02T10:00:00Z", "duration_ms": 9000,
+            "events": [
+                {"step": 1, "action": "navigate", "start_ms": 200, "end_ms": 1500, "outcome": "passed"},
+                {"step": 2, "action": "click", "target": "Add", "start_ms": 1500, "end_ms": 4250,
+                 "outcome": "passed", "bbox": {"x": 10, "y": 20, "width": 40, "height": 30}},
+                {"step": 3, "action": "resize_window", "start_ms": 4250, "end_ms": 4300, "outcome": "passed"},
+            ]
+        })
+    }
+
+    #[test]
+    fn captions_use_real_timestamps_and_scenario_captions() {
+        let trace = build_interaction_trace(&scenario(), &run(), &recorded(good())).unwrap();
+        assert_eq!(trace.events[1].timestamp_ms, 1500);
+        assert_eq!(trace.events[1].duration_ms, 2750);
+        assert_eq!(trace.events[1].caption.as_deref(), Some("click: Add"));
+        assert_eq!(trace.events[1].bbox.unwrap().width, 40);
+        assert_eq!(trace.events[2].caption.as_deref(), Some("resize window"));
+        // very short steps still get a readable caption window
+        assert_eq!(trace.events[2].duration_ms, MIN_CAPTION_MS);
+
+        let vtt = render_vtt(&trace);
+        assert!(vtt.contains("00:00:00.200 --> 00:00:01.500\nOpen the app"));
+        assert!(vtt.contains("00:00:01.500 --> 00:00:04.250\nclick: Add"));
+        let srt = render_srt(&trace);
+        assert!(srt.contains("2\n00:00:01,500 --> 00:00:04,250\nclick: Add"));
+        let chapters = render_youtube_chapters(&scenario(), &trace);
+        assert!(chapters.contains("00:01 Step 2: click: Add"));
+    }
+
+    #[test]
+    fn rejects_mismatched_or_non_monotonic_recordings() {
+        let mut bad = good();
+        bad["events"][1]["start_ms"] = serde_json::json!(100);
+        let err = build_interaction_trace(&scenario(), &run(), &recorded(bad)).unwrap_err();
+        assert!(err.to_string().contains("monotonic"), "{err}");
+
+        let mut bad = good();
+        bad["events"][0]["outcome"] = serde_json::json!("not_checked");
+        assert!(build_interaction_trace(&scenario(), &run(), &recorded(bad)).is_err());
+
+        let mut bad = good();
+        bad["events"].as_array_mut().unwrap().pop();
+        let err = build_interaction_trace(&scenario(), &run(), &recorded(bad)).unwrap_err();
+        assert!(err.to_string().contains("Record it again"), "{err}");
+
+        let mut bad = good();
+        bad["scenario_id"] = serde_json::json!("other");
+        assert!(build_interaction_trace(&scenario(), &run(), &recorded(bad)).is_err());
+    }
 }

@@ -1,5 +1,5 @@
 use anyhow::{Context, Result, bail};
-use aqk_core::automated::{AutomatedDriver, run_automated_scenario_with};
+use aqk_core::automated::{AutomatedDriver, run_automated_scenario_recorded};
 use aqk_core::doctor::{DiagnosticStatus, run_doctor};
 use aqk_core::models::{
     CheckOutcome, CheckResult, ExecutionMode, Finding, FindingStatus, RunRecord, Severity, Workflow,
@@ -148,6 +148,10 @@ enum ScenarioAction {
         /// With --automated: start no session, record every check as not_checked
         #[arg(long)]
         dry_run: bool,
+        /// With --automated --driver playwright: record a video and an interaction trace
+        /// (needed by `aqk video create`)
+        #[arg(long)]
+        record: bool,
     },
 }
 
@@ -288,7 +292,7 @@ enum VideoAction {
     /// Create video bundle (trace, captions, documentation, YouTube metadata, VideoObject)
     Create {
         scenario: String,
-        /// Optional path to raw screen recording MP4
+        /// Use this video instead of the one recorded with `aqk scenario run --record`
         #[arg(long)]
         recording: Option<PathBuf>,
     },
@@ -414,6 +418,7 @@ fn main() -> Result<()> {
                 automated,
                 driver,
                 dry_run,
+                record,
             } => {
                 let kit_root = find_kit_root();
                 if automated && !guided {
@@ -425,7 +430,8 @@ fn main() -> Result<()> {
                         DriverArg::Playwright => AutomatedDriver::Playwright,
                     };
                     let dry = dry_run || std::env::var("AQK_DRY_RUN").is_ok_and(|v| v == "1");
-                    let run = run_automated_scenario_with(&kr, &cwd, &proj, &sc, drv, dry)?;
+                    let run =
+                        run_automated_scenario_recorded(&kr, &cwd, &proj, &sc, drv, dry, record)?;
                     let saved = save_run(&cwd, &run)?;
                     println!("Automated run {} ({})", run.run_id, drv.as_str());
                     println!(
@@ -435,7 +441,19 @@ fn main() -> Result<()> {
                         run.not_checked()
                     );
                     println!("  saved to {}", relative(&saved, &cwd).display());
+                    if record {
+                        let rec = aqk_core::video::recording_dir(&cwd, &run.run_id);
+                        if rec.join("interaction-trace.json").is_file() {
+                            println!("  recording in {}", relative(&rec, &cwd).display());
+                        } else {
+                            println!(
+                                "  no recording written (browser session did not start; see not_checked notes)"
+                            );
+                        }
+                    }
                     Ok(())
+                } else if record {
+                    anyhow::bail!("--record needs --automated --driver playwright.")
                 } else {
                     cmd_scenario_guided(&cwd, kit_root.as_deref(), &scenario)
                 }
