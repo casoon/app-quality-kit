@@ -82,6 +82,7 @@ workflows/   YAML workflow profiles
 schemas/     JSON Schemas for project, scenario, finding, run, workflow
 scenarios/   scenario templates
 templates/   report, bug, documentation, video and YouTube templates
+integrations/ setup notes for claude-code and codex
 docs/        source of the documentation site
 site/        documentation site (Astro, @casoon/pages-theme)
 ```

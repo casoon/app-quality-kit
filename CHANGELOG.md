@@ -6,9 +6,12 @@ schemas and CLI behaviour.
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-02
+
 ### Changed
 
 - **Checklists:** each skill's `CHECKLIST.md` is the only copy; the duplicated usability, visual, accessibility and release checklists in `checklists/` are gone, and `aqk-release-validation` gained `rel-06` (fixed findings re-verified). Item IDs are now unique across the kit.
+- **Contributors:** smoke tests cover `aqk` argument parsing and exit codes; CI type-checks and builds the documentation site on every pull request.
 
 ### Fixed
 
