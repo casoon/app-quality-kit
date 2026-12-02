@@ -6,6 +6,22 @@ schemas and CLI behaviour.
 
 ## [Unreleased]
 
+### Added
+
+- **CLI:** `aqk run new|check|finding add|validate|retest` record a run step by step, including agent runs; `aqk report <run-id>` reports a specific run. Details: [Recording runs](https://casoon.github.io/app-quality-kit/docs/guides/recording-runs/).
+- **CLI:** `aqk workflow run` creates a run with one check per checklist item instead of only listing the steps.
+- **Playwright:** scenarios run live in Chromium against `application.url`; assertions the browser can't evaluate stay `not_checked` with a reason. `aqk scenario run --dry-run` keeps the old behaviour.
+- **Accessibility:** axe-core scans run in Playwright scenarios; violations map to AQK severities (serious → major).
+- **Scenarios:** templates for authentication, tables, permissions, files, import/export, settings, persistence and network.
+- **Skills:** exploratory, edge-case, accessibility and performance gained references and assets: session charters and test heuristics, input lists, a full WCAG 2.2 AA mapping, a severity matrix and performance thresholds; new checks `exp-06`–`08`, `edge-06`–`10`, `a11y-08`–`18`, `perf-06`–`08`.
+- **Schema:** findings may name the `check` they belong to; runs may name the run they retest (`retest_of`).
+
+### Changed
+
+- **Release gate:** applies the `release_gate` of the run's workflow; a failed check tied to a non-blocking finding no longer blocks.
+- **Runs:** invalid `run.json` files are reported as warnings instead of being skipped silently; runs are validated against the schema when loaded.
+- **Skills:** every `PROCEDURE.md` describes each check with steps, test data, expected result, stop criterion and severity.
+
 ## [0.1.1] - 2026-12-02
 
 ### Changed

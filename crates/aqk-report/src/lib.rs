@@ -161,6 +161,14 @@ pub fn evaluate_release_with_gate(
             ReleaseStatus::Incomplete,
             "Release incomplete: zero checks were executed".to_string(),
         )
+    } else if run.failed_checks() > 0 {
+        make(
+            ReleaseStatus::Ready,
+            format!(
+                "Release ready: zero open {labels} findings; {} failed check(s) are tied to non-blocking findings.",
+                run.failed_checks()
+            ),
+        )
     } else {
         make(
             ReleaseStatus::Ready,
