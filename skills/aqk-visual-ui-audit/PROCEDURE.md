@@ -1,13 +1,66 @@
 # Visual UI Audit Procedure
 
-## Steps
+## Prerequisites
 
-1. Review each core screen in every configured theme (`light`, `dark`, `high-contrast`).
-2. Resize the application window to each configured size in `.aqk/project.yaml` (e.g., `1024x768`, `1440x900`, `1920x1080`).
-3. Inspect:
-   - Typography hierarchy, font sizes, line height, and text truncation/overflow
-   - Consistent padding, margins, grid alignment, and icon sizing
-   - Color contrast of text, borders, badges, and disabled states in both light and dark modes
-   - Empty states, loading skeletons, and long-text stress cases
-   - Absence of overlapping elements, horizontal scrollbars, or clipped dialogs
-4. Capture evidence screenshots for every visual defect found.
+- Demo fixtures only. Themes (`light`, `dark`, `high-contrast`) and window sizes (e.g. `1024x768`, `1440x900`, `1920x1080`) from `.aqk/project.yaml`.
+- Manual mode: screenshot each core screen per theme and size and review at 100%. Agent mode: `playwright` (`page.screenshot`, `setViewportSize`, `colorScheme`) or `tauri-mcp` screenshots plus computed styles via DOM queries; zoom into details.
+- Build the screen list from `aqk-app-discovery`; core screens = main views, forms, dialogs, settings.
+
+## Stress data
+
+Names/titles of 1 char and of 200 chars without spaces, `Zoë 日本語 العربية 😀`, 50+ table rows, 5,000-char description, numbers like `1,234,567.89` and `-0.00`, empty and error states.
+
+## Checks
+
+### vis-01 Typography hierarchy
+- **How:** For each screen list font family, size, weight, line height of headings, body, captions, labels (agent: `getComputedStyle`). Compare across screens.
+- **Expected:** Few distinct styles (a type scale), same role = same style, clear heading levels, body at least 14px, line height 1.4-1.6 for body text.
+- **Stop:** All core screens once.
+- **Severity:** Unreadable or contradictory hierarchy on core screens = `major`; inconsistent sizes = `minor`.
+
+### vis-02 Spacing and alignment
+- **How:** Inspect margins/paddings between sections, form rows, cards; overlay a grid or measure with the inspector. Compare left edges and baselines.
+- **Expected:** Spacing follows a scale (e.g. 4/8 px steps), equal gaps for equal relationships, aligned edges, no 1-2 px offsets.
+- **Stop:** All core screens once.
+- **Severity:** Misalignment that hurts comprehension = `major`; small irregularities = `minor`.
+
+### vis-03 Themes and contrast
+- **How:** Switch themes, view each core screen. Measure contrast of text, icons, borders, badges, disabled and placeholder states (agent: compute ratios, or use axe color-contrast).
+- **Expected:** Body text at least 4.5:1, large text and UI components (borders of inputs, icons) at least 3:1; no unthemed white/black surfaces, unreadable shadows, or invisible controls; theme persists after restart.
+- **Stop:** All themes x core screens; sample states (hover, disabled, error) on the main view.
+- **Severity:** Unreadable text/control = `major`; just under threshold = `minor`.
+
+### vis-04 Sizes, truncation, overlap
+- **How:** Open each core screen at every configured size, then at the smallest allowed; open dialogs there too.
+- **Expected:** No clipped text or buttons, no overlap, no unreachable controls, dialogs fit the window, scrolling works.
+- **Stop:** All sizes x core screens.
+- **Severity:** Unreachable/clipped primary action = `major`; clipped secondary text = `minor`.
+
+### vis-05 Icons, borders, radii
+- **How:** Compare icon set, sizes (e.g. 16/20/24), stroke weight, border widths/colors, corner radii across screens and components.
+- **Expected:** One icon style, consistent sizes and radii per component type.
+- **Stop:** One sample of each component type.
+- **Severity:** Mixed styles = `minor`; broken/missing icon = `major` when it carries meaning.
+
+### vis-06 Empty, loading, error states
+- **How:** Reach each state (empty data, slow load via throttling, failed request) per core view.
+- **Expected:** Designed, styled consistently with the rest, aligned, readable in all themes; no raw text, layout collapse, or flash of unstyled content.
+- **Stop:** One of each state per view.
+- **Severity:** Broken layout = `major`; unstyled but readable = `minor`.
+
+### vis-07 Long content
+- **How:** Enter the stress data in names, descriptions, table cells, tabs, buttons; also long unbroken strings and many rows.
+- **Expected:** Text wraps or ellipsizes with the full value accessible (tooltip/detail); layout stays intact; buttons do not grow beyond their container.
+- **Stop:** Each stress item once per field type.
+- **Severity:** Layout break or hidden controls = `major`; ellipsis without full-value access = `minor`.
+
+### vis-08 Overflow and layout shift
+- **How:** Check for horizontal scrollbars at each size; interact (open menus, load data, toggle themes, hover) and watch the layout; agent: record CLS or compare element positions before/after.
+- **Expected:** No unintended horizontal scroll; no jumping content while loading or after actions (CLS about 0.1 or less on web).
+- **Stop:** Each size once; each major interaction once.
+- **Severity:** Content shifts under the pointer or causes mis-clicks = `major`; slight shift = `minor`.
+
+## Recording Results
+
+- Mark items `passed`, `failed`, `not_checked`, or `na`. Capture a screenshot with theme and size in the file name for every defect.
+- Severity: `critical` (P0), `major` (P1), `minor` (P2), `improvement` (P3). Group the same defect across screens in one finding.

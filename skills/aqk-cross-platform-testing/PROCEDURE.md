@@ -1,19 +1,44 @@
 # aqk-cross-platform-testing Procedure
 
-## Objective
+## Prerequisites
 
-Compare window chrome, shortcuts, file paths, DPI scaling, and font rendering across target OSes.
+- Access to each target OS from `.aqk/project.yaml` (real machines or VMs). Agent mode (`tauri-mcp`/`playwright`) usually covers only the host OS; record other OSes as `not_checked` or have the user run the manual checklist there.
+- Same build/commit and same demo fixtures on every OS. Note OS version, scale factor, and display per run.
 
-## Execution Steps
+## Checks
 
-1. Verify `xplat-01`: Keyboard shortcuts follow OS conventions (Cmd on macOS, Ctrl on Windows/Linux)
-2. Verify `xplat-02`: Native menus, title bars, and file dialogs behave consistently per platform
-3. Verify `xplat-03`: File paths and line endings work identically across platforms
-4. Verify `xplat-04`: High-DPI / fractional scaling renders crisp text and balanced layouts
-5. Verify `xplat-05`: Platform-specific differences are documented as findings or expected notes
+### xplat-01 Shortcut conventions
+- **How:** From the app's menus/docs trigger each shortcut: save, open, new, undo/redo, copy/paste, find, preferences, quit, close window. macOS expects `Cmd`, Windows/Linux `Ctrl`; quit/preferences follow platform norms (`Cmd+Q`/`Cmd+,` vs `Alt+F4`/`Ctrl+Q`).
+- **Expected:** The platform's modifier works; the foreign one triggers nothing else; menu items show the platform's notation.
+- **Stop:** After each shortcut was tried once per OS.
+- **Severity:** Core shortcut (copy/paste/save) broken = `major`; non-standard modifier on a secondary action = `minor`.
 
-## Evidence & Findings
+### xplat-02 Native chrome and dialogs
+- **How:** Compare menu bar (macOS global vs in-window), title bar/window controls, open/save dialogs, notifications, context menus. Save a file with a name containing a space and a non-ASCII character; open it again; cancel a dialog once.
+- **Expected:** Native dialogs are used and return correct paths; window controls behave natively (maximize, fullscreen, close-quits-or-hides).
+- **Stop:** One pass per OS; intentional differences go to xplat-05.
+- **Severity:** Dialog unusable or wrong path returned = `major`; looks non-native but works = `minor`.
 
-- Capture screenshots or traces for every failed check.
-- Classify severity using `critical` (P0), `major` (P1), `minor` (P2), or `improvement` (P3).
-- Never mark a finding fixed without re-executing the check in a new run.
+### xplat-03 Paths and line endings
+- **Data:** Paths with spaces, non-ASCII (`Ünï/日本`), a long path (>200 chars; Windows `MAX_PATH`), a hidden file, one CRLF and one LF file, a case-only duplicate (`a.txt`/`A.txt`), a second drive/volume.
+- **How:** Import/export these files and save then reopen in the app; compare results byte-wise with the originals and across OSes.
+- **Expected:** Content is byte-identical after a round trip unless conversion is documented; no separator errors; the same input gives the same result on every OS.
+- **Stop:** Every data item run once per OS; on the first data-loss case record it and stop that item.
+- **Severity:** Corruption or lost file = `critical`; import failure for a valid path = `major`; cosmetic path display = `minor`.
+
+### xplat-04 High-DPI and scaling
+- **How:** Check 100%, 150%, 200% (plus fractional 125%/175% on Windows/Linux), Retina vs. non-Retina, and moving the window between monitors of different scale if available. Zoom screenshots on text, icons, 1px borders.
+- **Expected:** No blurry text or icons, no clipped or overlapping controls, consistent spacing, no layout jump on monitor change.
+- **Stop:** Each scale factor once per OS.
+- **Severity:** Clipped/unusable controls = `major`; blurry assets = `minor`.
+
+### xplat-05 Differences documented
+- **How:** Collect deviations from 01-04 in a table (area, macOS, Windows, Linux, intentional?). Check docs or ask the user whether each is intended.
+- **Expected:** Every difference is either an `AQK-XXXX` finding or listed as expected with a reason; none stays undecided.
+- **Stop:** When no row is "unknown".
+- **Severity:** An unintended difference takes the severity of the check that found it.
+
+## Recording Results
+
+- Record per OS; a check passes only if it passed on every tested OS. Untested OSes: `not_checked`.
+- Severity: `critical` (P0), `major` (P1), `minor` (P2), `improvement` (P3). Attach screenshots with OS and scale noted.
