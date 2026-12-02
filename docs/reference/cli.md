@@ -20,12 +20,13 @@ order: 1
 | `aqk run new --workflow <id> [--mode M]` | create a run: one `not_checked` check per checklist item of the workflow's skills |
 | `aqk run check <run-id> <check-id> passed\|failed\|not_checked\|na [--note T] [--evidence PATH]` | record the outcome of one check |
 | `aqk run finding add <run-id> --severity S --title T --expected E --observed O [--skill SKILL] [--check CHECK-ID] [--evidence PATH] [--recommendation T]` | add an open finding with the next free `AQK-NNNN` id |
+| `aqk run finding status <run-id> <finding-id> open\|confirmed\|retested_pass\|wont_fix\|duplicate [--evidence PATH]` | set a finding's status, e.g. `retested_pass` after a successful retest |
 | `aqk run validate <run-id>` | validate `run.json` against `run.schema.json` |
 | `aqk run retest <run-id>` | create a `regression` run with the failed checks and open findings of a run, referencing it as `retest_of` |
 | `aqk video create <scenario> [--recording FILE]` | build the tutorial bundle from the latest passing run |
 | `aqk report [<run-id>] [--format md\|html\|json\|all] [--compare]` | write reports for a run (default: the latest) |
 | `aqk report latest [--format md\|html\|json\|all] [--compare]` | same, always for the latest run |
-| `aqk release check [--require-all-checked]` | evaluate the release gate of the latest run, using the blocking rule of the run's workflow; exit 1 unless `READY` |
+| `aqk release check [--run RUN-ID] [--require-all-checked]` | evaluate the release gate of the given run (default: the most recently started run), using the blocking rule of the run's workflow; exit 1 unless `READY` |
 | `aqk issues export --repo OWNER/NAME --approve` | create GitHub Issues for confirmed findings |
 
 Runs that are not valid JSON or fail `run.schema.json` are skipped by every command that lists

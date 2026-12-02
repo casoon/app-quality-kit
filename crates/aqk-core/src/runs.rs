@@ -140,6 +140,27 @@ pub fn set_check(
     Ok(())
 }
 
+/// Sets the status of one finding, e.g. `retested_pass` after a successful retest.
+pub fn set_finding_status(
+    run: &mut RunRecord,
+    finding_id: &str,
+    status: FindingStatus,
+    evidence: Option<String>,
+) -> Result<()> {
+    let finding = run
+        .findings
+        .iter_mut()
+        .find(|f| f.id == finding_id)
+        .with_context(|| format!("Finding '{finding_id}' not found in run '{}'.", run.run_id))?;
+    finding.status = status;
+    if let Some(evidence) = evidence
+        && !finding.evidence.contains(&evidence)
+    {
+        finding.evidence.push(evidence);
+    }
+    Ok(())
+}
+
 pub fn next_finding_id(run: &RunRecord) -> String {
     let max = run
         .findings

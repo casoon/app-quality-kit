@@ -26,6 +26,7 @@ nothing was executed shows *not checked* instead of a percentage.
 
 ```sh
 aqk release check
+aqk release check --run <run-id>
 aqk release check --require-all-checked
 ```
 

@@ -337,6 +337,54 @@ fn release_check_uses_workflow_gate_for_minor_failed_check() {
     assert!(stdout(&out).contains("P1 Major"));
 }
 
+#[test]
+fn finding_status_completes_retest_and_release_check_takes_run_id() {
+    let tmp = tempfile::tempdir().unwrap();
+    init(tmp.path());
+    let id = run_id_from(&aqk_kit(
+        tmp.path(),
+        &["run", "new", "--workflow", "full-review"],
+    ));
+    let first = read_run(tmp.path(), &id)["checks"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    aqk_kit(tmp.path(), &["run", "check", &id, &first, "failed"]);
+    add_finding(tmp.path(), &id, "major", Some(&first));
+
+    // A newer run must not hide the blocked one when it is named explicitly.
+    let other = run_id_from(&aqk_kit(
+        tmp.path(),
+        &["run", "new", "--workflow", "quick-review"],
+    ));
+    assert_ne!(other, id);
+    let out = aqk_kit(tmp.path(), &["release", "check", "--run", &id]);
+    assert_eq!(out.status.code(), Some(1), "{}", stdout(&out));
+
+    let out = aqk_kit(
+        tmp.path(),
+        &["run", "finding", "status", &id, "AQK-0001", "retested_pass"],
+    );
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(
+        read_run(tmp.path(), &id)["findings"][0]["status"],
+        "retested_pass"
+    );
+    aqk_kit(tmp.path(), &["run", "check", &id, &first, "passed"]);
+    let out = aqk_kit(tmp.path(), &["release", "check", "--run", &id]);
+    assert!(out.status.success(), "{}", stdout(&out));
+
+    let out = aqk_kit(
+        tmp.path(),
+        &["run", "finding", "status", &id, "AQK-0099", "wont_fix"],
+    );
+    assert!(!out.status.success());
+}
+
 /// Runs `aqk` with the disk kit lookup switched off, so only the embedded kit can answer.
 /// The test binary lives in the target directory, possibly inside a checkout, so the
 /// lookup is disabled explicitly instead of relying on the working directory.

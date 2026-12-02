@@ -175,7 +175,7 @@ pub fn evaluate_release_with_gate(
         make(
             ReleaseStatus::Ready,
             format!(
-                "Release ready: every {labels} finding retested; {} failed check(s) are tied to non-blocking findings.",
+                "Release ready: no unretested {labels} findings; {} failed check(s) are tied to non-blocking findings.",
                 run.failed_checks()
             ),
         )
@@ -183,7 +183,7 @@ pub fn evaluate_release_with_gate(
         make(
             ReleaseStatus::Ready,
             format!(
-                "Release ready: every {labels} finding retested and all executed checks passed."
+                "Release ready: no unretested {labels} findings and all executed checks passed."
             ),
         )
     }

@@ -11,7 +11,7 @@ use aqk_core::project::{
 };
 use aqk_core::runs::{
     NewFinding, add_finding, build_retest_run, build_workflow_run, load_run, release_gate_for,
-    set_check, skill_category,
+    set_check, set_finding_status, skill_category,
 };
 use aqk_core::skills::{
     AgentTarget, InstallScope, install_skills_scoped, list_skills, parse_checklist,
@@ -212,6 +212,29 @@ impl From<OutcomeArg> for CheckOutcome {
 }
 
 #[derive(Clone, Copy, ValueEnum)]
+enum FindingStatusArg {
+    Open,
+    Confirmed,
+    #[value(name = "retested_pass")]
+    RetestedPass,
+    #[value(name = "wont_fix")]
+    WontFix,
+    Duplicate,
+}
+
+impl From<FindingStatusArg> for FindingStatus {
+    fn from(s: FindingStatusArg) -> Self {
+        match s {
+            FindingStatusArg::Open => Self::Open,
+            FindingStatusArg::Confirmed => Self::Confirmed,
+            FindingStatusArg::RetestedPass => Self::RetestedPass,
+            FindingStatusArg::WontFix => Self::WontFix,
+            FindingStatusArg::Duplicate => Self::Duplicate,
+        }
+    }
+}
+
+#[derive(Clone, Copy, ValueEnum)]
 enum SeverityArg {
     Critical,
     Major,
@@ -286,6 +309,15 @@ enum RunFindingAction {
         #[arg(long)]
         recommendation: Option<String>,
     },
+    /// Set a finding's status, e.g. `retested_pass` after a successful retest
+    Status {
+        run_id: String,
+        finding_id: String,
+        #[arg(value_enum)]
+        status: FindingStatusArg,
+        #[arg(long)]
+        evidence: Option<String>,
+    },
 }
 
 #[derive(Subcommand)]
@@ -325,6 +357,9 @@ enum ReleaseAction {
     Check {
         #[arg(long)]
         require_all_checked: bool,
+        /// Run to evaluate (default: the most recently started run)
+        #[arg(long)]
+        run: Option<String>,
     },
 }
 
@@ -532,8 +567,13 @@ fn main() -> Result<()> {
         Some(Commands::Release { action }) => match action {
             ReleaseAction::Check {
                 require_all_checked,
+                run,
             } => {
-                let (_, latest) = load_latest_run(&cwd)?;
+                let (_, latest) = match run {
+                    Some(id) => aqk_core::runs::load_run(&cwd, &id)?,
+                    None => load_latest_run(&cwd)?,
+                };
+                println!("Run: {}", latest.run_id);
                 let gate = release_gate_for(resolve_kit_root().as_deref(), &cwd, &latest);
                 let eval = evaluate_release_with_gate(&latest, &gate, require_all_checked);
                 println!("Release Gate [{}]: {}", eval.status, eval.reason);
@@ -1119,6 +1159,26 @@ fn cmd_run(cwd: &Path, action: RunAction) -> Result<()> {
             )?;
             save_run(cwd, &run)?;
             println!("{}: added finding {id}", run.run_id);
+            Ok(())
+        }
+        RunAction::Finding {
+            action:
+                RunFindingAction::Status {
+                    run_id,
+                    finding_id,
+                    status,
+                    evidence,
+                },
+        } => {
+            let (_, mut run) = load_run(cwd, &run_id)?;
+            let status: FindingStatus = status.into();
+            set_finding_status(&mut run, &finding_id, status, evidence)?;
+            save_run(cwd, &run)?;
+            println!(
+                "{}: {finding_id} -> {}",
+                run.run_id,
+                serde_json::to_value(status)?.as_str().unwrap_or_default()
+            );
             Ok(())
         }
         RunAction::Validate { run_id } => {

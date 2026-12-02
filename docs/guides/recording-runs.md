@@ -20,7 +20,7 @@ aqk report <run-id>
 `not_checked`. A check you never touch stays `not_checked`; nothing is ever marked passed for you.
 `aqk workflow run <id>` prints the steps and creates the same run.
 
-`aqk run finding add` assigns the next free `AQK-NNNN` id of the run, status `open`.
+`aqk run finding add` assigns the next free `AQK-NNNN` id of the run, status `open`. After a successful retest, set it with `aqk run finding status <run-id> <finding-id> retested_pass`; the release gate counts every other status as not retested.
 `--check` ties the finding to a check; the finding then takes the check's category.
 Without it the category comes from `--skill`, else `functional`.
 
