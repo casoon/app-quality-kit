@@ -338,3 +338,61 @@ fn gate_block_on_decides_which_findings_block() {
         ReleaseStatus::Ready
     );
 }
+
+#[test]
+fn gate_enforces_retest_for_all_non_retested_pass_findings() {
+    let pass = vec![check("kbd-01", CheckOutcome::Passed)];
+    for status in [
+        FindingStatus::Open,
+        FindingStatus::Confirmed,
+        FindingStatus::WontFix,
+        FindingStatus::Duplicate,
+    ] {
+        let run = sample_run(
+            "r1",
+            pass.clone(),
+            vec![finding_for(None, Severity::Major, status)],
+        );
+        let eval = evaluate_release(&run, false);
+        assert_eq!(eval.status, ReleaseStatus::Blocked, "{status:?}");
+        assert!(eval.reason.contains("1 P1 Major finding(s) not retested"));
+    }
+    let wont_fix = sample_run(
+        "r2",
+        pass.clone(),
+        vec![finding_for(None, Severity::Major, FindingStatus::WontFix)],
+    );
+    assert!(
+        evaluate_release(&wont_fix, false)
+            .reason
+            .contains("(wont_fix)")
+    );
+    let retested = sample_run(
+        "r3",
+        pass.clone(),
+        vec![finding_for(
+            None,
+            Severity::Major,
+            FindingStatus::RetestedPass,
+        )],
+    );
+    assert_eq!(
+        evaluate_release(&retested, false).status,
+        ReleaseStatus::Ready
+    );
+    // An accepted minor only blocks when the workflow blocks on minor.
+    let minor = sample_run(
+        "r4",
+        pass,
+        vec![finding_for(None, Severity::Minor, FindingStatus::WontFix)],
+    );
+    assert_eq!(evaluate_release(&minor, false).status, ReleaseStatus::Ready);
+    let strict = WorkflowReleaseGate {
+        block_on: vec![Severity::Critical, Severity::Major, Severity::Minor],
+        require_all_checked: false,
+    };
+    assert_eq!(
+        evaluate_release_with_gate(&minor, &strict, false).status,
+        ReleaseStatus::Blocked
+    );
+}
