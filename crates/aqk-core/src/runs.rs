@@ -2,8 +2,8 @@
 //! check outcomes, findings and retest runs.
 
 use crate::models::{
-    CheckOutcome, CheckResult, ExecutionMode, Finding, FindingStatus, RunRecord, Severity,
-    Workflow, WorkflowReleaseGate,
+    CheckOutcome, CheckResult, ExecutionMode, Finding, FindingStatus, RunRecord, Scenario,
+    Severity, Workflow, WorkflowReleaseGate,
 };
 use crate::project::{AQK_DIR, current_platform, git_commit_short, load_project, load_workflow};
 use crate::schema::{SchemaKind, validate_value};
@@ -293,4 +293,94 @@ pub fn release_gate_for(
         .ok()
         .and_then(|wf| wf.release_gate)
         .unwrap_or_default()
+}
+
+/// One check of a workflow run set from an automated run by [`import_automated`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ImportedCheck {
+    pub check: String,
+    pub outcome: CheckOutcome,
+    pub from: Vec<String>,
+}
+
+/// Transfers the results of an automated scenario run into a workflow run. Scenario
+/// assertions name the checklist items they cover (`checks: [a11y-05]`); their adapter
+/// result (`assert-<id>`) sets those checks. Only `passed` and `failed` are transferred,
+/// and a failed assertion wins over a passed one for the same check.
+pub fn import_automated(
+    target: &mut RunRecord,
+    source: &RunRecord,
+    scenario: &Scenario,
+) -> Result<Vec<ImportedCheck>> {
+    let mut mapped = false;
+    let mut imported: Vec<ImportedCheck> = Vec::new();
+    for assertion in &scenario.assertions {
+        let (Some(id), Some(checks)) = (
+            assertion.get("id").and_then(|v| v.as_str()),
+            assertion.get("checks").and_then(|v| v.as_array()),
+        ) else {
+            continue;
+        };
+        mapped = true;
+        let source_id = format!("assert-{id}");
+        let Some(result) = source.checks.iter().find(|c| c.id == source_id) else {
+            continue;
+        };
+        if !matches!(result.outcome, CheckOutcome::Passed | CheckOutcome::Failed) {
+            continue;
+        }
+        for check in checks.iter().filter_map(|c| c.as_str()) {
+            if !target.checks.iter().any(|c| c.id == check) {
+                bail!(
+                    "Scenario '{}' maps assertion '{id}' to check '{check}', which run '{}' does not have.",
+                    scenario.id,
+                    target.run_id
+                );
+            }
+            match imported.iter_mut().find(|i| i.check == check) {
+                Some(entry) => {
+                    if result.outcome == CheckOutcome::Failed {
+                        entry.outcome = CheckOutcome::Failed;
+                    }
+                    entry.from.push(source_id.clone());
+                }
+                None => imported.push(ImportedCheck {
+                    check: check.to_string(),
+                    outcome: result.outcome,
+                    from: vec![source_id.clone()],
+                }),
+            }
+        }
+    }
+    if !mapped {
+        bail!(
+            "Scenario '{}' maps no assertion to a checklist item. Add `checks: [<check-id>]` to an assertion.",
+            scenario.id
+        );
+    }
+    for entry in &imported {
+        let evidence: Vec<String> = source
+            .checks
+            .iter()
+            .filter(|c| entry.from.contains(&c.id))
+            .flat_map(|c| c.evidence.iter().cloned())
+            .collect();
+        let check = target
+            .checks
+            .iter_mut()
+            .find(|c| c.id == entry.check)
+            .expect("checked above");
+        check.outcome = entry.outcome;
+        check.note = Some(format!(
+            "From automated run {}: {}",
+            source.run_id,
+            entry.from.join(", ")
+        ));
+        for e in evidence {
+            if !check.evidence.contains(&e) {
+                check.evidence.push(e);
+            }
+        }
+    }
+    Ok(imported)
 }

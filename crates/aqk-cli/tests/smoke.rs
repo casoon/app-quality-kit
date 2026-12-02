@@ -385,6 +385,70 @@ fn finding_status_completes_retest_and_release_check_takes_run_id() {
     assert!(!out.status.success());
 }
 
+#[test]
+fn run_import_takes_mapped_results_from_an_automated_run() {
+    let tmp = tempfile::tempdir().unwrap();
+    init(tmp.path());
+    let id = run_id_from(&aqk_kit(
+        tmp.path(),
+        &["run", "new", "--workflow", "accessibility-review"],
+    ));
+
+    fs::create_dir_all(tmp.path().join(".aqk/scenarios")).unwrap();
+    fs::write(
+        tmp.path().join(".aqk/scenarios/smoke-axe.yaml"),
+        "id: smoke-axe\ntitle: Axe\nobjective: No violations.\nsteps:\n  - action: navigate\n    value: /\nassertions:\n  - id: axe\n    type: a11y_no_violations\n    checks: [a11y-05]\n  - id: reflow\n    type: visible\n    checks: [a11y-08]\n  - id: no-console-errors\n    type: no_console_errors\n",
+    )
+    .unwrap();
+    let auto_dir = tmp.path().join(".aqk/runs/auto");
+    fs::create_dir_all(&auto_dir).unwrap();
+    let auto = serde_json::json!({
+        "run_id": "auto",
+        "project": "smoke",
+        "started_at": "2026-12-02T10:00:00Z",
+        "mode": "automated",
+        "scenario": "smoke-axe",
+        "checks": [
+            { "id": "assert-axe", "category": "accessibility", "title": "axe", "outcome": "passed",
+              "evidence": [".aqk/runs/auto/axe.json"] },
+            { "id": "assert-reflow", "category": "functional", "title": "reflow", "outcome": "not_checked" },
+            { "id": "assert-no-console-errors", "category": "functional", "title": "console", "outcome": "failed" }
+        ],
+        "findings": []
+    });
+    fs::write(auto_dir.join("run.json"), auto.to_string()).unwrap();
+
+    let out = aqk_kit(tmp.path(), &["run", "import", &id, "--from", "auto"]);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let run = read_run(tmp.path(), &id);
+    let check = |cid: &str| {
+        run["checks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["id"] == cid)
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(check("a11y-05")["outcome"], "passed");
+    assert_eq!(check("a11y-05")["evidence"][0], ".aqk/runs/auto/axe.json");
+    // not_checked in the automated run leaves the workflow check untouched.
+    assert_eq!(check("a11y-08")["outcome"], "not_checked");
+
+    // A mapping to a check the run does not have is refused.
+    fs::write(
+        tmp.path().join(".aqk/scenarios/smoke-axe.yaml"),
+        "id: smoke-axe\ntitle: Axe\nobjective: No violations.\nsteps:\n  - action: navigate\n    value: /\nassertions:\n  - id: axe\n    type: a11y_no_violations\n    checks: [nope-01]\n",
+    )
+    .unwrap();
+    let out = aqk_kit(tmp.path(), &["run", "import", &id, "--from", "auto"]);
+    assert!(!out.status.success());
+}
+
 /// Runs `aqk` with the disk kit lookup switched off, so only the embedded kit can answer.
 /// The test binary lives in the target directory, possibly inside a checkout, so the
 /// lookup is disabled explicitly instead of relying on the working directory.

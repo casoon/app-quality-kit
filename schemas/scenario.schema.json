@@ -227,7 +227,13 @@
             "target": { "$ref": "#/$defs/target" },
             "value": {},
             "command": { "type": "string" },
-            "description": { "type": "string" }
+            "description": { "type": "string" },
+            "checks": {
+              "type": "array",
+              "description": "Checklist item ids (e.g. a11y-05) this assertion covers; `aqk run import` sets them from the automated run.",
+              "items": { "type": "string", "minLength": 1 },
+              "uniqueItems": true
+            }
           }
         }
       ]

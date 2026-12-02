@@ -62,6 +62,26 @@ accessibility issues.
 `@axe-core/playwright` and `axe-core` are MPL-2.0 licensed. They are installed from npm as dev
 dependencies of the adapter (pinned versions) and are not bundled or modified by the kit.
 
+## Results in a workflow run
+
+An automated run is a run of its own. To count its results in a workflow run (for example an
+`accessibility-review` you work through as an agent), name the checklist items an assertion covers:
+
+```yaml
+assertions:
+  - id: axe
+    type: a11y_no_violations
+    checks: [a11y-05]
+```
+
+```bash
+aqk run import <workflow-run-id> --from <automated-run-id>
+```
+
+Each mapped assertion that `passed` or `failed` sets its checks, with a note naming the automated
+run and its evidence copied over; `not_checked` leaves the check alone. If several assertions map to
+one check, a failure wins. A mapping to a check the workflow run does not have is refused.
+
 ## Dry run and missing dependencies
 
 `--dry-run` (or `AQK_DRY_RUN=1`) starts no session: every step and assertion is `not_checked`. The
