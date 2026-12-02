@@ -14,7 +14,7 @@ order: 1
 | `aqk install --agent codex\|claude [--global]` | copy the `aqk-*` skills into the project or home directory |
 | `aqk skills list` | list skills with their descriptions |
 | `aqk review <skill> [--manual\|--agent]` | guided checklist (default) or the hand-over for an agent |
-| `aqk scenario run <id> [--guided\|--automated] [--driver webdriverio\|playwright]` | guided (default) or automated preview run |
+| `aqk scenario run <id> [--guided\|--automated] [--driver webdriverio\|playwright] [--dry-run]` | guided (default) or automated run; Playwright executes live, `--dry-run` records everything as `not_checked` |
 | `aqk workflow list` | list workflow profiles |
 | `aqk workflow run <id>` | show the steps of a workflow and how to run each |
 | `aqk video create <scenario> [--recording FILE]` | build the tutorial bundle from the latest passing run |

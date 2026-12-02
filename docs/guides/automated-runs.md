@@ -1,23 +1,78 @@
 ---
-title: Automated runs (preview)
-description: What the WebdriverIO and Playwright adapters do today and what they record.
+title: Automated runs
+description: What the Playwright and WebdriverIO adapters execute, what stays not_checked, and how to run them.
 order: 6
 ---
 
 ```sh
-aqk scenario run create-record --automated                       # WebdriverIO
-aqk scenario run create-record --automated --driver playwright   # Playwright + axe-core
+aqk scenario run create-record --automated --driver playwright             # live: Playwright + axe-core
+aqk scenario run create-record --automated --driver playwright --dry-run   # no browser, all not_checked
+aqk scenario run create-record --automated                                 # WebdriverIO (preview)
 ```
 
-**This is a preview.** `aqk` resets fixtures (`testing.reset_command`), hands the scenario as JSON
-to `adapters/<driver>/run-scenario.mjs` and stores what the adapter returns. The adapters do not
-drive the app yet: every step and assertion is recorded as `not_checked`, with a note that says
-why (dependencies missing, or live execution not implemented).
+`aqk` resets fixtures (`testing.reset_command`), hands the scenario as JSON to
+`adapters/<driver>/run-scenario.mjs` and stores the `CheckResult[]` the adapter returns.
 
-That keeps the rule that matters: an automated run never reports a pass it did not observe. If
-Node.js is missing or the adapter fails, the steps are `not_checked` as well – the app was not
-tested, so nothing is counted against it either.
+## Playwright (web UI)
 
-The adapters stay in TypeScript and JavaScript (`@wdio/tauri-service`, `@playwright/test`,
-`@axe-core/playwright`); they are not reimplemented in Rust. Their configuration is in
-`adapters/webdriverio/wdio.conf.ts` and `adapters/playwright/playwright.config.ts`.
+Live execution is the default. Setup once:
+
+```sh
+cd adapters/playwright && npm install && npx playwright install chromium
+```
+
+Start your dev server and set `application.url` in `.aqk/project.yaml` (e.g. `http://localhost:1420`);
+the adapter opens it in Chromium and does not start the server itself. If the URL is not reachable,
+every check is `not_checked`.
+
+**Steps** run as browser actions: `navigate`, `click`, `double_click`, `right_click`, `fill`, `clear`,
+`select`, `check`, `uncheck`, `press`, `hover`, `scroll`, `wait`, `upload`, `resize_window`,
+`screenshot` (saved under `.aqk/runs/evidence/<scenario>/`) and `assert`. A step's `expect` is
+evaluated right after it; an unmet expectation or a failing action marks the step `failed`, the
+remaining steps `not_checked`. `open_navigation` and `restart_app` are `not_checked` (not browser
+actions). Targets resolve by `test_id`, `selector`, `role` (+ name) or `label`/`text`; a plain string
+tries label, button, link and exact text in that order.
+
+**Assertions** evaluated for real: `visible`, `hidden`, `text_contains`, `text_equals`,
+`count_equals`, `count_gte`, `no_console_errors` (console errors and uncaught exceptions of the whole
+session) and `a11y_no_violations`. Step expectations additionally support `url_contains`, `enabled`,
+`disabled` and `attribute_equals`.
+
+**Stay `not_checked`, with a note:** `persisted_after_restart` (a browser cannot restart the app),
+`visual_baseline` (baselines are not implemented yet), `command_exit_zero` (the browser adapter runs no
+shell commands), `custom` expectations and plain-string assertions (no machine-evaluable definition).
+
+### axe-core
+
+`a11y_no_violations` runs `@axe-core/playwright` against the current page with the WCAG 2.0-2.2 A/AA
+rule tags. Any violation makes the check `failed`; the note lists each rule with its severity and node
+count and the full axe result is stored as evidence. axe impact maps to the kit's severity:
+
+| axe impact | AQK severity |
+| --- | --- |
+| critical | critical |
+| serious | major |
+| moderate | minor |
+| minor | improvement |
+
+axe cannot decide everything: rules it reports as `incomplete` need a manual review and are counted
+neither as passed nor failed (the note says how many). Automated checks find only part of the
+accessibility issues.
+
+`@axe-core/playwright` and `axe-core` are MPL-2.0 licensed. They are installed from npm as dev
+dependencies of the adapter (pinned versions) and are not bundled or modified by the kit.
+
+## Dry run and missing dependencies
+
+`--dry-run` (or `AQK_DRY_RUN=1`) starts no session: every step and assertion is `not_checked`. The
+same happens automatically when Node.js or the adapter's `node_modules` are missing, or Chromium
+cannot start. The app was not tested then, so nothing is counted against it either.
+
+## WebdriverIO (preview)
+
+The WebdriverIO adapter does not execute anything yet: every step and assertion is `not_checked`, with
+a note saying so, whether or not `@wdio/cli` is installed.
+
+The adapters stay in TypeScript and JavaScript; they are not reimplemented in Rust. Their configuration
+is in `adapters/webdriverio/wdio.conf.ts` and `adapters/playwright/playwright.config.ts`. A static
+example page and scenarios used by the tests live in `adapters/playwright/fixtures/`.

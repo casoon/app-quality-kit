@@ -1,0 +1,23 @@
+{
+  "id": "fixture-add-record",
+  "title": "Add a record on the static fixture page",
+  "objective": "Exercise steps and every browser-feasible assertion type against fixtures/index.html.",
+  "category": "crud",
+  "steps": [
+    { "action": "navigate", "value": "index.html", "expect": { "type": "visible", "target": { "role": "heading", "text": "Records" } } },
+    { "action": "fill", "target": { "label": "Name" }, "value": "Second" },
+    { "action": "click", "target": { "label": "Add" }, "expect": { "type": "text_equals", "target": { "selector": "#status" }, "value": "Saved" } },
+    { "action": "restart_app" }
+  ],
+  "assertions": [
+    { "id": "list-has-two", "type": "count_equals", "target": { "selector": "#list li" }, "value": 2 },
+    { "id": "list-has-one-plus", "type": "count_gte", "target": { "selector": "#list li" }, "value": 1 },
+    { "id": "second-listed", "type": "text_contains", "target": { "selector": "#list" }, "value": "Second" },
+    { "id": "status-visible", "type": "visible", "target": { "selector": "#status" } },
+    { "id": "no-errors", "type": "no_console_errors" },
+    { "id": "a11y", "type": "a11y_no_violations" },
+    { "id": "restart", "type": "persisted_after_restart" },
+    { "id": "baseline", "type": "visual_baseline" },
+    "plain-string-assertion"
+  ]
+}
