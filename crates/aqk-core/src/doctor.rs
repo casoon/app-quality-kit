@@ -114,7 +114,183 @@ pub fn run_doctor(project_root: &Path) -> DoctorReport {
     // Security check: project.yaml allow_production_data
     items.push(check_project_safety(project_root));
 
+    if let Ok(cfg) = crate::project::load_project(project_root) {
+        items.push(check_app_url(cfg.application.url.as_deref()));
+        let kit_root = crate::skills::find_kit_root();
+        items.extend(check_drivers(&cfg.drivers, kit_root.as_deref()));
+    }
+
     DoctorReport { items }
+}
+
+fn item(name: &str, category: &str, status: DiagnosticStatus, detail: String) -> DiagnosticItem {
+    DiagnosticItem {
+        name: name.to_string(),
+        category: category.to_string(),
+        status,
+        version: None,
+        detail,
+    }
+}
+
+/// `application.url` must be set for browser scenarios; if it is, the host must accept a TCP
+/// connection. An unreachable app is a warning: it may simply not be started yet.
+pub fn check_app_url(url: Option<&str>) -> DiagnosticItem {
+    let Some(url) = url else {
+        return item(
+            "app-url",
+            "config",
+            DiagnosticStatus::Warning,
+            "application.url is not set; Playwright scenarios have no page to open.".to_string(),
+        );
+    };
+    let Some((host, port)) = host_port(url) else {
+        return item(
+            "app-url",
+            "config",
+            DiagnosticStatus::Error,
+            format!("application.url '{url}' is not an http(s) URL."),
+        );
+    };
+    let reachable = std::net::ToSocketAddrs::to_socket_addrs(&(host.as_str(), port))
+        .map(|addrs| {
+            addrs.into_iter().any(|a| {
+                std::net::TcpStream::connect_timeout(&a, std::time::Duration::from_millis(500))
+                    .is_ok()
+            })
+        })
+        .unwrap_or(false);
+    if reachable {
+        item(
+            "app-url",
+            "config",
+            DiagnosticStatus::Ok,
+            format!("{url} accepts connections."),
+        )
+    } else {
+        item(
+            "app-url",
+            "config",
+            DiagnosticStatus::Warning,
+            format!("{url} is not reachable; start the app (`application.start`) before a run."),
+        )
+    }
+}
+
+fn host_port(url: &str) -> Option<(String, u16)> {
+    let (rest, default_port) = if let Some(r) = url.strip_prefix("http://") {
+        (r, 80)
+    } else {
+        (url.strip_prefix("https://")?, 443)
+    };
+    let authority = rest.split(['/', '?', '#']).next()?;
+    let authority = authority.rsplit('@').next()?;
+    if let Some(v6) = authority.strip_prefix('[') {
+        let (host, after) = v6.split_once(']')?;
+        let port = match after.strip_prefix(':') {
+            Some(p) => p.parse().ok()?,
+            None => default_port,
+        };
+        return Some((host.to_string(), port));
+    }
+    match authority.split_once(':') {
+        Some((host, port)) if !host.is_empty() => Some((host.to_string(), port.parse().ok()?)),
+        None if !authority.is_empty() => Some((authority.to_string(), default_port)),
+        _ => None,
+    }
+}
+
+/// One item per configured driver. Node adapters are checked for installed dependencies; drivers
+/// that live in the agent session (`tauri-mcp`, `computer-use`) cannot be verified from here and
+/// are reported as `not_checked`, never as available.
+pub fn check_drivers(
+    drivers: &crate::models::DriversConfig,
+    kit_root: Option<&Path>,
+) -> Vec<DiagnosticItem> {
+    let mut configured: Vec<&str> = [&drivers.primary, &drivers.regression, &drivers.frontend]
+        .into_iter()
+        .flatten()
+        .map(String::as_str)
+        .filter(|d| *d != "manual")
+        .collect();
+    configured.sort_unstable();
+    configured.dedup();
+    let mut items = Vec::new();
+    for driver in configured {
+        let name = format!("driver-{driver}");
+        match driver {
+            "playwright" => {
+                items.push(check_adapter(kit_root, "playwright", &["@playwright", "test"], &name));
+                items.push(check_adapter(
+                    kit_root,
+                    "playwright",
+                    &["@axe-core", "playwright"],
+                    "axe-core",
+                ));
+            }
+            "webdriverio" => {
+                items.push(check_adapter(kit_root, "webdriverio", &["@wdio", "cli"], &name))
+            }
+            _ => items.push(item(
+                &name,
+                "driver",
+                DiagnosticStatus::NotChecked,
+                format!(
+                    "`{driver}` runs inside the agent session; doctor cannot verify it. Check that the agent has it connected before an agent run."
+                ),
+            )),
+        }
+    }
+    items
+}
+
+fn check_adapter(
+    kit_root: Option<&Path>,
+    adapter: &str,
+    package: &[&str],
+    name: &str,
+) -> DiagnosticItem {
+    let Some(adapter_dir) = kit_root
+        .map(|k| k.join("adapters").join(adapter))
+        .filter(|d| d.join("package.json").is_file())
+    else {
+        return item(
+            name,
+            "driver",
+            DiagnosticStatus::NotChecked,
+            format!(
+                "adapters/{adapter} not found; the adapters come with a kit checkout (set AQK_HOME)."
+            ),
+        );
+    };
+    let package_dir = package
+        .iter()
+        .fold(adapter_dir.join("node_modules"), |p, part| p.join(part));
+    let package_name = package.join("/");
+    let version = fs::read_to_string(package_dir.join("package.json"))
+        .ok()
+        .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok())
+        .and_then(|v| v["version"].as_str().map(str::to_string));
+    match version {
+        Some(version) => DiagnosticItem {
+            version: Some(version),
+            ..item(
+                name,
+                "driver",
+                DiagnosticStatus::Ok,
+                format!("{package_name} installed in {}", adapter_dir.display()),
+            )
+        },
+        None => item(
+            name,
+            "driver",
+            DiagnosticStatus::Warning,
+            format!(
+                "{package_name} is not installed; run `npm install` in {}. Until then automated runs are not_checked.",
+                adapter_dir.display()
+            ),
+        ),
+    }
 }
 
 fn probe_command(cmd: &str, category: &str, args: &[&str], hint: &str) -> DiagnosticItem {
@@ -316,5 +492,81 @@ fn check_project_safety(project_root: &Path) -> DiagnosticItem {
             version: None,
             detail: err.to_string(),
         },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::models::DriversConfig;
+
+    #[test]
+    fn host_port_parses_urls() {
+        assert_eq!(
+            host_port("http://127.0.0.1:1421/x"),
+            Some(("127.0.0.1".into(), 1421))
+        );
+        assert_eq!(
+            host_port("https://example.test"),
+            Some(("example.test".into(), 443))
+        );
+        assert_eq!(host_port("http://[::1]:8080"), Some(("::1".into(), 8080)));
+        assert_eq!(host_port("ftp://x"), None);
+        assert_eq!(host_port("http://:80"), None);
+    }
+
+    #[test]
+    fn app_url_missing_or_closed_is_a_warning() {
+        assert_eq!(check_app_url(None).status, DiagnosticStatus::Warning);
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let url = format!("http://127.0.0.1:{port}");
+        assert_eq!(check_app_url(Some(&url)).status, DiagnosticStatus::Ok);
+        drop(listener);
+        assert_eq!(check_app_url(Some(&url)).status, DiagnosticStatus::Warning);
+        assert_eq!(
+            check_app_url(Some("localhost:1")).status,
+            DiagnosticStatus::Error
+        );
+    }
+
+    #[test]
+    fn drivers_are_never_reported_available_without_evidence() {
+        let kit = tempfile::tempdir().unwrap();
+        let adapter = kit.path().join("adapters/playwright");
+        fs::create_dir_all(&adapter).unwrap();
+        fs::write(adapter.join("package.json"), "{}").unwrap();
+        let drivers = DriversConfig {
+            primary: Some("tauri-mcp".into()),
+            regression: Some("manual".into()),
+            frontend: Some("playwright".into()),
+        };
+        let items = check_drivers(&drivers, Some(kit.path()));
+        let status = |n: &str| items.iter().find(|i| i.name == n).unwrap().status;
+        assert_eq!(status("driver-tauri-mcp"), DiagnosticStatus::NotChecked);
+        assert_eq!(status("driver-playwright"), DiagnosticStatus::Warning);
+        assert_eq!(status("axe-core"), DiagnosticStatus::Warning);
+        assert_eq!(items.len(), 3);
+
+        let pkg = adapter.join("node_modules/@playwright/test");
+        fs::create_dir_all(&pkg).unwrap();
+        fs::write(pkg.join("package.json"), r#"{"version":"1.65.2"}"#).unwrap();
+        let items = check_drivers(&drivers, Some(kit.path()));
+        let pw = items
+            .iter()
+            .find(|i| i.name == "driver-playwright")
+            .unwrap();
+        assert_eq!(pw.status, DiagnosticStatus::Ok);
+        assert_eq!(pw.version.as_deref(), Some("1.65.2"));
+
+        let items = check_drivers(&drivers, None);
+        assert_eq!(
+            items
+                .iter()
+                .find(|i| i.name == "driver-playwright")
+                .unwrap()
+                .status,
+            DiagnosticStatus::NotChecked
+        );
     }
 }

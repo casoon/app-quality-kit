@@ -23,7 +23,10 @@ for fixtures, baselines and tests, and a `.gitignore` that keeps `runs/` out of 
 aqk doctor
 ```
 
-Missing tools appear as `NOT CHECKED`. An `ERROR` (for example a Tauri MCP bridge in the
+Missing tools appear as `NOT CHECKED`. With a project config, `doctor` also checks that
+`application.url` is set and accepts connections, and that the configured Playwright or
+WebdriverIO adapter has its npm dependencies (including axe-core) installed. Drivers that live in
+the agent session, such as `tauri-mcp`, cannot be verified and stay `NOT CHECKED`. An `ERROR` (for example a Tauri MCP bridge in the
 production dependencies) makes the command fail.
 
 ## 3. Review
