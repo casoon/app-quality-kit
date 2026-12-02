@@ -1,9 +1,10 @@
 use aqk_core::models::{
     CheckOutcome, CheckResult, ExecutionMode, Finding, FindingStatus, RunRecord, Severity,
+    WorkflowReleaseGate,
 };
 use aqk_report::{
-    ReleaseStatus, compare_runs, evaluate_release, export_finding_to_github_issue, render_html,
-    render_json, render_markdown, summarize_run,
+    ReleaseStatus, compare_runs, evaluate_release, evaluate_release_with_gate,
+    export_finding_to_github_issue, render_html, render_json, render_markdown, summarize_run,
 };
 use chrono::Utc;
 use std::collections::BTreeMap;
@@ -16,6 +17,7 @@ fn sample_run(id: &str, checks: Vec<CheckResult>, findings: Vec<Finding>) -> Run
         finished_at: Some(Utc::now()),
         mode: ExecutionMode::Manual,
         workflow: None,
+        retest_of: None,
         skill: Some("aqk-usability-review".to_string()),
         scenario: None,
         platform: Some("macos".to_string()),
@@ -86,6 +88,7 @@ fn release_gate_blocks_on_open_critical_or_major_and_allows_minor() {
         title: "Slight alignment offset".into(),
         scenario: None,
         skill: None,
+        check: None,
         step: None,
         platform: None,
         source: None,
@@ -146,6 +149,7 @@ fn renders_markdown_html_json_and_compares_runs() {
             title: "Missing toast".into(),
             scenario: None,
             skill: None,
+            check: None,
             step: None,
             platform: None,
             source: None,
@@ -198,6 +202,7 @@ fn github_issue_export_requires_approval_and_confirmed_status() {
         title: "Unconfirmed".into(),
         scenario: None,
         skill: None,
+        check: None,
         step: None,
         platform: None,
         source: None,
@@ -212,4 +217,124 @@ fn github_issue_export_requires_approval_and_confirmed_status() {
 
     assert!(export_finding_to_github_issue(&finding, "casoon/example", false).is_err());
     assert!(export_finding_to_github_issue(&finding, "casoon/example", true).is_err());
+}
+
+fn check(id: &str, outcome: CheckOutcome) -> CheckResult {
+    CheckResult {
+        id: id.into(),
+        category: "keyboard".into(),
+        title: format!("Check {id}"),
+        outcome,
+        note: None,
+        evidence: vec![],
+    }
+}
+
+fn finding_for(check: Option<&str>, severity: Severity, status: FindingStatus) -> Finding {
+    Finding {
+        id: "AQK-0001".into(),
+        category: "keyboard".into(),
+        severity,
+        status,
+        title: "Finding".into(),
+        scenario: None,
+        skill: None,
+        check: check.map(String::from),
+        step: None,
+        platform: None,
+        source: None,
+        expected: "works".into(),
+        observed: "broken".into(),
+        reproducible: true,
+        evidence: vec![],
+        recommendation: None,
+        github_issue: None,
+        created_at: None,
+    }
+}
+
+#[test]
+fn failed_check_tied_to_open_minor_finding_does_not_block() {
+    let gate = WorkflowReleaseGate::default();
+    let checks = vec![
+        check("kbd-01", CheckOutcome::Passed),
+        check("kbd-02", CheckOutcome::Failed),
+    ];
+    let tied = sample_run(
+        "r1",
+        checks.clone(),
+        vec![finding_for(
+            Some("kbd-02"),
+            Severity::Minor,
+            FindingStatus::Open,
+        )],
+    );
+    assert_eq!(
+        evaluate_release_with_gate(&tied, &gate, false).status,
+        ReleaseStatus::Ready
+    );
+    // Without a link (or with an already retested finding) the failed check still blocks.
+    let untied = sample_run(
+        "r2",
+        checks.clone(),
+        vec![finding_for(None, Severity::Minor, FindingStatus::Open)],
+    );
+    assert_eq!(
+        evaluate_release(&untied, false).status,
+        ReleaseStatus::Blocked
+    );
+    let stale = sample_run(
+        "r3",
+        checks,
+        vec![finding_for(
+            Some("kbd-02"),
+            Severity::Minor,
+            FindingStatus::RetestedPass,
+        )],
+    );
+    assert_eq!(
+        evaluate_release(&stale, false).status,
+        ReleaseStatus::Blocked
+    );
+}
+
+#[test]
+fn gate_block_on_decides_which_findings_block() {
+    let run = sample_run(
+        "r1",
+        vec![
+            check("kbd-01", CheckOutcome::Passed),
+            check("kbd-02", CheckOutcome::Failed),
+        ],
+        vec![finding_for(
+            Some("kbd-02"),
+            Severity::Minor,
+            FindingStatus::Open,
+        )],
+    );
+    let strict = WorkflowReleaseGate {
+        block_on: vec![Severity::Critical, Severity::Major, Severity::Minor],
+        require_all_checked: false,
+    };
+    let eval = evaluate_release_with_gate(&run, &strict, false);
+    assert_eq!(eval.status, ReleaseStatus::Blocked);
+    assert!(eval.reason.contains("P2 Minor"));
+
+    let major = sample_run(
+        "r2",
+        vec![check("kbd-01", CheckOutcome::Passed)],
+        vec![finding_for(None, Severity::Major, FindingStatus::Open)],
+    );
+    assert_eq!(
+        evaluate_release(&major, false).status,
+        ReleaseStatus::Blocked
+    );
+    let lenient = WorkflowReleaseGate {
+        block_on: vec![Severity::Critical],
+        require_all_checked: false,
+    };
+    assert_eq!(
+        evaluate_release_with_gate(&major, &lenient, false).status,
+        ReleaseStatus::Ready
+    );
 }

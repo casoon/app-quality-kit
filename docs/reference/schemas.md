@@ -19,9 +19,12 @@ All files AQK reads or writes are validated against the schemas in `schemas/` (J
 
 - **Check outcome:** `passed`, `failed`, `not_checked`, `na`.
 - **Severity:** `critical`, `major`, `minor`, `improvement` – displayed as P0 to P3. `critical`
-  and `major` block a release.
+  and `major` block a release unless the workflow's `release_gate.block_on` says otherwise.
 - **Finding status:** `open`, `confirmed`, `retested_pass`, `wont_fix`, `duplicate`.
 - **Finding ID:** `AQK-` followed by at least four digits.
 - **Execution mode:** `manual`, `guided`, `agent`, `automated`, `hybrid`.
 
 The template `templates/bug-report/finding.yaml` shows a complete finding.
+- **`finding.check`:** optional ID of the run check a finding belongs to. A failed check tied to a
+  finding does not block on its own; the finding's severity decides.
+- **`run.retest_of`:** optional run ID of the run a `regression` retest was derived from.

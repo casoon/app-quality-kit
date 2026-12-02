@@ -24,7 +24,7 @@ fn write_run(dir: &Path, severity: &str, status: &str) {
             { "id": "c-01", "category": "usability", "title": "Check", "outcome": "passed" }
         ],
         "findings": [{
-            "id": "F-001",
+            "id": "AQK-0001",
             "category": "usability",
             "severity": severity,
             "status": status,
@@ -88,4 +88,251 @@ fn release_check_exit_codes() {
         "{}",
         String::from_utf8_lossy(&out.stdout)
     );
+}
+
+fn aqk_kit(dir: &Path, args: &[&str]) -> Output {
+    let kit = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap();
+    Command::new(env!("CARGO_BIN_EXE_aqk"))
+        .args(args)
+        .current_dir(dir)
+        .env("AQK_HOME", kit)
+        .output()
+        .expect("failed to run aqk")
+}
+
+fn stdout(out: &Output) -> String {
+    String::from_utf8_lossy(&out.stdout).to_string()
+}
+
+fn run_id_from(out: &Output) -> String {
+    stdout(out)
+        .split_whitespace()
+        .find(|w| w.starts_with("run-"))
+        .expect("run id in output")
+        .to_string()
+}
+
+fn read_run(dir: &Path, id: &str) -> serde_json::Value {
+    let raw = fs::read_to_string(dir.join(format!(".aqk/runs/{id}/run.json"))).unwrap();
+    serde_json::from_str(&raw).unwrap()
+}
+
+fn init(dir: &Path) {
+    assert!(aqk(dir, &["init", "--name", "smoke"]).status.success());
+}
+
+fn add_finding(dir: &Path, id: &str, severity: &str, check: Option<&str>) -> Output {
+    let mut args = vec![
+        "run",
+        "finding",
+        "add",
+        id,
+        "--severity",
+        severity,
+        "--title",
+        "T",
+        "--expected",
+        "E",
+        "--observed",
+        "O",
+    ];
+    if let Some(c) = check {
+        args.extend(["--check", c]);
+    }
+    aqk_kit(dir, &args)
+}
+
+#[test]
+fn run_new_check_finding_validate_roundtrip() {
+    let tmp = tempfile::tempdir().unwrap();
+    init(tmp.path());
+    let out = aqk_kit(tmp.path(), &["run", "new", "--workflow", "quick-review"]);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let id = run_id_from(&out);
+
+    let run = read_run(tmp.path(), &id);
+    assert_eq!(run["workflow"], "quick-review");
+    let checks = run["checks"].as_array().unwrap();
+    assert!(!checks.is_empty());
+    assert!(checks.iter().all(|c| c["outcome"] == "not_checked"));
+    let check_id = checks[0]["id"].as_str().unwrap().to_string();
+    let category = checks[0]["category"].as_str().unwrap().to_string();
+
+    let out = aqk_kit(
+        tmp.path(),
+        &[
+            "run",
+            "check",
+            &id,
+            &check_id,
+            "failed",
+            "--note",
+            "broken",
+            "--evidence",
+            "a.png",
+        ],
+    );
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let out = add_finding(tmp.path(), &id, "minor", Some(&check_id));
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(stdout(&out).contains("AQK-0001"));
+    assert!(stdout(&add_finding(tmp.path(), &id, "major", None)).contains("AQK-0002"));
+
+    let run = read_run(tmp.path(), &id);
+    assert_eq!(run["checks"][0]["outcome"], "failed");
+    assert_eq!(run["checks"][0]["note"], "broken");
+    assert_eq!(run["findings"][0]["check"], check_id);
+    assert_eq!(run["findings"][0]["category"], category);
+    assert!(
+        aqk_kit(tmp.path(), &["run", "validate", &id])
+            .status
+            .success()
+    );
+
+    // Unknown check ids are rejected.
+    assert!(
+        !aqk_kit(tmp.path(), &["run", "check", &id, "nope-99", "passed"])
+            .status
+            .success()
+    );
+}
+
+#[test]
+fn invalid_run_fails_validate_and_list_warns() {
+    let tmp = tempfile::tempdir().unwrap();
+    init(tmp.path());
+    write_run(tmp.path(), "minor", "open");
+    let bad = tmp.path().join(".aqk/runs/bad");
+    fs::create_dir_all(&bad).unwrap();
+    fs::write(bad.join("run.json"), r#"{"run_id":"bad","mode":"oops"}"#).unwrap();
+
+    assert!(
+        !aqk(tmp.path(), &["run", "validate", "bad"])
+            .status
+            .success()
+    );
+
+    // The valid run is still found; the invalid one produces a warning.
+    let out = aqk(tmp.path(), &["report", "smoke", "--format", "json"]);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("Skipping invalid run") && stderr.contains("bad"));
+    assert!(tmp.path().join(".aqk/runs/smoke/report.json").is_file());
+
+    // Unknown id is an error; `latest` keeps working.
+    assert!(!aqk(tmp.path(), &["report", "missing"]).status.success());
+    assert!(
+        aqk(tmp.path(), &["report", "latest", "--format", "json"])
+            .status
+            .success()
+    );
+}
+
+#[test]
+fn workflow_run_creates_run_and_prints_steps() {
+    let tmp = tempfile::tempdir().unwrap();
+    init(tmp.path());
+    let out = aqk_kit(tmp.path(), &["workflow", "run", "quick-review"]);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let text = stdout(&out);
+    assert!(text.contains("Workflow: "));
+    assert!(text.contains("Created run run-"));
+    let id = run_id_from(&out);
+    assert_eq!(read_run(tmp.path(), &id)["workflow"], "quick-review");
+}
+
+#[test]
+fn run_retest_copies_failed_checks_and_open_findings() {
+    let tmp = tempfile::tempdir().unwrap();
+    init(tmp.path());
+    let id = run_id_from(&aqk_kit(
+        tmp.path(),
+        &["run", "new", "--workflow", "quick-review"],
+    ));
+    let first = read_run(tmp.path(), &id)["checks"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    aqk_kit(tmp.path(), &["run", "check", &id, &first, "failed"]);
+    add_finding(tmp.path(), &id, "minor", Some(&first));
+
+    let out = aqk_kit(tmp.path(), &["run", "retest", &id]);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let new_id = run_id_from(&out);
+    let retest = read_run(tmp.path(), &new_id);
+    assert_eq!(retest["workflow"], "regression");
+    assert_eq!(retest["retest_of"], id);
+    assert_eq!(retest["checks"].as_array().unwrap().len(), 1);
+    assert_eq!(retest["checks"][0]["id"], first);
+    assert_eq!(retest["checks"][0]["outcome"], "not_checked");
+    assert_eq!(retest["findings"][0]["id"], "AQK-0001");
+
+    // Nothing to retest in a clean run.
+    let clean = run_id_from(&aqk_kit(
+        tmp.path(),
+        &["run", "new", "--workflow", "quick-review"],
+    ));
+    assert!(
+        !aqk_kit(tmp.path(), &["run", "retest", &clean])
+            .status
+            .success()
+    );
+}
+
+#[test]
+fn release_check_uses_workflow_gate_for_minor_failed_check() {
+    let tmp = tempfile::tempdir().unwrap();
+    init(tmp.path());
+    let id = run_id_from(&aqk_kit(
+        tmp.path(),
+        &["run", "new", "--workflow", "full-review"],
+    ));
+    let checks = read_run(tmp.path(), &id)["checks"].clone();
+    let first = checks[0]["id"].as_str().unwrap().to_string();
+    let second = checks[1]["id"].as_str().unwrap().to_string();
+    aqk_kit(tmp.path(), &["run", "check", &id, &first, "passed"]);
+    aqk_kit(tmp.path(), &["run", "check", &id, &second, "failed"]);
+
+    // A failed check without a finding blocks.
+    let out = aqk_kit(tmp.path(), &["release", "check"]);
+    assert_eq!(out.status.code(), Some(1), "{}", stdout(&out));
+
+    // Tied to an open minor finding, full-review (block_on critical/major) is ready.
+    add_finding(tmp.path(), &id, "minor", Some(&second));
+    let out = aqk_kit(tmp.path(), &["release", "check"]);
+    assert!(out.status.success(), "{}", stdout(&out));
+
+    // A major finding blocks.
+    add_finding(tmp.path(), &id, "major", Some(&second));
+    let out = aqk_kit(tmp.path(), &["release", "check"]);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(stdout(&out).contains("P1 Major"));
 }

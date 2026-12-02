@@ -179,6 +179,7 @@ fn video_pipeline_blocks_failing_run_and_generates_bundle_for_passing_run() {
         finished_at: Some(Utc::now()),
         mode: ExecutionMode::Guided,
         workflow: None,
+        retest_of: None,
         skill: None,
         scenario: Some(scenario.id.clone()),
         platform: Some("macos".to_string()),
@@ -200,6 +201,7 @@ fn video_pipeline_blocks_failing_run_and_generates_bundle_for_passing_run() {
             title: "Broken save".to_string(),
             scenario: Some(scenario.id.clone()),
             skill: None,
+            check: None,
             step: Some(5),
             platform: Some("macos".to_string()),
             source: Some(ExecutionMode::Guided),
@@ -221,6 +223,7 @@ fn video_pipeline_blocks_failing_run_and_generates_bundle_for_passing_run() {
         finished_at: Some(Utc::now()),
         mode: ExecutionMode::Guided,
         workflow: None,
+        retest_of: None,
         skill: None,
         scenario: Some(scenario.id.clone()),
         platform: Some("macos".to_string()),
@@ -342,4 +345,71 @@ fn checklist_item_ids_are_unique_across_the_kit() {
             }
         }
     }
+}
+
+#[test]
+fn workflow_run_skeleton_finding_ids_and_retest() {
+    use aqk_core::project::{list_runs_with_warnings, load_workflow};
+    use aqk_core::runs::{
+        NewFinding, add_finding, build_retest_run, build_workflow_run, load_run, set_check,
+    };
+
+    let kit = repo_root();
+    let tmp = tempdir().unwrap();
+    init_project(tmp.path(), "demo", "tauri", "npm run dev").unwrap();
+    let wf = load_workflow(&kit, tmp.path(), "quick-review").unwrap();
+    let mut run = build_workflow_run(&kit, tmp.path(), &wf, None).unwrap();
+    assert_eq!(run.workflow.as_deref(), Some("quick-review"));
+    assert!(!run.checks.is_empty());
+    assert!(
+        run.checks
+            .iter()
+            .all(|c| c.outcome == CheckOutcome::NotChecked)
+    );
+    let mut ids: Vec<_> = run.checks.iter().map(|c| c.id.clone()).collect();
+    ids.sort();
+    ids.dedup();
+    assert_eq!(ids.len(), run.checks.len(), "check ids are unique");
+
+    let check_id = run.checks[0].id.clone();
+    set_check(&mut run, &check_id, CheckOutcome::Failed, None, None).unwrap();
+    assert!(set_check(&mut run, "missing", CheckOutcome::Passed, None, None).is_err());
+    let new = |check: Option<&str>| NewFinding {
+        severity: Severity::Minor,
+        title: "t".into(),
+        expected: "e".into(),
+        observed: "o".into(),
+        skill: None,
+        check: check.map(String::from),
+        evidence: None,
+        recommendation: None,
+    };
+    assert_eq!(
+        add_finding(None, &mut run, new(Some(&check_id))).unwrap(),
+        "AQK-0001"
+    );
+    assert_eq!(add_finding(None, &mut run, new(None)).unwrap(), "AQK-0002");
+    assert!(add_finding(None, &mut run, new(Some("missing"))).is_err());
+    assert_eq!(run.findings[0].category, run.checks[0].category);
+
+    save_run(tmp.path(), &run).unwrap();
+    assert_eq!(
+        load_run(tmp.path(), &run.run_id).unwrap().1.findings.len(),
+        2
+    );
+
+    let retest = build_retest_run(&run).unwrap();
+    assert_eq!(retest.workflow.as_deref(), Some("regression"));
+    assert_eq!(retest.retest_of.as_deref(), Some(run.run_id.as_str()));
+    assert_eq!(retest.checks.len(), 1);
+    assert_eq!(retest.findings.len(), 2);
+
+    // An invalid run.json is reported, not dropped silently.
+    let bad = tmp.path().join(".aqk/runs/bad");
+    fs::create_dir_all(&bad).unwrap();
+    fs::write(bad.join("run.json"), "{ not json").unwrap();
+    let (runs, warnings) = list_runs_with_warnings(tmp.path()).unwrap();
+    assert_eq!(runs.len(), 1);
+    assert_eq!(warnings.len(), 1);
+    assert!(warnings[0].contains("bad"));
 }

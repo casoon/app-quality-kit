@@ -1,0 +1,275 @@
+//! Creating and editing runs from the command line: skeletons from a workflow,
+//! check outcomes, findings and retest runs.
+
+use crate::models::{
+    CheckOutcome, CheckResult, ExecutionMode, Finding, FindingStatus, RunRecord, Severity,
+    Workflow, WorkflowReleaseGate,
+};
+use crate::project::{AQK_DIR, current_platform, git_commit_short, load_project, load_workflow};
+use crate::schema::{SchemaKind, validate_value};
+use crate::skills::{parse_checklist, resolve_skill};
+use anyhow::{Context, Result, bail};
+use chrono::Utc;
+use std::path::{Path, PathBuf};
+use uuid::Uuid;
+
+/// Finding/check category for a skill. Checks take their category from the
+/// checklist (that is, the skill) they come from, never from free text.
+pub fn skill_category(skill_name: &str) -> &'static str {
+    if skill_name.contains("usability") || skill_name.contains("first-time") {
+        "usability"
+    } else if skill_name.contains("visual") {
+        "visual"
+    } else if skill_name.contains("accessibility") {
+        "accessibility"
+    } else if skill_name.contains("keyboard") {
+        "keyboard"
+    } else if skill_name.contains("data-integrity") {
+        "data_integrity"
+    } else if skill_name.contains("error-handling") {
+        "error_handling"
+    } else if skill_name.contains("performance") {
+        "performance"
+    } else if skill_name.contains("cross-platform") {
+        "cross_platform"
+    } else {
+        "functional"
+    }
+}
+
+pub fn new_run_id() -> String {
+    format!(
+        "run-{}-{}",
+        Utc::now().format("%Y%m%d-%H%M%S"),
+        &Uuid::new_v4().to_string()[..6]
+    )
+}
+
+/// Builds a run for a workflow: one `not_checked` check per checklist item of
+/// every skill step. A check id that appears in several checklists is kept once.
+pub fn build_workflow_run(
+    kit_root: &Path,
+    project_root: &Path,
+    workflow: &Workflow,
+    mode: Option<ExecutionMode>,
+) -> Result<RunRecord> {
+    let mut checks: Vec<CheckResult> = Vec::new();
+    for step in workflow.steps.iter().filter(|s| s.kind == "skill") {
+        let skill = resolve_skill(kit_root, &step.target)?;
+        let category = skill_category(&skill.name);
+        for item in parse_checklist(&skill.path.join("CHECKLIST.md"))? {
+            if checks.iter().any(|c| c.id == item.id) {
+                continue;
+            }
+            checks.push(CheckResult {
+                id: item.id,
+                category: category.to_string(),
+                title: item.title,
+                outcome: CheckOutcome::NotChecked,
+                note: None,
+                evidence: Vec::new(),
+            });
+        }
+    }
+    let project = load_project(project_root)
+        .map(|p| p.project.name)
+        .unwrap_or_else(|_| "unknown-project".to_string());
+    Ok(RunRecord {
+        run_id: new_run_id(),
+        project,
+        started_at: Utc::now(),
+        finished_at: None,
+        mode: mode.unwrap_or(workflow.default_mode),
+        workflow: Some(workflow.id.clone()),
+        retest_of: None,
+        skill: None,
+        scenario: None,
+        platform: Some(current_platform().to_string()),
+        git_commit: git_commit_short(project_root),
+        tool_versions: Default::default(),
+        checks,
+        findings: Vec::new(),
+    })
+}
+
+fn run_file(project_root: &Path, run_id: &str) -> Result<PathBuf> {
+    if run_id.is_empty() || run_id.contains(['/', '\\']) || run_id == "." || run_id == ".." {
+        bail!("Invalid run id '{run_id}'.");
+    }
+    Ok(project_root
+        .join(AQK_DIR)
+        .join("runs")
+        .join(run_id)
+        .join("run.json"))
+}
+
+/// Loads one run by id and validates it against `run.schema.json`.
+pub fn load_run(project_root: &Path, run_id: &str) -> Result<(PathBuf, RunRecord)> {
+    let path = run_file(project_root, run_id)?;
+    let raw = std::fs::read_to_string(&path)
+        .with_context(|| format!("Run '{run_id}' not found at {}.", path.display()))?;
+    let value: serde_json::Value = serde_json::from_str(&raw)
+        .with_context(|| format!("{} is not valid JSON.", path.display()))?;
+    validate_value(SchemaKind::Run, &value)?;
+    let run = serde_json::from_value(value)
+        .with_context(|| format!("{} does not match the run model.", path.display()))?;
+    Ok((path, run))
+}
+
+pub fn set_check(
+    run: &mut RunRecord,
+    check_id: &str,
+    outcome: CheckOutcome,
+    note: Option<String>,
+    evidence: Option<String>,
+) -> Result<()> {
+    let check = run
+        .checks
+        .iter_mut()
+        .find(|c| c.id == check_id)
+        .with_context(|| format!("Check '{check_id}' not found in run '{}'.", run.run_id))?;
+    check.outcome = outcome;
+    if let Some(note) = note {
+        check.note = Some(note);
+    }
+    if let Some(evidence) = evidence
+        && !check.evidence.contains(&evidence)
+    {
+        check.evidence.push(evidence);
+    }
+    Ok(())
+}
+
+pub fn next_finding_id(run: &RunRecord) -> String {
+    let max = run
+        .findings
+        .iter()
+        .filter_map(|f| f.id.strip_prefix("AQK-")?.parse::<u32>().ok())
+        .max()
+        .unwrap_or(0);
+    format!("AQK-{:04}", max + 1)
+}
+
+pub struct NewFinding {
+    pub severity: Severity,
+    pub title: String,
+    pub expected: String,
+    pub observed: String,
+    pub skill: Option<String>,
+    pub check: Option<String>,
+    pub evidence: Option<String>,
+    pub recommendation: Option<String>,
+}
+
+/// Appends an open finding and returns its id. The category comes from the
+/// referenced check, else from the skill, else `functional`.
+pub fn add_finding(
+    kit_root: Option<&Path>,
+    run: &mut RunRecord,
+    new: NewFinding,
+) -> Result<String> {
+    let check_category = match &new.check {
+        Some(id) => Some(
+            run.checks
+                .iter()
+                .find(|c| &c.id == id)
+                .with_context(|| format!("Check '{id}' not found in run '{}'.", run.run_id))?
+                .category
+                .clone(),
+        ),
+        None => None,
+    };
+    let skill = match (&new.skill, kit_root) {
+        (Some(q), Some(kr)) => Some(resolve_skill(kr, q)?.name),
+        (Some(q), None) => Some(q.clone()),
+        (None, _) => None,
+    };
+    let category = check_category.unwrap_or_else(|| {
+        skill
+            .as_deref()
+            .map_or("functional", skill_category)
+            .to_string()
+    });
+    let id = next_finding_id(run);
+    run.findings.push(Finding {
+        id: id.clone(),
+        category,
+        severity: new.severity,
+        status: FindingStatus::Open,
+        title: new.title,
+        scenario: None,
+        skill,
+        check: new.check,
+        step: None,
+        platform: Some(current_platform().to_string()),
+        source: Some(run.mode),
+        expected: new.expected,
+        observed: new.observed,
+        reproducible: true,
+        evidence: new.evidence.into_iter().collect(),
+        recommendation: new.recommendation,
+        github_issue: None,
+        created_at: Some(Utc::now()),
+    });
+    Ok(id)
+}
+
+/// Builds a `regression` run from a source run: failed checks (reset to
+/// `not_checked`) and open findings are copied, the source run is referenced.
+pub fn build_retest_run(source: &RunRecord) -> Result<RunRecord> {
+    let findings: Vec<Finding> = source
+        .findings
+        .iter()
+        .filter(|f| f.status.is_open())
+        .cloned()
+        .collect();
+    let checks: Vec<CheckResult> = source
+        .checks
+        .iter()
+        .filter(|c| c.outcome == CheckOutcome::Failed)
+        .map(|c| CheckResult {
+            outcome: CheckOutcome::NotChecked,
+            note: Some(format!("Retest of {} in {}", c.id, source.run_id)),
+            evidence: Vec::new(),
+            ..c.clone()
+        })
+        .collect();
+    if checks.is_empty() && findings.is_empty() {
+        bail!(
+            "Run '{}' has no failed checks or open findings to retest.",
+            source.run_id
+        );
+    }
+    Ok(RunRecord {
+        run_id: new_run_id(),
+        project: source.project.clone(),
+        started_at: Utc::now(),
+        finished_at: None,
+        mode: source.mode,
+        workflow: Some("regression".to_string()),
+        retest_of: Some(source.run_id.clone()),
+        skill: None,
+        scenario: None,
+        platform: source.platform.clone(),
+        git_commit: None,
+        tool_versions: Default::default(),
+        checks,
+        findings,
+    })
+}
+
+/// The blocking rule of the run's workflow. Falls back to the default rule when
+/// the run has no workflow, the workflow cannot be found, or it defines no gate.
+pub fn release_gate_for(
+    kit_root: Option<&Path>,
+    project_root: &Path,
+    run: &RunRecord,
+) -> WorkflowReleaseGate {
+    let (Some(kit_root), Some(workflow)) = (kit_root, run.workflow.as_deref()) else {
+        return WorkflowReleaseGate::default();
+    };
+    load_workflow(kit_root, project_root, workflow)
+        .ok()
+        .and_then(|wf| wf.release_gate)
+        .unwrap_or_default()
+}

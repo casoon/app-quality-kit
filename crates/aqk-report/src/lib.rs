@@ -1,5 +1,7 @@
 use anyhow::{Result, bail};
-use aqk_core::models::{CheckOutcome, Finding, FindingStatus, RunRecord, Severity};
+use aqk_core::models::{
+    CheckOutcome, Finding, FindingStatus, RunRecord, Severity, WorkflowReleaseGate,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::process::Command;
@@ -72,6 +74,19 @@ pub struct RunComparison {
 }
 
 pub fn evaluate_release(run: &RunRecord, require_all_checked: bool) -> ReleaseEvaluation {
+    evaluate_release_with_gate(run, &WorkflowReleaseGate::default(), require_all_checked)
+}
+
+/// Evaluates a run against the blocking rule of its workflow: open findings
+/// with a severity in `block_on` block. A failed check blocks unless it is tied
+/// (`finding.check`) to a finding that is still tracked (not `retested_pass`);
+/// such a finding already carries the decision under the gate's rule.
+pub fn evaluate_release_with_gate(
+    run: &RunRecord,
+    gate: &WorkflowReleaseGate,
+    require_all_checked: bool,
+) -> ReleaseEvaluation {
+    let require_all_checked = require_all_checked || gate.require_all_checked;
     let mut open_critical = 0;
     let mut open_major = 0;
     let mut open_minor = 0;
@@ -90,70 +105,79 @@ pub fn evaluate_release(run: &RunRecord, require_all_checked: bool) -> ReleaseEv
     }
 
     let not_checked_count = run.not_checked();
-    let failed_checks = run.failed_checks();
+    let uncovered_failed_checks = run
+        .checks
+        .iter()
+        .filter(|c| c.outcome == CheckOutcome::Failed)
+        .filter(|c| {
+            !run.findings.iter().any(|f| {
+                f.check.as_deref() == Some(c.id.as_str()) && f.status != FindingStatus::RetestedPass
+            })
+        })
+        .count();
 
-    if open_critical > 0 || open_major > 0 {
-        let mut reasons = Vec::new();
-        if open_critical > 0 {
-            reasons.push(format!("{open_critical} open P0 Critical finding(s)"));
-        }
-        if open_major > 0 {
-            reasons.push(format!("{open_major} open P1 Major finding(s)"));
-        }
-        ReleaseEvaluation {
-            status: ReleaseStatus::Blocked,
-            reason: format!("Release blocked: {}", reasons.join(", ")),
-            open_critical,
-            open_major,
-            open_minor,
-            open_improvement,
-            not_checked_count,
-        }
-    } else if failed_checks > 0 {
-        ReleaseEvaluation {
-            status: ReleaseStatus::Blocked,
-            reason: format!("Release blocked: {failed_checks} failed check(s) in run"),
-            open_critical,
-            open_major,
-            open_minor,
-            open_improvement,
-            not_checked_count,
-        }
+    let blocking = [
+        (Severity::Critical, open_critical),
+        (Severity::Major, open_major),
+        (Severity::Minor, open_minor),
+        (Severity::Improvement, open_improvement),
+    ];
+    let reasons: Vec<String> = blocking
+        .iter()
+        .filter(|(sev, n)| *n > 0 && gate.block_on.contains(sev))
+        .map(|(sev, n)| format!("{n} open {sev} finding(s)"))
+        .collect();
+    let mut labels: Vec<&str> = gate.block_on.iter().map(|s| s.priority_code()).collect();
+    labels.sort_unstable();
+    let labels = labels.join("/");
+
+    let make = |status, reason: String| ReleaseEvaluation {
+        status,
+        reason,
+        open_critical,
+        open_major,
+        open_minor,
+        open_improvement,
+        not_checked_count,
+    };
+
+    if !reasons.is_empty() {
+        make(
+            ReleaseStatus::Blocked,
+            format!("Release blocked: {}", reasons.join(", ")),
+        )
+    } else if uncovered_failed_checks > 0 {
+        make(
+            ReleaseStatus::Blocked,
+            format!("Release blocked: {uncovered_failed_checks} failed check(s) in run"),
+        )
     } else if require_all_checked && not_checked_count > 0 {
-        ReleaseEvaluation {
-            status: ReleaseStatus::Incomplete,
-            reason: format!("Release incomplete: {not_checked_count} check(s) marked not_checked"),
-            open_critical,
-            open_major,
-            open_minor,
-            open_improvement,
-            not_checked_count,
-        }
+        make(
+            ReleaseStatus::Incomplete,
+            format!("Release incomplete: {not_checked_count} check(s) marked not_checked"),
+        )
     } else if run.passed_checks() == 0 {
-        ReleaseEvaluation {
-            status: ReleaseStatus::Incomplete,
-            reason: "Release incomplete: zero checks were executed".to_string(),
-            open_critical,
-            open_major,
-            open_minor,
-            open_improvement,
-            not_checked_count,
-        }
+        make(
+            ReleaseStatus::Incomplete,
+            "Release incomplete: zero checks were executed".to_string(),
+        )
     } else {
-        ReleaseEvaluation {
-            status: ReleaseStatus::Ready,
-            reason: "Release ready: zero open P0/P1 findings and all executed checks passed."
-                .to_string(),
-            open_critical,
-            open_major,
-            open_minor,
-            open_improvement,
-            not_checked_count,
-        }
+        make(
+            ReleaseStatus::Ready,
+            format!("Release ready: zero open {labels} findings and all executed checks passed."),
+        )
     }
 }
 
 pub fn summarize_run(run: &RunRecord, require_all_checked: bool) -> QualitySummary {
+    summarize_run_with_gate(run, &WorkflowReleaseGate::default(), require_all_checked)
+}
+
+pub fn summarize_run_with_gate(
+    run: &RunRecord,
+    gate: &WorkflowReleaseGate,
+    require_all_checked: bool,
+) -> QualitySummary {
     let mut by_cat: BTreeMap<String, (usize, usize, usize, usize)> = BTreeMap::new();
     let mut total_passed = 0;
     let mut total_failed = 0;
@@ -209,7 +233,7 @@ pub fn summarize_run(run: &RunRecord, require_all_checked: bool) -> QualitySumma
         None
     };
 
-    let release = evaluate_release(run, require_all_checked);
+    let release = evaluate_release_with_gate(run, gate, require_all_checked);
 
     QualitySummary {
         run_id: run.run_id.clone(),
@@ -284,7 +308,15 @@ pub fn compare_runs(previous: &RunRecord, current: &RunRecord) -> RunComparison 
 }
 
 pub fn render_markdown(run: &RunRecord, require_all_checked: bool) -> String {
-    let summary = summarize_run(run, require_all_checked);
+    render_markdown_with_gate(run, &WorkflowReleaseGate::default(), require_all_checked)
+}
+
+pub fn render_markdown_with_gate(
+    run: &RunRecord,
+    gate: &WorkflowReleaseGate,
+    require_all_checked: bool,
+) -> String {
+    let summary = summarize_run_with_gate(run, gate, require_all_checked);
     let mut md = String::new();
     md.push_str(&format!("# Quality Report — {}\n\n", summary.project));
     md.push_str(&format!(
@@ -361,7 +393,15 @@ pub fn render_markdown(run: &RunRecord, require_all_checked: bool) -> String {
 }
 
 pub fn render_html(run: &RunRecord, require_all_checked: bool) -> String {
-    let summary = summarize_run(run, require_all_checked);
+    render_html_with_gate(run, &WorkflowReleaseGate::default(), require_all_checked)
+}
+
+pub fn render_html_with_gate(
+    run: &RunRecord,
+    gate: &WorkflowReleaseGate,
+    require_all_checked: bool,
+) -> String {
+    let summary = summarize_run_with_gate(run, gate, require_all_checked);
     let status_color = match summary.release.status {
         ReleaseStatus::Ready => "#16a34a",
         ReleaseStatus::Blocked => "#dc2626",
@@ -461,7 +501,15 @@ pub fn render_html(run: &RunRecord, require_all_checked: bool) -> String {
 }
 
 pub fn render_json(run: &RunRecord, require_all_checked: bool) -> Result<String> {
-    let summary = summarize_run(run, require_all_checked);
+    render_json_with_gate(run, &WorkflowReleaseGate::default(), require_all_checked)
+}
+
+pub fn render_json_with_gate(
+    run: &RunRecord,
+    gate: &WorkflowReleaseGate,
+    require_all_checked: bool,
+) -> Result<String> {
+    let summary = summarize_run_with_gate(run, gate, require_all_checked);
     Ok(serde_json::to_string_pretty(&summary)?)
 }
 

@@ -8,6 +8,7 @@ order: 4
 
 ```sh
 aqk report latest                 # report.md, report.html, report.json
+aqk report <run-id>               # the same for a specific run
 aqk report latest --format html   # md | html | json | all
 aqk report latest --compare       # also compare with the previous run
 ```
@@ -30,9 +31,11 @@ aqk release check --require-all-checked
 
 | Status | When |
 | --- | --- |
-| `BLOCKED` | open `critical` (P0) or `major` (P1) findings, or any failed check |
+| `BLOCKED` | open findings of a severity the workflow blocks on (default `critical` and `major`), or a failed check that no finding is tied to |
 | `INCOMPLETE` | nothing passed, or – with `--require-all-checked` – any check is `not_checked` |
-| `READY` | no open P0/P1 findings and all executed checks passed |
+| `READY` | no blocking open findings and all executed checks passed or tied to a non-blocking finding |
+
+The blocking rule comes from the `release_gate` of the run's workflow (`block_on`, `require_all_checked`; see [Recording runs](../recording-runs/)). A run without a workflow, or a workflow without `release_gate`, uses the default.
 
 The command exits with 1 for `BLOCKED` and `INCOMPLETE`, so it can stop a release script.
 
