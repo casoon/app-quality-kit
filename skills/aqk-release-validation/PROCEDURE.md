@@ -12,13 +12,13 @@ Decide whether the exact release commit is ready: no open P0/P1 findings, a clea
 ## Checks
 
 ### rel-01 No open critical findings
-- **How:** Read the latest run JSON (`report.json`) and filter severity `critical` and status not fixed/closed/won't-fix.
-- **Expected:** Zero. A finding closed as accepted risk needs a written reason and user sign-off.
+- **How:** Read the latest run JSON (`report.json`) and filter severity `critical` and every status except `retested_pass` (`open`, `confirmed`, `wont_fix`, `duplicate` all count; the gate enforces retest).
+- **Expected:** Zero. A `wont_fix` finding stays blocking until retested; accepting the risk needs a written reason and user sign-off.
 - **Stop:** One query; any hit means release is blocked, no further judgement needed.
 - **Severity:** Open critical = release blocker.
 
 ### rel-02 No open major findings
-- **How:** Same query for `major`.
+- **How:** Same query for `major` (every status except `retested_pass`).
 - **Expected:** Zero. Triage by the user may downgrade or defer a finding with a recorded reason; the agent never downgrades on its own to pass the gate.
 - **Stop:** One query.
 - **Severity:** Open major = release blocker unless the user explicitly accepts it in writing.

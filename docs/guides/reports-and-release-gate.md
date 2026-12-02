@@ -31,11 +31,13 @@ aqk release check --require-all-checked
 
 | Status | When |
 | --- | --- |
-| `BLOCKED` | open findings of a severity the workflow blocks on (default `critical` and `major`), or a failed check that no finding is tied to |
+| `BLOCKED` | findings not yet retested (any status except `retested_pass`, so also `open`, `confirmed`, `wont_fix`, `duplicate`) of a severity the workflow blocks on (default `critical` and `major`), or a failed check that no finding is tied to |
 | `INCOMPLETE` | nothing passed, or – with `--require-all-checked` – any check is `not_checked` |
-| `READY` | no blocking open findings and all executed checks passed or tied to a non-blocking finding |
+| `READY` | every finding of a blocking severity is `retested_pass` and all executed checks passed or tied to a non-blocking finding |
 
 The blocking rule comes from the `release_gate` of the run's workflow (`block_on`, `require_all_checked`; see [Recording runs](../recording-runs/)). A run without a workflow, or a workflow without `release_gate`, uses the default.
+
+The gate enforces retest for all findings: `wont_fix` and `duplicate` do not clear it, only `retested_pass` does. An accepted `wont_fix` minor still passes under the default rule and blocks only if the workflow blocks on `minor`. The reason names the statuses, e.g. `1 P1 Major finding(s) not retested (wont_fix)`.
 
 The command exits with 1 for `BLOCKED` and `INCOMPLETE`, so it can stop a release script.
 

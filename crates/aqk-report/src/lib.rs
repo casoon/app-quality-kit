@@ -77,8 +77,10 @@ pub fn evaluate_release(run: &RunRecord, require_all_checked: bool) -> ReleaseEv
     evaluate_release_with_gate(run, &WorkflowReleaseGate::default(), require_all_checked)
 }
 
-/// Evaluates a run against the blocking rule of its workflow: open findings
-/// with a severity in `block_on` block. A failed check blocks unless it is tied
+/// Evaluates a run against the blocking rule of its workflow. The gate enforces
+/// retest for all findings: every finding whose status is not `retested_pass`
+/// (including `wont_fix` and `duplicate`) counts as not retested, and one with a
+/// severity in `block_on` blocks. A failed check blocks unless it is tied
 /// (`finding.check`) to a finding that is still tracked (not `retested_pass`);
 /// such a finding already carries the decision under the gate's rule.
 pub fn evaluate_release_with_gate(
@@ -91,11 +93,16 @@ pub fn evaluate_release_with_gate(
     let mut open_major = 0;
     let mut open_minor = 0;
     let mut open_improvement = 0;
+    let mut statuses: BTreeMap<&'static str, BTreeSet<&'static str>> = BTreeMap::new();
 
     for f in &run.findings {
-        if !f.status.is_open() {
+        if f.status == FindingStatus::RetestedPass {
             continue;
         }
+        statuses
+            .entry(f.severity.priority_code())
+            .or_default()
+            .insert(status_label(f.status));
         match f.severity {
             Severity::Critical => open_critical += 1,
             Severity::Major => open_major += 1,
@@ -125,7 +132,10 @@ pub fn evaluate_release_with_gate(
     let reasons: Vec<String> = blocking
         .iter()
         .filter(|(sev, n)| *n > 0 && gate.block_on.contains(sev))
-        .map(|(sev, n)| format!("{n} open {sev} finding(s)"))
+        .map(|(sev, n)| {
+            let st: Vec<&str> = statuses[sev.priority_code()].iter().copied().collect();
+            format!("{n} {sev} finding(s) not retested ({})", st.join(", "))
+        })
         .collect();
     let mut labels: Vec<&str> = gate.block_on.iter().map(|s| s.priority_code()).collect();
     labels.sort_unstable();
@@ -165,15 +175,27 @@ pub fn evaluate_release_with_gate(
         make(
             ReleaseStatus::Ready,
             format!(
-                "Release ready: zero open {labels} findings; {} failed check(s) are tied to non-blocking findings.",
+                "Release ready: every {labels} finding retested; {} failed check(s) are tied to non-blocking findings.",
                 run.failed_checks()
             ),
         )
     } else {
         make(
             ReleaseStatus::Ready,
-            format!("Release ready: zero open {labels} findings and all executed checks passed."),
+            format!(
+                "Release ready: every {labels} finding retested and all executed checks passed."
+            ),
         )
+    }
+}
+
+fn status_label(status: FindingStatus) -> &'static str {
+    match status {
+        FindingStatus::Open => "open",
+        FindingStatus::Confirmed => "confirmed",
+        FindingStatus::RetestedPass => "retested_pass",
+        FindingStatus::WontFix => "wont_fix",
+        FindingStatus::Duplicate => "duplicate",
     }
 }
 
