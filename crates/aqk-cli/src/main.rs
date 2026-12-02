@@ -9,8 +9,8 @@ use aqk_core::project::{
     load_project, load_scenario, load_workflow, resolve_fixture_template, save_run,
 };
 use aqk_core::runs::{
-    NewFinding, add_finding, build_retest_run, build_workflow_run, load_run, set_check,
-    skill_category,
+    NewFinding, add_finding, build_retest_run, build_workflow_run, load_run, release_gate_for,
+    set_check, skill_category,
 };
 use aqk_core::skills::{
     AgentTarget, InstallScope, find_kit_root, install_skills_scoped, list_skills, parse_checklist,
@@ -18,8 +18,8 @@ use aqk_core::skills::{
 };
 use aqk_core::video::create_video_bundle;
 use aqk_report::{
-    ReleaseStatus, compare_runs, evaluate_release, export_finding_to_github_issue, render_html,
-    render_json, render_markdown,
+    ReleaseStatus, compare_runs, evaluate_release_with_gate, export_finding_to_github_issue,
+    render_html_with_gate, render_json_with_gate, render_markdown_with_gate,
 };
 use chrono::Utc;
 use clap::{Parser, Subcommand, ValueEnum};
@@ -510,7 +510,8 @@ fn main() -> Result<()> {
                 require_all_checked,
             } => {
                 let (_, latest) = load_latest_run(&cwd)?;
-                let eval = evaluate_release(&latest, require_all_checked);
+                let gate = release_gate_for(find_kit_root().as_deref(), &cwd, &latest);
+                let eval = evaluate_release_with_gate(&latest, &gate, require_all_checked);
                 println!("Release Gate [{}]: {}", eval.status, eval.reason);
                 if eval.status != ReleaseStatus::Ready {
                     std::process::exit(1);
@@ -570,29 +571,30 @@ fn cmd_report(cwd: &Path, run_id: Option<&str>, format: ReportFormat, compare: b
     };
     let (run_path, latest) = &runs[index];
     let run_dir = run_path.parent().unwrap_or(cwd);
+    let gate = release_gate_for(find_kit_root().as_deref(), cwd, latest);
     match format {
         ReportFormat::Md => {
-            let md = render_markdown(latest, false);
+            let md = render_markdown_with_gate(latest, &gate, false);
             let p = run_dir.join("report.md");
             fs::write(&p, &md)?;
             println!("{md}\nSaved: {}", p.display());
         }
         ReportFormat::Html => {
-            let html = render_html(latest, false);
+            let html = render_html_with_gate(latest, &gate, false);
             let p = run_dir.join("report.html");
             fs::write(&p, &html)?;
             println!("HTML report saved to {}", p.display());
         }
         ReportFormat::Json => {
-            let js = render_json(latest, false)?;
+            let js = render_json_with_gate(latest, &gate, false)?;
             let p = run_dir.join("report.json");
             fs::write(&p, &js)?;
             println!("{js}\nSaved: {}", p.display());
         }
         ReportFormat::All => {
-            let md = render_markdown(latest, false);
-            let html = render_html(latest, false);
-            let js = render_json(latest, false)?;
+            let md = render_markdown_with_gate(latest, &gate, false);
+            let html = render_html_with_gate(latest, &gate, false);
+            let js = render_json_with_gate(latest, &gate, false)?;
             fs::write(run_dir.join("report.md"), &md)?;
             fs::write(run_dir.join("report.html"), &html)?;
             fs::write(run_dir.join("report.json"), &js)?;
@@ -691,7 +693,8 @@ fn run_interactive_menu(cwd: &Path) -> Result<()> {
         }
         8 => {
             let (_, latest) = load_latest_run(cwd)?;
-            let eval = evaluate_release(&latest, false);
+            let gate = release_gate_for(Some(&kit_root), cwd, &latest);
+            let eval = evaluate_release_with_gate(&latest, &gate, false);
             println!("Release Gate [{}]: {}", eval.status, eval.reason);
             Ok(())
         }

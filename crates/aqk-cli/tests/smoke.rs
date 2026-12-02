@@ -306,3 +306,33 @@ fn run_retest_copies_failed_checks_and_open_findings() {
             .success()
     );
 }
+
+#[test]
+fn release_check_uses_workflow_gate_for_minor_failed_check() {
+    let tmp = tempfile::tempdir().unwrap();
+    init(tmp.path());
+    let id = run_id_from(&aqk_kit(
+        tmp.path(),
+        &["run", "new", "--workflow", "full-review"],
+    ));
+    let checks = read_run(tmp.path(), &id)["checks"].clone();
+    let first = checks[0]["id"].as_str().unwrap().to_string();
+    let second = checks[1]["id"].as_str().unwrap().to_string();
+    aqk_kit(tmp.path(), &["run", "check", &id, &first, "passed"]);
+    aqk_kit(tmp.path(), &["run", "check", &id, &second, "failed"]);
+
+    // A failed check without a finding blocks.
+    let out = aqk_kit(tmp.path(), &["release", "check"]);
+    assert_eq!(out.status.code(), Some(1), "{}", stdout(&out));
+
+    // Tied to an open minor finding, full-review (block_on critical/major) is ready.
+    add_finding(tmp.path(), &id, "minor", Some(&second));
+    let out = aqk_kit(tmp.path(), &["release", "check"]);
+    assert!(out.status.success(), "{}", stdout(&out));
+
+    // A major finding blocks.
+    add_finding(tmp.path(), &id, "major", Some(&second));
+    let out = aqk_kit(tmp.path(), &["release", "check"]);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(stdout(&out).contains("P1 Major"));
+}

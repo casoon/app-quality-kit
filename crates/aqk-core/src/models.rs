@@ -437,12 +437,23 @@ fn default_hybrid() -> ExecutionMode {
     ExecutionMode::Hybrid
 }
 
+/// Blocking rule of a workflow. Without a `release_gate` in the workflow the
+/// default applies: block on open critical and major findings.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WorkflowReleaseGate {
     #[serde(default = "default_block_on")]
     pub block_on: Vec<Severity>,
     #[serde(default)]
     pub require_all_checked: bool,
+}
+
+impl Default for WorkflowReleaseGate {
+    fn default() -> Self {
+        Self {
+            block_on: default_block_on(),
+            require_all_checked: false,
+        }
+    }
 }
 
 fn default_block_on() -> Vec<Severity> {

@@ -6,7 +6,7 @@ order: 4
 
 A workflow is a YAML profile in `workflows/` (or `.aqk/workflows/` in your project) that lists
 steps of kind `skill`, `scenario`, `automated_suite`, `video`, `report` or `release_gate`, each with a mode (`manual`, `guided`, `agent`, `automated`, `hybrid`). `aqk workflow run <id>` shows the
-steps and creates a run for the workflow (see [Recording runs](../guides/recording-runs.md)); you run each step with `aqk review` or `aqk scenario run`.
+steps and creates a run for the workflow (see [Recording runs](../../guides/recording-runs/)); you run each step with `aqk review` or `aqk scenario run`.
 
 | Workflow | Default mode | Purpose |
 | --- | --- | --- |

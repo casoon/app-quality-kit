@@ -27,7 +27,7 @@ aqk review usability --agent
 
 This prints the skill, its procedure and checklist, and the finding and run schemas, followed by
 a prompt for your agent. The agent executes the checklist against the app in test mode and
-records it with `aqk run` (see [Recording runs](recording-runs.md)); after that, `aqk report latest` and `aqk release check`
+records it with `aqk run` (see [Recording runs](../recording-runs/)); after that, `aqk report latest` and `aqk release check`
 work as for a manual run.
 
 ## Rules every skill states

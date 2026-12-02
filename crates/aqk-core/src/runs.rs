@@ -2,9 +2,10 @@
 //! check outcomes, findings and retest runs.
 
 use crate::models::{
-    CheckOutcome, CheckResult, ExecutionMode, Finding, FindingStatus, RunRecord, Severity, Workflow,
+    CheckOutcome, CheckResult, ExecutionMode, Finding, FindingStatus, RunRecord, Severity,
+    Workflow, WorkflowReleaseGate,
 };
-use crate::project::{AQK_DIR, current_platform, git_commit_short, load_project};
+use crate::project::{AQK_DIR, current_platform, git_commit_short, load_project, load_workflow};
 use crate::schema::{SchemaKind, validate_value};
 use crate::skills::{parse_checklist, resolve_skill};
 use anyhow::{Context, Result, bail};
@@ -255,4 +256,20 @@ pub fn build_retest_run(source: &RunRecord) -> Result<RunRecord> {
         checks,
         findings,
     })
+}
+
+/// The blocking rule of the run's workflow. Falls back to the default rule when
+/// the run has no workflow, the workflow cannot be found, or it defines no gate.
+pub fn release_gate_for(
+    kit_root: Option<&Path>,
+    project_root: &Path,
+    run: &RunRecord,
+) -> WorkflowReleaseGate {
+    let (Some(kit_root), Some(workflow)) = (kit_root, run.workflow.as_deref()) else {
+        return WorkflowReleaseGate::default();
+    };
+    load_workflow(kit_root, project_root, workflow)
+        .ok()
+        .and_then(|wf| wf.release_gate)
+        .unwrap_or_default()
 }

@@ -8,6 +8,9 @@ use std::process::Command;
 
 pub const AQK_DIR: &str = ".aqk";
 
+/// Path of a `run.json` and its parsed record.
+pub type RunEntry = (PathBuf, RunRecord);
+
 pub fn init_project(
     project_root: &Path,
     name: &str,
@@ -222,9 +225,7 @@ pub fn save_run(project_root: &Path, run: &RunRecord) -> Result<PathBuf> {
 /// Loads all runs, newest first. Run files that are not valid JSON, fail
 /// `run.schema.json` or do not match the run model are skipped and reported as
 /// one warning per file instead of disappearing silently.
-pub fn list_runs_with_warnings(
-    project_root: &Path,
-) -> Result<(Vec<(PathBuf, RunRecord)>, Vec<String>)> {
+pub fn list_runs_with_warnings(project_root: &Path) -> Result<(Vec<RunEntry>, Vec<String>)> {
     let runs_dir = project_root.join(AQK_DIR).join("runs");
     let mut runs = Vec::new();
     let mut warnings = Vec::new();
@@ -261,7 +262,7 @@ pub fn list_runs_with_warnings(
 }
 
 /// Like [`list_runs_with_warnings`], printing the warnings to stderr.
-pub fn list_runs(project_root: &Path) -> Result<Vec<(PathBuf, RunRecord)>> {
+pub fn list_runs(project_root: &Path) -> Result<Vec<RunEntry>> {
     let (runs, warnings) = list_runs_with_warnings(project_root)?;
     for w in warnings {
         eprintln!("warning: {w}");
