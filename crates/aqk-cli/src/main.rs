@@ -544,7 +544,17 @@ fn main() -> Result<()> {
                 let kit_root = resolve_kit_root();
                 let proj = load_project(&cwd)?;
                 let sc = load_scenario(&cwd, kit_root.as_deref(), &scenario)?;
-                let (_, latest_run) = load_latest_run(&cwd)?;
+                // The newest run of this scenario, not just the newest run.
+                let (_, latest_run) = list_runs(&cwd)?
+                    .into_iter()
+                    .find(|(_, r)| r.scenario.as_deref() == Some(sc.id.as_str()))
+                    .with_context(|| {
+                        format!(
+                            "No run of scenario '{}' found. Run `aqk scenario run {} --automated --driver playwright --record` first.",
+                            sc.id, sc.id
+                        )
+                    })?;
+                println!("Run: {}", latest_run.run_id);
                 let bundle =
                     create_video_bundle(&cwd, &proj, &sc, &latest_run, recording.as_deref())?;
                 println!("Video bundle created at {}", bundle.output_dir.display());

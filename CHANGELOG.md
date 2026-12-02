@@ -27,7 +27,8 @@ schemas and CLI behaviour.
 - **Release gate:** applies the `release_gate` of the run's workflow; a failed check tied to a non-blocking finding no longer blocks.
 - **Release gate:** all bundled workflows set `release_gate.require_all_checked`, so a run with `not_checked` checks is `INCOMPLETE`; checks that don't apply are set to `na`. A project workflow may instead require a share with `min_checked`. Details: [Recording runs](https://casoon.github.io/app-quality-kit/docs/guides/recording-runs/#release-gate-per-workflow).
 - **Release gate:** every finding that is not `retested_pass` counts as open, including `wont_fix` and `duplicate`; the reason names the status.
-- **Video:** `aqk video create` needs a recorded, fully passed run and no longer generates a synthetic trace.
+- **Video:** captions of steps without `caption` read as a sentence with the expected result (`Click New entity. The New entity dialog opens.`) instead of the raw action name.
+- **Video:** `aqk video create` needs a recorded, fully passed run of the scenario (it takes the newest one, not just the newest run) and no longer generates a synthetic trace.
 - **Runs:** invalid `run.json` files are reported as warnings instead of being skipped silently; runs are validated against the schema when loaded.
 - **Skills:** every `PROCEDURE.md` describes each check with steps, test data, expected result, stop criterion and severity.
 

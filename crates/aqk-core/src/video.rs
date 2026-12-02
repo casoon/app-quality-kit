@@ -134,7 +134,9 @@ fn describe_target(step_target: Option<&serde_json::Value>) -> Option<String> {
         serde_json::Value::Object(map) => map
             .get("label")
             .or_else(|| map.get("text"))
+            .or_else(|| map.get("test_id"))
             .or_else(|| map.get("selector"))
+            .or_else(|| map.get("role"))
             .and_then(|v| v.as_str())
             .unwrap_or("element")
             .to_string(),
@@ -142,8 +144,68 @@ fn describe_target(step_target: Option<&serde_json::Value>) -> Option<String> {
     })
 }
 
+/// A readable caption for a step without `caption`: a short sentence for the action, followed by
+/// the expected result (`expect.description`) when the step has one. Typed values are never
+/// shown (no secrets in captions); only key names and navigation paths are.
+fn derive_caption(step: &crate::models::ScenarioStep, target: Option<&str>) -> String {
+    let value = step.value.as_ref().and_then(|v| v.as_str());
+    let on = |verb: &str| match target {
+        Some(t) => format!("{verb} {t}"),
+        None => verb.to_string(),
+    };
+    let action = match step.action.as_str() {
+        "navigate" => match value {
+            Some("/") | None => "Open the app".to_string(),
+            Some(path) => format!("Open {path}"),
+        },
+        "open_navigation" => "Open the navigation".to_string(),
+        "click" => on("Click"),
+        "double_click" => on("Double-click"),
+        "right_click" => on("Right-click"),
+        "fill" => match target {
+            Some(t) => format!("Enter text in {t}"),
+            None => "Enter text".to_string(),
+        },
+        "clear" => on("Clear"),
+        "select" => match target {
+            Some(t) => format!("Choose an option in {t}"),
+            None => "Choose an option".to_string(),
+        },
+        "check" => on("Check"),
+        "uncheck" => on("Uncheck"),
+        "press" => match value {
+            Some(key) => format!("Press {key}"),
+            None => "Press a key".to_string(),
+        },
+        "hover" => on("Point at"),
+        "scroll" => match target {
+            Some(t) => format!("Scroll to {t}"),
+            None => "Scroll".to_string(),
+        },
+        "wait" => "Wait".to_string(),
+        "upload" => match target {
+            Some(t) => format!("Upload a file to {t}"),
+            None => "Upload a file".to_string(),
+        },
+        "resize_window" => "Resize the window".to_string(),
+        "restart_app" => "Restart the app".to_string(),
+        "screenshot" => "Take a screenshot".to_string(),
+        "assert" => "Check the result".to_string(),
+        other => on(&other.replace('_', " ")),
+    };
+    let expected = step
+        .expect
+        .as_ref()
+        .and_then(|e| e.get("description").and_then(|d| d.as_str()).or(e.as_str()));
+    match expected {
+        Some(desc) => format!("{action}. {}", desc.trim()),
+        None => format!("{action}."),
+    }
+}
+
 /// Builds the bundle's trace from a recorded one: real timestamps, outcomes, bounding boxes.
-/// Captions come from the scenario step (`caption`) or are derived from action and target.
+/// Captions come from the scenario step (`caption`) or are derived from action, target and
+/// expected result.
 /// Fails when the recording does not match the scenario or a step is not `passed`.
 pub fn build_interaction_trace(
     scenario: &Scenario,
@@ -192,10 +254,10 @@ pub fn build_interaction_trace(
             .target
             .clone()
             .or_else(|| describe_target(step.target.as_ref()));
-        let caption = step.caption.clone().unwrap_or_else(|| match &target {
-            Some(t) => format!("{}: {}", step.action.replace('_', " "), t),
-            None => step.action.replace('_', " "),
-        });
+        let caption = step
+            .caption
+            .clone()
+            .unwrap_or_else(|| derive_caption(step, target.as_deref()));
         events.push(TraceEvent {
             step: idx + 1,
             timestamp_ms: ev.start_ms,
@@ -559,6 +621,13 @@ mod tests {
                 step("navigate", None, Some("Open the app")),
                 step("click", Some("Add"), None),
                 step("resize_window", None, None),
+                ScenarioStep {
+                    value: Some(serde_json::json!("Escape")),
+                    expect: Some(
+                        serde_json::json!({"type": "hidden", "description": "The dialog closes."}),
+                    ),
+                    ..step("press", None, None)
+                },
             ],
             assertions: Vec::new(),
             review: Vec::new(),
@@ -598,6 +667,7 @@ mod tests {
                 {"step": 2, "action": "click", "target": "Add", "start_ms": 1500, "end_ms": 4250,
                  "outcome": "passed", "bbox": {"x": 10, "y": 20, "width": 40, "height": 30}},
                 {"step": 3, "action": "resize_window", "start_ms": 4250, "end_ms": 4300, "outcome": "passed"},
+                {"step": 4, "action": "press", "start_ms": 4300, "end_ms": 5000, "outcome": "passed"},
             ]
         })
     }
@@ -607,19 +677,26 @@ mod tests {
         let trace = build_interaction_trace(&scenario(), &run(), &recorded(good())).unwrap();
         assert_eq!(trace.events[1].timestamp_ms, 1500);
         assert_eq!(trace.events[1].duration_ms, 2750);
-        assert_eq!(trace.events[1].caption.as_deref(), Some("click: Add"));
+        assert_eq!(trace.events[1].caption.as_deref(), Some("Click Add."));
         assert_eq!(trace.events[1].bbox.unwrap().width, 40);
-        assert_eq!(trace.events[2].caption.as_deref(), Some("resize window"));
+        assert_eq!(
+            trace.events[2].caption.as_deref(),
+            Some("Resize the window.")
+        );
+        assert_eq!(
+            trace.events[3].caption.as_deref(),
+            Some("Press Escape. The dialog closes.")
+        );
         // very short steps still get a readable caption window
         assert_eq!(trace.events[2].duration_ms, MIN_CAPTION_MS);
 
         let vtt = render_vtt(&trace);
         assert!(vtt.contains("00:00:00.200 --> 00:00:01.500\nOpen the app"));
-        assert!(vtt.contains("00:00:01.500 --> 00:00:04.250\nclick: Add"));
+        assert!(vtt.contains("00:00:01.500 --> 00:00:04.250\nClick Add."));
         let srt = render_srt(&trace);
-        assert!(srt.contains("2\n00:00:01,500 --> 00:00:04,250\nclick: Add"));
+        assert!(srt.contains("2\n00:00:01,500 --> 00:00:04,250\nClick Add."));
         let chapters = render_youtube_chapters(&scenario(), &trace);
-        assert!(chapters.contains("00:01 Step 2: click: Add"));
+        assert!(chapters.contains("00:01 Step 2: Click Add."));
     }
 
     #[test]

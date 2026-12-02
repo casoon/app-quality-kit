@@ -60,8 +60,10 @@ Written to `.aqk/runs/<run-id>/video/<scenario>/`:
 | `video-object.json` | schema.org `VideoObject` |
 | `tutorial.mp4`, `thumbnail.png` | FFmpeg transcode of the recording, when FFmpeg is installed |
 
-Captions use the step's `caption` or are derived from action and target; none is shorter than
-0.5 seconds.
+Captions use the step's `caption`. Without one, the caption is a short sentence built from the
+action and target, followed by the step's `expect.description`, for example
+`Press Escape. The dialog closes.` Typed values never appear in a caption; only key names and
+navigation paths do. No caption is shorter than 0.5 seconds.
 
 ## Composition with HyperFrames
 
