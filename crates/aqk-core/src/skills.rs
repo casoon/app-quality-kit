@@ -32,7 +32,12 @@ impl AgentTarget {
     }
 }
 
+/// Kit directory on disk (`AQK_HOME`, checkout above cwd or binary). `AQK_EMBEDDED_ONLY=1`
+/// turns the lookup off so only the embedded kit is used (see `kit::resolve_kit_root`).
 pub fn find_kit_root() -> Option<PathBuf> {
+    if std::env::var("AQK_EMBEDDED_ONLY").is_ok_and(|v| v == "1") {
+        return None;
+    }
     if let Ok(env_root) = std::env::var("AQK_HOME") {
         let p = PathBuf::from(env_root);
         if p.join("skills").is_dir() {

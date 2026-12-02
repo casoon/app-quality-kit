@@ -158,16 +158,16 @@ aqk release check`;
     title="What AQK does not do yet"
     items={[
       '**Automated execution is a preview.** The WebdriverIO and Playwright bridges receive the scenario, but record every step as not_checked until live execution lands.',
-      '**The kit is a directory, not a single binary.** aqk reads skills, schemas, workflows and scenarios from a checkout of this repository (AQK_HOME).',
+      '**Automated runs need a checkout.** The binary embeds skills, schemas, workflows and scenarios, but the Node adapters for automated runs stay in the repository (AQK_HOME).',
       '**Agent reviews run in your agent.** aqk review --agent prints the skill, procedure and schemas to hand over; the agent writes the run.',
     ]}
   />
 
   <Quickstart
-    lead="Install the CLI from a checkout, point AQK_HOME at it, then run these in the app you want to review."
+    lead="Download the binary, install the skills, then run these in the app you want to review."
     steps={[
-      'Clone the repository and run <code>cargo install --path crates/aqk-cli</code>.',
-      'Set <code>AQK_HOME</code> to the checkout.',
+      'Download <code>aqk</code> from the latest GitHub release (or build it with <code>cargo install --path crates/aqk-cli</code>).',
+      'Install the skills with <code>aqk install --agent claude</code> or <code>--agent codex</code>.',
       'In your app: initialize, check the environment, review, report, gate.',
     ]}
   >

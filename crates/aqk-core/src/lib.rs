@@ -1,5 +1,6 @@
 pub mod automated;
 pub mod doctor;
+pub mod kit;
 pub mod models;
 pub mod project;
 pub mod runs;

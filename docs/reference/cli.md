@@ -5,7 +5,7 @@ order: 1
 ---
 
 `aqk` without a command opens the interactive menu. All commands work in the current directory
-(the project) and read the kit from `AQK_HOME`.
+(the project) and read the kit from `AQK_HOME` or, without it, from the copy embedded in the binary.
 
 | Command | Purpose |
 | --- | --- |
@@ -35,7 +35,8 @@ runs, with one `warning: Skipping invalid run <file>: <reason>` on stderr per fi
 
 | Variable | Meaning |
 | --- | --- |
-| `AQK_HOME` | path to the kit (a checkout of this repository) |
+| `AQK_HOME` | path to a kit directory (a checkout of this repository); overrides the embedded kit |
+| `AQK_EMBEDDED_ONLY` | `1` ignores every kit directory on disk and uses the embedded kit only |
 
 ## Help output
 

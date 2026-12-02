@@ -1,20 +1,47 @@
 ---
 title: Installation
-description: Install the aqk CLI from a checkout and tell it where the kit lives.
+description: Install the aqk binary from a release, or build it from source.
 order: 1
 ---
 
-AQK has two parts: the `aqk` binary and the kit directory with `skills/`, `schemas/`,
-`workflows/`, `scenarios/` and `adapters/`. The binary reads the kit at run time, so you keep a
-checkout of the repository.
+`aqk` is one binary. It carries the skills, schemas, workflows and scenarios, so a downloaded
+binary works without a checkout of the repository.
 
 ## Requirements
 
-- Rust 1.88 or newer to build the CLI.
+- None for the release binary.
+- Rust 1.88 or newer if you build from source.
 - Optional, reported by `aqk doctor` as `not_checked` when missing: Node.js and npm (adapters),
   FFmpeg and HyperFrames (video), `gh` (issue export), Codex or Claude Code (agent reviews).
 
-## Install
+## Install from a release
+
+Download the archive for your platform from the
+[latest release](https://github.com/casoon/app-quality-kit/releases/latest):
+
+| Platform | Archive |
+|---|---|
+| macOS, Apple silicon | `aqk-vX.Y.Z-aarch64-apple-darwin.tar.gz` |
+| macOS, Intel | `aqk-vX.Y.Z-x86_64-apple-darwin.tar.gz` |
+| Linux x86_64 (static) | `aqk-vX.Y.Z-x86_64-unknown-linux-musl.tar.gz` |
+| Windows x86_64 | `aqk-vX.Y.Z-x86_64-pc-windows-msvc.zip` |
+
+Unpack it and put `aqk` on your `PATH`.
+
+### Verify the download
+
+Official binaries come only from the GitHub releases of `casoon/app-quality-kit`, built there by
+the release workflow, never on a developer machine. To verify a download by hand, check the hash
+and the signed build provenance:
+
+```sh
+shasum -a 256 -c aqk-vX.Y.Z-<target>.tar.gz.sha256
+gh attestation verify aqk-vX.Y.Z-<target>.tar.gz --repo casoon/app-quality-kit
+```
+
+`SHA256SUMS` in the release lists all archives.
+
+## Build from source
 
 ```sh
 git clone https://github.com/casoon/app-quality-kit
@@ -22,15 +49,35 @@ cd app-quality-kit
 cargo install --path crates/aqk-cli
 ```
 
-## Point aqk at the kit
+The skills, schemas, workflows and scenarios are embedded at build time.
+
+## Install the skills
+
+In the project you want to review, or with `--global` for all projects:
+
+```sh
+aqk install --agent claude   # .claude/skills/aqk-*
+aqk install --agent codex    # .agents/skills/aqk-*
+```
+
+## Kit directory and what still needs the repository
+
+The embedded kit is written once to a cache directory (`$XDG_CACHE_HOME/aqk`, else
+`~/.cache/aqk`, on Windows `%LOCALAPPDATA%\aqk`) when a command needs files on disk.
+
+A kit directory on disk takes precedence, so edits to skills take effect without rebuilding:
 
 ```sh
 export AQK_HOME=/path/to/app-quality-kit
 ```
 
-Without `AQK_HOME`, `aqk` looks for a directory with `skills/` and `schemas/` above the current
-directory and above the binary. Put the `export` into your shell profile so it works in every
-project.
+Without `AQK_HOME`, `aqk` also looks for a directory with `skills/` and `schemas/` above the
+current directory and above the binary. Set `AQK_EMBEDDED_ONLY=1` to ignore all of these and use
+the embedded kit only.
+
+Not embedded: `adapters/` (Node code with its own `node_modules`). Automated scenario runs
+(`aqk scenario run --automated`) need a checkout of the
+repository, pointed to by `AQK_HOME`.
 
 Check the setup in any project:
 
