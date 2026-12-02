@@ -48,6 +48,11 @@
     "title": { "type": "string", "minLength": 1 },
     "scenario": { "type": "string" },
     "skill": { "type": "string" },
+    "check": {
+      "type": "string",
+      "minLength": 1,
+      "description": "ID of the run check this finding belongs to."
+    },
     "step": { "type": "integer", "minimum": 1 },
     "platform": {
       "type": "string",

@@ -8,6 +8,7 @@ order: 4
 
 ```sh
 aqk report latest                 # report.md, report.html, report.json
+aqk report <run-id>               # the same for a specific run
 aqk report latest --format html   # md | html | json | all
 aqk report latest --compare       # also compare with the previous run
 ```

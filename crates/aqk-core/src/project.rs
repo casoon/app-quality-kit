@@ -219,23 +219,53 @@ pub fn save_run(project_root: &Path, run: &RunRecord) -> Result<PathBuf> {
     Ok(run_file)
 }
 
-pub fn list_runs(project_root: &Path) -> Result<Vec<(PathBuf, RunRecord)>> {
+/// Loads all runs, newest first. Run files that are not valid JSON, fail
+/// `run.schema.json` or do not match the run model are skipped and reported as
+/// one warning per file instead of disappearing silently.
+pub fn list_runs_with_warnings(
+    project_root: &Path,
+) -> Result<(Vec<(PathBuf, RunRecord)>, Vec<String>)> {
     let runs_dir = project_root.join(AQK_DIR).join("runs");
-    if !runs_dir.is_dir() {
-        return Ok(Vec::new());
-    }
     let mut runs = Vec::new();
-    for entry in fs::read_dir(runs_dir)? {
-        let entry = entry?;
-        let run_file = entry.path().join("run.json");
-        if run_file.is_file() {
-            let raw = fs::read_to_string(&run_file)?;
-            if let Ok(record) = serde_json::from_str::<RunRecord>(&raw) {
-                runs.push((run_file, record));
-            }
+    let mut warnings = Vec::new();
+    if !runs_dir.is_dir() {
+        return Ok((runs, warnings));
+    }
+    let mut dirs: Vec<PathBuf> = fs::read_dir(runs_dir)?
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .collect();
+    dirs.sort();
+    for dir in dirs {
+        let run_file = dir.join("run.json");
+        if !run_file.is_file() {
+            continue;
+        }
+        let loaded = fs::read_to_string(&run_file)
+            .map_err(anyhow::Error::from)
+            .and_then(|raw| Ok(serde_json::from_str::<serde_json::Value>(&raw)?))
+            .and_then(|value| {
+                crate::schema::validate_value(SchemaKind::Run, &value)?;
+                Ok(serde_json::from_value::<RunRecord>(value)?)
+            });
+        match loaded {
+            Ok(record) => runs.push((run_file, record)),
+            Err(err) => warnings.push(format!(
+                "Skipping invalid run {}: {}",
+                run_file.display(),
+                err.to_string().replace('\n', " ")
+            )),
         }
     }
     runs.sort_by_key(|a| std::cmp::Reverse(a.1.started_at));
+    Ok((runs, warnings))
+}
+
+/// Like [`list_runs_with_warnings`], printing the warnings to stderr.
+pub fn list_runs(project_root: &Path) -> Result<Vec<(PathBuf, RunRecord)>> {
+    let (runs, warnings) = list_runs_with_warnings(project_root)?;
+    for w in warnings {
+        eprintln!("warning: {w}");
+    }
     Ok(runs)
 }
 

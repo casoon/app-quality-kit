@@ -91,6 +91,8 @@ pub struct Finding {
     pub scenario: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub skill: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub check: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub step: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -153,6 +155,8 @@ pub struct RunRecord {
     pub mode: ExecutionMode,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub workflow: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retest_of: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub skill: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]

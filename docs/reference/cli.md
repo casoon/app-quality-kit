@@ -16,11 +16,20 @@ order: 1
 | `aqk review <skill> [--manual\|--agent]` | guided checklist (default) or the hand-over for an agent |
 | `aqk scenario run <id> [--guided\|--automated] [--driver webdriverio\|playwright]` | guided (default) or automated preview run |
 | `aqk workflow list` | list workflow profiles |
-| `aqk workflow run <id>` | show the steps of a workflow and how to run each |
+| `aqk workflow run <id>` | show the steps of a workflow and how to run each, and create a run for it (same as `aqk run new`) |
+| `aqk run new --workflow <id> [--mode M]` | create a run: one `not_checked` check per checklist item of the workflow's skills |
+| `aqk run check <run-id> <check-id> passed\|failed\|not_checked\|na [--note T] [--evidence PATH]` | record the outcome of one check |
+| `aqk run finding add <run-id> --severity S --title T --expected E --observed O [--skill SKILL] [--check CHECK-ID] [--evidence PATH] [--recommendation T]` | add an open finding with the next free `AQK-NNNN` id |
+| `aqk run validate <run-id>` | validate `run.json` against `run.schema.json` |
+| `aqk run retest <run-id>` | create a `regression` run with the failed checks and open findings of a run, referencing it as `retest_of` |
 | `aqk video create <scenario> [--recording FILE]` | build the tutorial bundle from the latest passing run |
-| `aqk report latest [--format md\|html\|json\|all] [--compare]` | write reports for the latest run |
-| `aqk release check [--require-all-checked]` | evaluate the release gate; exit 1 unless `READY` |
+| `aqk report [<run-id>] [--format md\|html\|json\|all] [--compare]` | write reports for a run (default: the latest) |
+| `aqk report latest [--format md\|html\|json\|all] [--compare]` | same, always for the latest run |
+| `aqk release check [--require-all-checked]` | evaluate the release gate of the latest run, using the blocking rule of the run's workflow; exit 1 unless `READY` |
 | `aqk issues export --repo OWNER/NAME --approve` | create GitHub Issues for confirmed findings |
+
+Runs that are not valid JSON or fail `run.schema.json` are skipped by every command that lists
+runs, with one `warning: Skipping invalid run <file>: <reason>` on stderr per file.
 
 ## Environment
 
@@ -44,7 +53,8 @@ Commands:
   scenario  Run a scenario in guided or automated (preview) mode
   workflow  List or run YAML workflow profiles
   video     Generate tutorial video artifacts from a verified passing scenario run
-  report    Render quality reports and compare runs
+  run       Create, fill in and validate runs (for agents and scripts)
+  report    Render quality reports for a run (`aqk report <run-id>`) or the latest one, and compare runs
   release   Evaluate release readiness gate from the latest run
   issues    Export confirmed findings to GitHub Issues (approval required)
   help      Print this message or the help of the given subcommand(s)

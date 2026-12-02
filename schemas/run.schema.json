@@ -16,6 +16,11 @@
       "enum": ["manual", "guided", "agent", "automated", "hybrid"]
     },
     "workflow": { "type": "string" },
+    "retest_of": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Run ID of the run this retest was derived from."
+    },
     "skill": { "type": "string" },
     "scenario": { "type": "string" },
     "platform": { "type": "string" },

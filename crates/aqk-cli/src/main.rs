@@ -2,11 +2,15 @@ use anyhow::{Context, Result, bail};
 use aqk_core::automated::{AutomatedDriver, run_automated_scenario};
 use aqk_core::doctor::{DiagnosticStatus, run_doctor};
 use aqk_core::models::{
-    CheckOutcome, CheckResult, ExecutionMode, Finding, FindingStatus, RunRecord, Severity,
+    CheckOutcome, CheckResult, ExecutionMode, Finding, FindingStatus, RunRecord, Severity, Workflow,
 };
 use aqk_core::project::{
     current_platform, git_commit_short, init_project, list_runs, list_workflows, load_latest_run,
     load_project, load_scenario, load_workflow, resolve_fixture_template, save_run,
+};
+use aqk_core::runs::{
+    NewFinding, add_finding, build_retest_run, build_workflow_run, load_run, set_check,
+    skill_category,
 };
 use aqk_core::skills::{
     AgentTarget, InstallScope, find_kit_root, install_skills_scoped, list_skills, parse_checklist,
@@ -88,10 +92,23 @@ enum Commands {
         #[command(subcommand)]
         action: VideoAction,
     },
-    /// Render quality reports and compare runs
-    Report {
+    /// Create, fill in and validate runs (for agents and scripts)
+    Run {
         #[command(subcommand)]
-        action: ReportAction,
+        action: RunAction,
+    },
+    /// Render quality reports for a run (`aqk report <run-id>`) or the latest one, and compare runs
+    #[command(args_conflicts_with_subcommands = true)]
+    Report {
+        /// Run ID to report on (default: the latest run)
+        run_id: Option<String>,
+        #[arg(long, value_enum, default_value = "all")]
+        format: ReportFormat,
+        /// Compare against the previous run if available
+        #[arg(long)]
+        compare: bool,
+        #[command(subcommand)]
+        action: Option<ReportAction>,
     },
     /// Evaluate release readiness gate from the latest run
     Release {
@@ -141,8 +158,126 @@ enum DriverArg {
 enum WorkflowAction {
     /// List all available workflow profiles
     List,
-    /// Show the steps of a workflow profile and how to run each one
+    /// Create a run for a workflow profile and show its steps and how to run each one
     Run { workflow: String },
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum ModeArg {
+    Manual,
+    Guided,
+    Agent,
+    Automated,
+    Hybrid,
+}
+
+impl From<ModeArg> for ExecutionMode {
+    fn from(m: ModeArg) -> Self {
+        match m {
+            ModeArg::Manual => Self::Manual,
+            ModeArg::Guided => Self::Guided,
+            ModeArg::Agent => Self::Agent,
+            ModeArg::Automated => Self::Automated,
+            ModeArg::Hybrid => Self::Hybrid,
+        }
+    }
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum OutcomeArg {
+    Passed,
+    Failed,
+    #[value(name = "not_checked")]
+    NotChecked,
+    Na,
+}
+
+impl From<OutcomeArg> for CheckOutcome {
+    fn from(o: OutcomeArg) -> Self {
+        match o {
+            OutcomeArg::Passed => Self::Passed,
+            OutcomeArg::Failed => Self::Failed,
+            OutcomeArg::NotChecked => Self::NotChecked,
+            OutcomeArg::Na => Self::Na,
+        }
+    }
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum SeverityArg {
+    Critical,
+    Major,
+    Minor,
+    Improvement,
+}
+
+impl From<SeverityArg> for Severity {
+    fn from(s: SeverityArg) -> Self {
+        match s {
+            SeverityArg::Critical => Self::Critical,
+            SeverityArg::Major => Self::Major,
+            SeverityArg::Minor => Self::Minor,
+            SeverityArg::Improvement => Self::Improvement,
+        }
+    }
+}
+
+#[derive(Subcommand)]
+enum RunAction {
+    /// Create a run from a workflow: one `not_checked` check per checklist item of its skills
+    New {
+        #[arg(long)]
+        workflow: String,
+        /// Execution mode (default: the workflow's default mode)
+        #[arg(long, value_enum)]
+        mode: Option<ModeArg>,
+    },
+    /// Record the outcome of one check
+    Check {
+        run_id: String,
+        check_id: String,
+        #[arg(value_enum)]
+        outcome: OutcomeArg,
+        #[arg(long)]
+        note: Option<String>,
+        #[arg(long)]
+        evidence: Option<String>,
+    },
+    /// Add findings to a run
+    Finding {
+        #[command(subcommand)]
+        action: RunFindingAction,
+    },
+    /// Validate a saved run against run.schema.json
+    Validate { run_id: String },
+    /// Create a `regression` run from the failed checks and open findings of a run
+    Retest { run_id: String },
+}
+
+#[derive(Subcommand)]
+enum RunFindingAction {
+    /// Add an open finding; the next free AQK-NNNN id is assigned
+    Add {
+        run_id: String,
+        #[arg(long, value_enum)]
+        severity: SeverityArg,
+        #[arg(long)]
+        title: String,
+        #[arg(long)]
+        expected: String,
+        #[arg(long)]
+        observed: String,
+        /// Skill the finding belongs to (name or shorthand)
+        #[arg(long)]
+        skill: Option<String>,
+        /// ID of the check this finding belongs to
+        #[arg(long)]
+        check: Option<String>,
+        #[arg(long)]
+        evidence: Option<String>,
+        #[arg(long)]
+        recommendation: Option<String>,
+    },
 }
 
 #[derive(Subcommand)]
@@ -329,9 +464,9 @@ fn main() -> Result<()> {
                         );
                     }
                     println!(
-                        "\nRun individual steps with `aqk review <skill> --manual|--agent` or `aqk scenario run <id>`."
+                        "\nRun individual steps with `aqk review <skill> --manual|--agent` or `aqk scenario run <id>`.\n"
                     );
-                    Ok(())
+                    create_workflow_run(&kit_root, &cwd, &wf, None)
                 }
             }
         }
@@ -358,59 +493,17 @@ fn main() -> Result<()> {
                 Ok(())
             }
         },
-        Some(Commands::Report { action }) => match action {
-            ReportAction::Latest { format, compare } => {
-                let runs = list_runs(&cwd)?;
-                let (run_path, latest) = runs.first().context("No runs found in .aqk/runs/.")?;
-                let run_dir = run_path.parent().unwrap_or(&cwd);
-
-                match format {
-                    ReportFormat::Md => {
-                        let md = render_markdown(latest, false);
-                        let p = run_dir.join("report.md");
-                        fs::write(&p, &md)?;
-                        println!("{md}\nSaved: {}", p.display());
-                    }
-                    ReportFormat::Html => {
-                        let html = render_html(latest, false);
-                        let p = run_dir.join("report.html");
-                        fs::write(&p, &html)?;
-                        println!("HTML report saved to {}", p.display());
-                    }
-                    ReportFormat::Json => {
-                        let js = render_json(latest, false)?;
-                        let p = run_dir.join("report.json");
-                        fs::write(&p, &js)?;
-                        println!("{js}\nSaved: {}", p.display());
-                    }
-                    ReportFormat::All => {
-                        let md = render_markdown(latest, false);
-                        let html = render_html(latest, false);
-                        let js = render_json(latest, false)?;
-                        fs::write(run_dir.join("report.md"), &md)?;
-                        fs::write(run_dir.join("report.html"), &html)?;
-                        fs::write(run_dir.join("report.json"), &js)?;
-                        println!(
-                            "Generated report.md, report.html, and report.json in {}",
-                            run_dir.display()
-                        );
-                    }
-                }
-
-                if compare && runs.len() >= 2 {
-                    let cmp = compare_runs(&runs[1].1, latest);
-                    println!(
-                        "\nRun comparison ({} -> {}):",
-                        cmp.previous_run_id, cmp.current_run_id
-                    );
-                    if let Some(delta) = cmp.pass_rate_delta {
-                        println!("  Pass rate delta: {delta:+.1}%");
-                    }
-                    println!("  New findings:      {:?}", cmp.new_findings);
-                    println!("  Resolved findings: {:?}", cmp.resolved_findings);
-                }
-                Ok(())
+        Some(Commands::Run { action }) => cmd_run(&cwd, action),
+        Some(Commands::Report {
+            run_id,
+            format,
+            compare,
+            action,
+        }) => match action {
+            Some(ReportAction::Latest { format, compare }) => {
+                cmd_report(&cwd, None, format, compare)
             }
+            None => cmd_report(&cwd, run_id.as_deref(), format, compare),
         },
         Some(Commands::Release { action }) => match action {
             ReleaseAction::Check {
@@ -459,6 +552,70 @@ fn require_kit_root() -> Result<PathBuf> {
     find_kit_root().context(
         "Could not locate AQK root directory (containing skills/ and schemas/). Set AQK_HOME.",
     )
+}
+
+fn cmd_report(cwd: &Path, run_id: Option<&str>, format: ReportFormat, compare: bool) -> Result<()> {
+    let runs = list_runs(cwd)?;
+    let index = match run_id {
+        Some(id) => runs
+            .iter()
+            .position(|(_, r)| r.run_id == id)
+            .with_context(|| format!("Run '{id}' not found or invalid in .aqk/runs/."))?,
+        None => {
+            if runs.is_empty() {
+                bail!("No runs found in .aqk/runs/.");
+            }
+            0
+        }
+    };
+    let (run_path, latest) = &runs[index];
+    let run_dir = run_path.parent().unwrap_or(cwd);
+    match format {
+        ReportFormat::Md => {
+            let md = render_markdown(latest, false);
+            let p = run_dir.join("report.md");
+            fs::write(&p, &md)?;
+            println!("{md}\nSaved: {}", p.display());
+        }
+        ReportFormat::Html => {
+            let html = render_html(latest, false);
+            let p = run_dir.join("report.html");
+            fs::write(&p, &html)?;
+            println!("HTML report saved to {}", p.display());
+        }
+        ReportFormat::Json => {
+            let js = render_json(latest, false)?;
+            let p = run_dir.join("report.json");
+            fs::write(&p, &js)?;
+            println!("{js}\nSaved: {}", p.display());
+        }
+        ReportFormat::All => {
+            let md = render_markdown(latest, false);
+            let html = render_html(latest, false);
+            let js = render_json(latest, false)?;
+            fs::write(run_dir.join("report.md"), &md)?;
+            fs::write(run_dir.join("report.html"), &html)?;
+            fs::write(run_dir.join("report.json"), &js)?;
+            println!(
+                "Generated report.md, report.html, and report.json in {}",
+                run_dir.display()
+            );
+        }
+    }
+
+    if compare && runs.len() > index + 1 {
+        let cmp = compare_runs(&runs[index + 1].1, latest);
+        println!(
+            "\nRun comparison ({} -> {}):",
+            cmp.previous_run_id, cmp.current_run_id
+        );
+        if let Some(delta) = cmp.pass_rate_delta {
+            println!("  Pass rate delta: {delta:+.1}%");
+        }
+        println!("  New findings:      {:?}", cmp.new_findings);
+        println!("  Resolved findings: {:?}", cmp.resolved_findings);
+    }
+    Ok(())
 }
 
 fn cmd_doctor(cwd: &Path) -> Result<()> {
@@ -652,12 +809,13 @@ fn cmd_review_manual(kit_root: &Path, cwd: &Path, skill_query: &str) -> Result<(
 
             findings.push(Finding {
                 id: format!("AQK-{finding_seq:04}"),
-                category: skill_to_category(&skill.name).to_string(),
+                category: skill_category(&skill.name).to_string(),
                 severity,
                 status: FindingStatus::Open,
                 title: item.title.clone(),
                 scenario: None,
                 skill: Some(skill.name.clone()),
+                check: None,
                 step: None,
                 platform: Some(current_platform().to_string()),
                 source: Some(ExecutionMode::Manual),
@@ -678,7 +836,7 @@ fn cmd_review_manual(kit_root: &Path, cwd: &Path, skill_query: &str) -> Result<(
 
         checks.push(CheckResult {
             id: item.id.clone(),
-            category: skill_to_category(&skill.name).to_string(),
+            category: skill_category(&skill.name).to_string(),
             title: item.title.clone(),
             outcome,
             note: if note.trim().is_empty() {
@@ -704,6 +862,7 @@ fn cmd_review_manual(kit_root: &Path, cwd: &Path, skill_query: &str) -> Result<(
         finished_at: Some(Utc::now()),
         mode: ExecutionMode::Manual,
         workflow: None,
+        retest_of: None,
         skill: Some(skill.name),
         scenario: None,
         platform: Some(current_platform().to_string()),
@@ -813,6 +972,7 @@ fn cmd_scenario_guided(cwd: &Path, kit_root: Option<&Path>, scenario_id: &str) -
                 title: format!("Scenario '{}' failed at step {step_num}", scenario.id),
                 scenario: Some(scenario.id.clone()),
                 skill: Some("aqk-user-journey-testing".to_string()),
+                check: None,
                 step: Some(step_num as u32),
                 platform: Some(current_platform().to_string()),
                 source: Some(ExecutionMode::Guided),
@@ -857,6 +1017,7 @@ fn cmd_scenario_guided(cwd: &Path, kit_root: Option<&Path>, scenario_id: &str) -
         finished_at: Some(Utc::now()),
         mode: ExecutionMode::Guided,
         workflow: None,
+        retest_of: None,
         skill: Some("aqk-user-journey-testing".to_string()),
         scenario: Some(scenario.id),
         platform: Some(current_platform().to_string()),
@@ -874,24 +1035,114 @@ fn cmd_scenario_guided(cwd: &Path, kit_root: Option<&Path>, scenario_id: &str) -
     Ok(())
 }
 
-fn skill_to_category(skill_name: &str) -> &'static str {
-    if skill_name.contains("usability") || skill_name.contains("first-time") {
-        "usability"
-    } else if skill_name.contains("visual") {
-        "visual"
-    } else if skill_name.contains("accessibility") {
-        "accessibility"
-    } else if skill_name.contains("keyboard") {
-        "keyboard"
-    } else if skill_name.contains("data-integrity") {
-        "data_integrity"
-    } else if skill_name.contains("error-handling") {
-        "error_handling"
-    } else if skill_name.contains("performance") {
-        "performance"
-    } else if skill_name.contains("cross-platform") {
-        "cross_platform"
-    } else {
-        "functional"
+fn cmd_run(cwd: &Path, action: RunAction) -> Result<()> {
+    match action {
+        RunAction::New { workflow, mode } => {
+            let kit_root = require_kit_root()?;
+            let wf = load_workflow(&kit_root, cwd, &workflow)?;
+            create_workflow_run(&kit_root, cwd, &wf, mode.map(Into::into))
+        }
+        RunAction::Check {
+            run_id,
+            check_id,
+            outcome,
+            note,
+            evidence,
+        } => {
+            let (_, mut run) = load_run(cwd, &run_id)?;
+            set_check(&mut run, &check_id, outcome.into(), note, evidence)?;
+            save_run(cwd, &run)?;
+            println!(
+                "{}: {} -> {} ({} passed, {} failed, {} not_checked)",
+                run.run_id,
+                check_id,
+                CheckOutcome::from(outcome),
+                run.passed_checks(),
+                run.failed_checks(),
+                run.not_checked()
+            );
+            Ok(())
+        }
+        RunAction::Finding {
+            action:
+                RunFindingAction::Add {
+                    run_id,
+                    severity,
+                    title,
+                    expected,
+                    observed,
+                    skill,
+                    check,
+                    evidence,
+                    recommendation,
+                },
+        } => {
+            let (_, mut run) = load_run(cwd, &run_id)?;
+            let id = add_finding(
+                find_kit_root().as_deref(),
+                &mut run,
+                NewFinding {
+                    severity: severity.into(),
+                    title,
+                    expected,
+                    observed,
+                    skill,
+                    check,
+                    evidence,
+                    recommendation,
+                },
+            )?;
+            save_run(cwd, &run)?;
+            println!("{}: added finding {id}", run.run_id);
+            Ok(())
+        }
+        RunAction::Validate { run_id } => {
+            let (path, run) = load_run(cwd, &run_id)?;
+            println!(
+                "{} is valid ({} checks, {} findings): {}",
+                run.run_id,
+                run.checks.len(),
+                run.findings.len(),
+                relative(&path, cwd).display()
+            );
+            Ok(())
+        }
+        RunAction::Retest { run_id } => {
+            let (_, source) = load_run(cwd, &run_id)?;
+            let mut run = build_retest_run(&source)?;
+            run.git_commit = git_commit_short(cwd);
+            let saved = save_run(cwd, &run)?;
+            println!(
+                "Created retest run {} of {} (workflow regression): {} check(s), {} open finding(s).",
+                run.run_id,
+                source.run_id,
+                run.checks.len(),
+                run.findings.len()
+            );
+            println!("  saved to {}", relative(&saved, cwd).display());
+            Ok(())
+        }
     }
+}
+
+fn create_workflow_run(
+    kit_root: &Path,
+    cwd: &Path,
+    wf: &Workflow,
+    mode: Option<ExecutionMode>,
+) -> Result<()> {
+    let run = build_workflow_run(kit_root, cwd, wf, mode)?;
+    let saved = save_run(cwd, &run)?;
+    println!(
+        "Created run {} (workflow {}, {} checks, all not_checked).",
+        run.run_id,
+        wf.id,
+        run.checks.len()
+    );
+    println!("  saved to {}", relative(&saved, cwd).display());
+    println!(
+        "Record results with `aqk run check {} <check-id> passed|failed|not_checked|na`.",
+        run.run_id
+    );
+    Ok(())
 }
