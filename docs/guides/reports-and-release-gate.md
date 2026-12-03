@@ -17,6 +17,8 @@ Reports are written next to the latest run in `.aqk/runs/<run-id>/`. They show p
 not checked and N/A per category, and every finding with severity, expected and observed
 behaviour, evidence and recommendation.
 
+**Report language.** Reports follow `review.language` in `.aqk/project.yaml`. English (`en`) and German (`de`, also `de-AT` and other regional variants) are available; any other language falls back to English and `aqk report` prints a note. Headings, labels, table headers, severity and outcome names and the release reason are translated, and the HTML `lang` attribute follows. Dates stay ISO, JSON field names stay English (the JSON gains a `language` field), and text you wrote yourself, such as finding titles and notes, is not translated. The output of `aqk release check` is always English.
+
 **Pass rates count executed checks only** (`passed / (passed + failed)`). A category in which
 nothing was executed shows *not checked* instead of a percentage.
 

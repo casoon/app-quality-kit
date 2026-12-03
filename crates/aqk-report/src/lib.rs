@@ -1,3 +1,7 @@
+mod i18n;
+
+pub use i18n::Lang;
+
 use anyhow::{Result, bail};
 use aqk_core::models::{
     CheckOutcome, Finding, FindingStatus, RunRecord, Severity, WorkflowReleaseGate,
@@ -88,6 +92,16 @@ pub fn evaluate_release_with_gate(
     gate: &WorkflowReleaseGate,
     require_all_checked: bool,
 ) -> ReleaseEvaluation {
+    evaluate_release_lang(run, gate, require_all_checked, Lang::En)
+}
+
+/// Like [`evaluate_release_with_gate`], with the reason text in `lang`.
+pub fn evaluate_release_lang(
+    run: &RunRecord,
+    gate: &WorkflowReleaseGate,
+    require_all_checked: bool,
+    lang: Lang,
+) -> ReleaseEvaluation {
     let require_all_checked = require_all_checked || gate.require_all_checked;
     let mut open_critical = 0;
     let mut open_major = 0;
@@ -134,7 +148,7 @@ pub fn evaluate_release_with_gate(
         .filter(|(sev, n)| *n > 0 && gate.block_on.contains(sev))
         .map(|(sev, n)| {
             let st: Vec<&str> = statuses[sev.priority_code()].iter().copied().collect();
-            format!("{n} {sev} finding(s) not retested ({})", st.join(", "))
+            lang.reason_finding_part(*n, *sev, &st)
         })
         .collect();
     let mut labels: Vec<&str> = gate.block_on.iter().map(|s| s.priority_code()).collect();
@@ -154,17 +168,17 @@ pub fn evaluate_release_with_gate(
     if !reasons.is_empty() {
         make(
             ReleaseStatus::Blocked,
-            format!("Release blocked: {}", reasons.join(", ")),
+            lang.reason_blocked_findings(&reasons),
         )
     } else if uncovered_failed_checks > 0 {
         make(
             ReleaseStatus::Blocked,
-            format!("Release blocked: {uncovered_failed_checks} failed check(s) in run"),
+            lang.reason_failed_checks(uncovered_failed_checks),
         )
     } else if require_all_checked && not_checked_count > 0 {
         make(
             ReleaseStatus::Incomplete,
-            format!("Release incomplete: {not_checked_count} check(s) marked not_checked"),
+            lang.reason_not_checked(not_checked_count),
         )
     } else if let Some(min) = gate.min_checked.filter(|_| !require_all_checked)
         && !run.checks.is_empty()
@@ -172,33 +186,21 @@ pub fn evaluate_release_with_gate(
     {
         make(
             ReleaseStatus::Incomplete,
-            format!(
-                "Release incomplete: {} of {} check(s) evaluated; the workflow requires at least {:.0}%",
+            lang.reason_min_checked(
                 run.checks.len() - not_checked_count,
                 run.checks.len(),
-                min * 100.0
+                min * 100.0,
             ),
         )
     } else if run.passed_checks() == 0 {
-        make(
-            ReleaseStatus::Incomplete,
-            "Release incomplete: zero checks were executed".to_string(),
-        )
+        make(ReleaseStatus::Incomplete, lang.reason_zero_executed())
     } else if run.failed_checks() > 0 {
         make(
             ReleaseStatus::Ready,
-            format!(
-                "Release ready: no unretested {labels} findings; {} failed check(s) are tied to non-blocking findings.",
-                run.failed_checks()
-            ),
+            lang.reason_ready_with_failed(&labels, run.failed_checks()),
         )
     } else {
-        make(
-            ReleaseStatus::Ready,
-            format!(
-                "Release ready: no unretested {labels} findings and all executed checks passed."
-            ),
-        )
+        make(ReleaseStatus::Ready, lang.reason_ready(&labels))
     }
 }
 
@@ -220,6 +222,16 @@ pub fn summarize_run_with_gate(
     run: &RunRecord,
     gate: &WorkflowReleaseGate,
     require_all_checked: bool,
+) -> QualitySummary {
+    summarize_run_lang(run, gate, require_all_checked, Lang::En)
+}
+
+/// Like [`summarize_run_with_gate`], with the release reason in `lang`.
+pub fn summarize_run_lang(
+    run: &RunRecord,
+    gate: &WorkflowReleaseGate,
+    require_all_checked: bool,
+    lang: Lang,
 ) -> QualitySummary {
     let mut by_cat: BTreeMap<String, (usize, usize, usize, usize)> = BTreeMap::new();
     let mut total_passed = 0;
@@ -276,7 +288,7 @@ pub fn summarize_run_with_gate(
         None
     };
 
-    let release = evaluate_release_with_gate(run, gate, require_all_checked);
+    let release = evaluate_release_lang(run, gate, require_all_checked, lang);
 
     QualitySummary {
         run_id: run.run_id.clone(),
@@ -359,45 +371,84 @@ pub fn render_markdown_with_gate(
     gate: &WorkflowReleaseGate,
     require_all_checked: bool,
 ) -> String {
-    let summary = summarize_run_with_gate(run, gate, require_all_checked);
+    render_markdown_lang(run, gate, require_all_checked, Lang::En)
+}
+
+pub fn render_markdown_lang(
+    run: &RunRecord,
+    gate: &WorkflowReleaseGate,
+    require_all_checked: bool,
+    lang: Lang,
+) -> String {
+    let summary = summarize_run_lang(run, gate, require_all_checked, lang);
     let mut md = String::new();
-    md.push_str(&format!("# Quality Report — {}\n\n", summary.project));
     md.push_str(&format!(
-        "- **Run ID:** `{}`\n- **Mode:** `{}`\n- **Commit:** `{}`\n- **Release Status:** **{}** — {}\n\n",
+        "# {} — {}\n\n",
+        lang.report_title(),
+        summary.project
+    ));
+    md.push_str(&format!(
+        "- **{}:** `{}`\n- **{}:** `{}`\n- **{}:** `{}`\n- **{}:** **{}** — {}\n\n",
+        lang.run_id(),
         summary.run_id,
+        lang.mode(),
         summary.mode,
-        summary.git_commit.as_deref().unwrap_or("unknown"),
-        summary.release.status,
+        lang.commit(),
+        summary.git_commit.as_deref().unwrap_or(lang.unknown()),
+        lang.release_status(),
+        lang.release_status_name(summary.release.status),
         summary.release.reason
     ));
 
     let overall_rate = summary
         .overall_pass_rate_percent
         .map(|p| format!("{p:.1}%"))
-        .unwrap_or_else(|| "N/A (no executed checks)".to_string());
+        .unwrap_or_else(|| lang.no_executed_checks().to_string());
 
-    md.push_str("## Summary\n\n");
-    md.push_str("| Metric | Value |\n|---|---|\n");
-    md.push_str(&format!("| Passed | {} |\n", summary.total_passed));
-    md.push_str(&format!("| Failed | {} |\n", summary.total_failed));
+    md.push_str(&format!("## {}\n\n", lang.summary()));
     md.push_str(&format!(
-        "| Not Checked | {} |\n",
+        "| {} | {} |\n|---|---|\n",
+        lang.metric(),
+        lang.value()
+    ));
+    md.push_str(&format!(
+        "| {} | {} |\n",
+        lang.passed(),
+        summary.total_passed
+    ));
+    md.push_str(&format!(
+        "| {} | {} |\n",
+        lang.failed(),
+        summary.total_failed
+    ));
+    md.push_str(&format!(
+        "| {} | {} |\n",
+        lang.not_checked(),
         summary.total_not_checked
     ));
-    md.push_str(&format!("| N/A | {} |\n", summary.total_na));
+    md.push_str(&format!("| {} | {} |\n", lang.na(), summary.total_na));
     md.push_str(&format!(
-        "| Pass Rate (executed only) | {overall_rate} |\n\n"
+        "| {} | {overall_rate} |\n\n",
+        lang.pass_rate_executed_only()
     ));
 
     if !summary.categories.is_empty() {
-        md.push_str("## Categories\n\n");
-        md.push_str("| Category | Passed | Failed | Not Checked | N/A | Pass Rate |\n");
+        md.push_str(&format!("## {}\n\n", lang.categories()));
+        md.push_str(&format!(
+            "| {} | {} | {} | {} | {} | {} |\n",
+            lang.category(),
+            lang.passed(),
+            lang.failed(),
+            lang.not_checked(),
+            lang.na(),
+            lang.pass_rate()
+        ));
         md.push_str("|---|---:|---:|---:|---:|---:|\n");
         for cat in &summary.categories {
             let rate = cat
                 .pass_rate_percent
                 .map(|p| format!("{p:.1}%"))
-                .unwrap_or_else(|| "not checked".to_string());
+                .unwrap_or_else(|| lang.rate_not_checked().to_string());
             md.push_str(&format!(
                 "| {} | {} | {} | {} | {} | {} |\n",
                 cat.category, cat.passed, cat.failed, cat.not_checked, cat.na, rate
@@ -406,27 +457,36 @@ pub fn render_markdown_with_gate(
         md.push('\n');
     }
 
-    md.push_str("## Findings\n\n");
+    md.push_str(&format!("## {}\n\n", lang.findings()));
     if run.findings.is_empty() {
-        md.push_str("No findings recorded in this run.\n");
+        md.push_str(&format!("{}\n", lang.no_findings()));
     } else {
         for f in &run.findings {
             md.push_str(&format!(
-                "### {} [{}] {}\n\n- **Category:** `{}`\n- **Status:** `{:?}`\n- **Expected:** {}\n- **Observed:** {}\n- **Reproducible:** {}\n",
+                "### {} [{}] {}\n\n- **{}:** `{}`\n- **{}:** `{}`\n- **{}:** {}\n- **{}:** {}\n- **{}:** {}\n",
                 f.id,
-                f.severity.display_label(),
+                lang.severity(f.severity),
                 f.title,
+                lang.category(),
                 f.category,
-                f.status,
+                lang.status(),
+                lang.finding_status(f.status),
+                lang.expected(),
                 f.expected,
+                lang.observed(),
                 f.observed,
-                f.reproducible
+                lang.reproducible(),
+                lang.yes_no(f.reproducible)
             ));
             if let Some(rec) = &f.recommendation {
-                md.push_str(&format!("- **Recommendation:** {rec}\n"));
+                md.push_str(&format!("- **{}:** {rec}\n", lang.recommendation()));
             }
             if !f.evidence.is_empty() {
-                md.push_str(&format!("- **Evidence:** {}\n", f.evidence.join(", ")));
+                md.push_str(&format!(
+                    "- **{}:** {}\n",
+                    lang.evidence(),
+                    f.evidence.join(", ")
+                ));
             }
             md.push('\n');
         }
@@ -444,7 +504,16 @@ pub fn render_html_with_gate(
     gate: &WorkflowReleaseGate,
     require_all_checked: bool,
 ) -> String {
-    let summary = summarize_run_with_gate(run, gate, require_all_checked);
+    render_html_lang(run, gate, require_all_checked, Lang::En)
+}
+
+pub fn render_html_lang(
+    run: &RunRecord,
+    gate: &WorkflowReleaseGate,
+    require_all_checked: bool,
+    lang: Lang,
+) -> String {
+    let summary = summarize_run_lang(run, gate, require_all_checked, lang);
     let status_color = match summary.release.status {
         ReleaseStatus::Ready => "#16a34a",
         ReleaseStatus::Blocked => "#dc2626",
@@ -456,7 +525,7 @@ pub fn render_html_with_gate(
         let rate = cat
             .pass_rate_percent
             .map(|p| format!("{p:.1}%"))
-            .unwrap_or_else(|| "not checked".to_string());
+            .unwrap_or_else(|| lang.rate_not_checked().to_string());
         cat_rows.push_str(&format!(
             "<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
             escape_html(&cat.category),
@@ -471,30 +540,32 @@ pub fn render_html_with_gate(
     let mut finding_cards = String::new();
     for f in &run.findings {
         finding_cards.push_str(&format!(
-            "<div class=\"finding\"><h3>{} <span class=\"badge\">{}</span> {}</h3><p><strong>Expected:</strong> {}</p><p><strong>Observed:</strong> {}</p></div>",
+            "<div class=\"finding\"><h3>{} <span class=\"badge\">{}</span> {}</h3><p><strong>{}:</strong> {}</p><p><strong>{}:</strong> {}</p></div>",
             escape_html(&f.id),
-            escape_html(f.severity.display_label()),
+            escape_html(lang.severity(f.severity)),
             escape_html(&f.title),
+            lang.expected(),
             escape_html(&f.expected),
+            lang.observed(),
             escape_html(&f.observed)
         ));
     }
     if finding_cards.is_empty() {
-        finding_cards.push_str("<p>No findings recorded in this run.</p>");
+        finding_cards.push_str(&format!("<p>{}</p>", lang.no_findings()));
     }
 
     let overall_rate = summary
         .overall_pass_rate_percent
         .map(|p| format!("{p:.1}%"))
-        .unwrap_or_else(|| "N/A".to_string());
+        .unwrap_or_else(|| lang.rate_na().to_string());
 
     format!(
         r#"<!DOCTYPE html>
-<html lang="en">
+<html lang="{lang_code}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AQK Quality Report — {project}</title>
+<title>{html_title} — {project}</title>
 <style>
   body {{ font-family: system-ui, -apple-system, sans-serif; max-width: 960px; margin: 2rem auto; padding: 0 1rem; color: #111827; line-height: 1.5; }}
   .status {{ display: inline-block; padding: 0.25rem 0.75rem; border-radius: 999px; color: white; font-weight: 600; background: {status_color}; }}
@@ -508,21 +579,21 @@ pub fn render_html_with_gate(
 </style>
 </head>
 <body>
-  <h1>Quality Report — {project}</h1>
-  <p>Run <code>{run_id}</code> · Mode <code>{mode}</code> · Commit <code>{commit}</code></p>
+  <h1>{report_title} — {project}</h1>
+  <p>{run_label} <code>{run_id}</code> · {mode_label} <code>{mode}</code> · {commit_label} <code>{commit}</code></p>
   <p><span class="status">{status}</span> {reason}</p>
   <div class="grid">
-    <div class="card"><span>Passed</span><strong>{passed}</strong></div>
-    <div class="card"><span>Failed</span><strong>{failed}</strong></div>
-    <div class="card"><span>Not Checked</span><strong>{not_checked}</strong></div>
-    <div class="card"><span>Pass Rate (Executed)</span><strong>{overall_rate}</strong></div>
+    <div class="card"><span>{l_passed}</span><strong>{passed}</strong></div>
+    <div class="card"><span>{l_failed}</span><strong>{failed}</strong></div>
+    <div class="card"><span>{l_not_checked}</span><strong>{not_checked}</strong></div>
+    <div class="card"><span>{l_rate_exec}</span><strong>{overall_rate}</strong></div>
   </div>
-  <h2>Categories</h2>
+  <h2>{l_categories}</h2>
   <table>
-    <thead><tr><th>Category</th><th>Passed</th><th>Failed</th><th>Not Checked</th><th>N/A</th><th>Pass Rate</th></tr></thead>
+    <thead><tr><th>{l_category}</th><th>{l_passed}</th><th>{l_failed}</th><th>{l_not_checked}</th><th>{l_na}</th><th>{l_rate}</th></tr></thead>
     <tbody>{cat_rows}</tbody>
   </table>
-  <h2>Findings</h2>
+  <h2>{l_findings}</h2>
   {finding_cards}
 </body>
 </html>
@@ -530,9 +601,24 @@ pub fn render_html_with_gate(
         project = escape_html(&summary.project),
         run_id = escape_html(&summary.run_id),
         mode = escape_html(&summary.mode),
-        commit = escape_html(summary.git_commit.as_deref().unwrap_or("unknown")),
+        commit = escape_html(summary.git_commit.as_deref().unwrap_or(lang.unknown())),
         status_color = status_color,
-        status = summary.release.status,
+        status = lang.release_status_name(summary.release.status),
+        lang_code = lang.code(),
+        html_title = lang.html_title(),
+        report_title = lang.report_title(),
+        run_label = lang.run(),
+        mode_label = lang.mode(),
+        commit_label = lang.commit(),
+        l_passed = lang.passed(),
+        l_failed = lang.failed(),
+        l_not_checked = lang.not_checked(),
+        l_na = lang.na(),
+        l_rate = lang.pass_rate(),
+        l_rate_exec = lang.pass_rate_executed(),
+        l_categories = lang.categories(),
+        l_category = lang.category(),
+        l_findings = lang.findings(),
         reason = escape_html(&summary.release.reason),
         passed = summary.total_passed,
         failed = summary.total_failed,
@@ -554,6 +640,22 @@ pub fn render_json_with_gate(
 ) -> Result<String> {
     let summary = summarize_run_with_gate(run, gate, require_all_checked);
     Ok(serde_json::to_string_pretty(&summary)?)
+}
+
+/// JSON field names stay English; the release reason follows `lang` and a
+/// `language` field names it.
+pub fn render_json_lang(
+    run: &RunRecord,
+    gate: &WorkflowReleaseGate,
+    require_all_checked: bool,
+    lang: Lang,
+) -> Result<String> {
+    let summary = summarize_run_lang(run, gate, require_all_checked, lang);
+    let mut value = serde_json::to_value(&summary)?;
+    if let Some(obj) = value.as_object_mut() {
+        obj.insert("language".to_string(), lang.code().into());
+    }
+    Ok(serde_json::to_string_pretty(&value)?)
 }
 
 /// Export a confirmed finding to a GitHub Issue using `gh issue create`.

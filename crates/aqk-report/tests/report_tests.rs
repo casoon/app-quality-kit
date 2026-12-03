@@ -3,8 +3,9 @@ use aqk_core::models::{
     WorkflowReleaseGate,
 };
 use aqk_report::{
-    ReleaseStatus, compare_runs, evaluate_release, evaluate_release_with_gate,
-    export_finding_to_github_issue, render_html, render_json, render_markdown, summarize_run,
+    Lang, ReleaseStatus, compare_runs, evaluate_release, evaluate_release_with_gate,
+    export_finding_to_github_issue, render_html, render_html_lang, render_json, render_json_lang,
+    render_markdown, render_markdown_lang, summarize_run,
 };
 use chrono::Utc;
 use std::collections::BTreeMap;
@@ -432,4 +433,60 @@ fn workflow_gate_requires_coverage() {
         evaluate_release_with_gate(&run, &share(0.75), false).status,
         ReleaseStatus::Ready
     );
+}
+
+fn one_failed_check_run() -> RunRecord {
+    sample_run(
+        "run-lang",
+        vec![CheckResult {
+            id: "c1".into(),
+            category: "usability".into(),
+            title: "Check 1".into(),
+            outcome: CheckOutcome::Failed,
+            note: None,
+            evidence: vec![],
+        }],
+        vec![],
+    )
+}
+
+#[test]
+fn german_report_uses_german_text_and_lang_attribute() {
+    let run = one_failed_check_run();
+    let gate = WorkflowReleaseGate::default();
+    let (lang, fell_back) = Lang::resolve("de-AT");
+    assert_eq!(lang, Lang::De);
+    assert!(!fell_back);
+
+    let md = render_markdown_lang(&run, &gate, false, lang);
+    assert!(md.contains("# Qualitätsbericht — DemoApp"));
+    assert!(md.contains("## Zusammenfassung"));
+    assert!(md.contains("## Befunde"));
+    assert!(md.contains("BLOCKIERT"));
+    assert!(md.contains("Release blockiert:"));
+    assert!(!md.contains("Quality Report"));
+
+    let html = render_html_lang(&run, &gate, false, lang);
+    assert!(html.contains("<html lang=\"de\">"));
+    assert!(html.contains("<h2>Befunde</h2>"));
+    assert!(html.contains("Nicht geprüft"));
+
+    let js = render_json_lang(&run, &gate, false, lang).unwrap();
+    assert!(js.contains("\"language\": \"de\""));
+    assert!(js.contains("\"total_failed\": 1"));
+}
+
+#[test]
+fn unsupported_language_falls_back_to_english() {
+    let (lang, fell_back) = Lang::resolve("fr");
+    assert_eq!(lang, Lang::En);
+    assert!(fell_back);
+    assert_eq!(Lang::resolve("en-GB"), (Lang::En, false));
+
+    let run = one_failed_check_run();
+    let gate = WorkflowReleaseGate::default();
+    let md = render_markdown_lang(&run, &gate, false, lang);
+    assert!(md.contains("# Quality Report — DemoApp"));
+    let html = render_html_lang(&run, &gate, false, lang);
+    assert!(html.contains("<html lang=\"en\">"));
 }
