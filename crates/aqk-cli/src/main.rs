@@ -6,8 +6,9 @@ use aqk_core::models::{
     CheckOutcome, CheckResult, ExecutionMode, Finding, FindingStatus, RunRecord, Severity, Workflow,
 };
 use aqk_core::project::{
-    current_platform, git_commit_short, init_project, list_runs, list_workflows, load_latest_run,
-    load_project, load_scenario, load_workflow, resolve_fixture_template, save_run,
+    current_platform, detect_init_defaults, git_commit_short, init_project, list_runs,
+    list_workflows, load_latest_run, load_project, load_scenario, load_workflow,
+    resolve_fixture_template, save_run,
 };
 use aqk_core::runs::{
     NewFinding, add_finding, build_retest_run, build_workflow_run, import_automated, load_run,
@@ -47,10 +48,12 @@ enum Commands {
     Init {
         #[arg(long)]
         name: Option<String>,
-        #[arg(long, default_value = "tauri")]
-        framework: String,
-        #[arg(long, default_value = "npm run tauri dev")]
-        start: String,
+        /// Default: detected (tauri or web)
+        #[arg(long)]
+        framework: Option<String>,
+        /// Default: detected from package.json scripts and lockfile
+        #[arg(long)]
+        start: Option<String>,
     },
     /// Check required tools, environment safety, and Tauri MCP production guards
     Doctor,
@@ -419,6 +422,18 @@ fn main() -> Result<()> {
                     .and_then(|n| n.to_str())
                     .unwrap_or("my-app")
                     .to_string()
+            });
+            let detected = detect_init_defaults(&cwd);
+            let framework = framework.unwrap_or_else(|| {
+                println!(
+                    "framework: {} ({})",
+                    detected.framework, detected.framework_source
+                );
+                detected.framework.clone()
+            });
+            let start = start.unwrap_or_else(|| {
+                println!("start: {} ({})", detected.start, detected.start_source);
+                detected.start.clone()
             });
             let dir = init_project(&cwd, &project_name, &framework, &start)?;
             println!(

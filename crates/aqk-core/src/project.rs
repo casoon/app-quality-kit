@@ -11,6 +11,85 @@ pub const AQK_DIR: &str = ".aqk";
 /// Path of a `run.json` and its parsed record.
 pub type RunEntry = (PathBuf, RunRecord);
 
+/// Defaults for `aqk init`, each with a human-readable origin.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InitDefaults {
+    pub package_manager: String,
+    pub package_manager_source: String,
+    pub framework: String,
+    pub framework_source: String,
+    pub start: String,
+    pub start_source: String,
+}
+
+/// Detect package manager, framework and start command from the project root.
+pub fn detect_init_defaults(project_root: &Path) -> InitDefaults {
+    let (pm, pm_source) = [
+        ("pnpm-lock.yaml", "pnpm"),
+        ("yarn.lock", "yarn"),
+        ("bun.lockb", "bun"),
+        ("bun.lock", "bun"),
+        ("package-lock.json", "npm"),
+    ]
+    .iter()
+    .find(|(file, _)| project_root.join(file).is_file())
+    .map(|(file, pm)| (*pm, (*file).to_string()))
+    .unwrap_or(("npm", "default".to_string()));
+
+    let package_json: Option<serde_json::Value> =
+        fs::read_to_string(project_root.join("package.json"))
+            .ok()
+            .and_then(|s| serde_json::from_str(&s).ok());
+    let has_dep = |name: &str| {
+        package_json.as_ref().is_some_and(|pj| {
+            ["dependencies", "devDependencies"]
+                .iter()
+                .any(|k| pj.get(k).and_then(|d| d.get(name)).is_some())
+        })
+    };
+
+    let (framework, framework_source) = if project_root.join("src-tauri").is_dir() {
+        ("tauri", "src-tauri/ directory")
+    } else if has_dep("@tauri-apps/api") || has_dep("@tauri-apps/cli") {
+        ("tauri", "package.json dependency")
+    } else {
+        ("web", "no Tauri markers found")
+    };
+
+    let has_script = |name: &str| {
+        package_json
+            .as_ref()
+            .and_then(|pj| pj.get("scripts"))
+            .and_then(|s| s.get(name))
+            .is_some()
+    };
+    let (start, start_source) = if has_script("dev:mock") {
+        (format!("{pm} run dev:mock"), "package.json script")
+    } else if framework == "tauri" && has_script("tauri") {
+        (format!("{pm} run tauri dev"), "package.json script")
+    } else if has_script("dev") {
+        (format!("{pm} run dev"), "package.json script")
+    } else if framework == "tauri" {
+        ("npm run tauri dev".to_string(), "default")
+    } else {
+        ("npm run dev".to_string(), "default")
+    };
+    let start_source = if start_source == "default" {
+        start_source.to_string()
+    } else {
+        format!("{start_source}, {pm_source}")
+    };
+
+    InitDefaults {
+        package_manager: pm.to_string(),
+        package_manager_source: pm_source,
+        framework: framework.to_string(),
+        framework_source: framework_source.to_string(),
+        start,
+        start_source,
+    }
+}
+
 pub fn init_project(
     project_root: &Path,
     name: &str,
@@ -316,5 +395,76 @@ pub fn current_platform() -> &'static str {
         "windows"
     } else {
         "linux"
+    }
+}
+
+#[cfg(test)]
+mod init_defaults_tests {
+    use super::*;
+
+    fn touch(dir: &Path, rel: &str, content: &str) {
+        let p = dir.join(rel);
+        fs::create_dir_all(p.parent().unwrap()).unwrap();
+        fs::write(p, content).unwrap();
+    }
+
+    #[test]
+    fn empty_dir_keeps_old_tauri_free_defaults() {
+        let tmp = tempfile::tempdir().unwrap();
+        let d = detect_init_defaults(tmp.path());
+        assert_eq!(d.package_manager, "npm");
+        assert_eq!(d.framework, "web");
+        assert_eq!(d.start, "npm run dev");
+    }
+
+    #[test]
+    fn pnpm_mock_script_wins() {
+        let tmp = tempfile::tempdir().unwrap();
+        touch(tmp.path(), "pnpm-lock.yaml", "");
+        touch(
+            tmp.path(),
+            "package.json",
+            r#"{"scripts":{"dev":"vite","dev:mock":"vite --mode mock","tauri":"tauri"},"devDependencies":{"@tauri-apps/cli":"2"}}"#,
+        );
+        let d = detect_init_defaults(tmp.path());
+        assert_eq!(d.framework, "tauri");
+        assert_eq!(d.start, "pnpm run dev:mock");
+        assert_eq!(d.start_source, "package.json script, pnpm-lock.yaml");
+    }
+
+    #[test]
+    fn tauri_script_preferred_over_dev_and_src_tauri_detected() {
+        let tmp = tempfile::tempdir().unwrap();
+        touch(tmp.path(), "yarn.lock", "");
+        touch(tmp.path(), "src-tauri/tauri.conf.json", "{}");
+        touch(
+            tmp.path(),
+            "package.json",
+            r#"{"scripts":{"dev":"vite","tauri":"tauri"}}"#,
+        );
+        let d = detect_init_defaults(tmp.path());
+        assert_eq!(d.framework, "tauri");
+        assert_eq!(d.start, "yarn run tauri dev");
+    }
+
+    #[test]
+    fn web_app_uses_dev_script_and_bun_lock() {
+        let tmp = tempfile::tempdir().unwrap();
+        touch(tmp.path(), "bun.lock", "");
+        touch(tmp.path(), "package.json", r#"{"scripts":{"dev":"vite"}}"#);
+        let d = detect_init_defaults(tmp.path());
+        assert_eq!(d.package_manager, "bun");
+        assert_eq!(d.framework, "web");
+        assert_eq!(d.start, "bun run dev");
+    }
+
+    #[test]
+    fn tauri_without_scripts_keeps_old_default() {
+        let tmp = tempfile::tempdir().unwrap();
+        touch(tmp.path(), "package-lock.json", "");
+        touch(tmp.path(), "src-tauri/Cargo.toml", "");
+        let d = detect_init_defaults(tmp.path());
+        assert_eq!(d.start, "npm run tauri dev");
+        assert_eq!(d.start_source, "default");
     }
 }

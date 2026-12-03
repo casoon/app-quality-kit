@@ -9,7 +9,7 @@ order: 1
 
 | Command | Purpose |
 | --- | --- |
-| `aqk init [--name N] [--framework F] [--start CMD]` | create `.aqk/` with `project.yaml` and a sample scenario (defaults: directory name, `tauri`, `npm run tauri dev`) |
+| `aqk init [--name N] [--framework F] [--start CMD]` | create `.aqk/` with `project.yaml` and a sample scenario (defaults: directory name; without flags the package manager comes from the lockfile, the framework is `tauri` if `src-tauri/` or a Tauri package exists, else `web`, and the start command is `<pm> run <script>` for the first `package.json` script among `dev:mock`, `tauri` (Tauri only, as `tauri dev`) and `dev`; the sources are printed) |
 | `aqk doctor` | check tools, project config, `application.url`, the configured drivers and the Tauri MCP guard; fails on errors |
 | `aqk install --agent codex\|claude [--global]` | copy the `aqk-*` skills into the project or home directory |
 | `aqk skills list` | list skills with their descriptions |

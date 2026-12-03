@@ -17,6 +17,12 @@ for fixtures, baselines and tests, and a `.gitignore` that keeps `runs/` out of 
 `project.yaml` – at least `application.start` and `review.language`. See
 [Project config](../../reference/project-config/).
 
+Without flags, `init` detects the package manager from the lockfile (`pnpm-lock.yaml`, `yarn.lock`,
+`bun.lock`/`bun.lockb`, `package-lock.json`, else npm), the framework (`tauri` when `src-tauri/` or a
+Tauri package exists, else `web`) and the start command from the `package.json` scripts (`dev:mock`,
+then `tauri` for Tauri apps, then `dev`). It prints where each value came from; `--framework` and
+`--start` override detection.
+
 ## 2. Check the environment
 
 ```sh

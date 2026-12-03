@@ -38,6 +38,25 @@ fn write_run(dir: &Path, severity: &str, status: &str) {
 }
 
 #[test]
+fn init_detects_pm_framework_and_start() {
+    let tmp = tempfile::tempdir().unwrap();
+    fs::write(tmp.path().join("pnpm-lock.yaml"), "").unwrap();
+    fs::create_dir(tmp.path().join("src-tauri")).unwrap();
+    fs::write(
+        tmp.path().join("package.json"),
+        r#"{"scripts":{"dev":"vite","dev:mock":"vite --mode mock"}}"#,
+    )
+    .unwrap();
+    let out = aqk(tmp.path(), &["init", "--name", "smoke"]);
+    assert!(out.status.success());
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(stdout.contains("start: pnpm run dev:mock (package.json script, pnpm-lock.yaml)"));
+    let yaml = fs::read_to_string(tmp.path().join(".aqk/project.yaml")).unwrap();
+    assert!(yaml.contains("framework: tauri"));
+    assert!(yaml.contains("start: pnpm run dev:mock"));
+}
+
+#[test]
 fn init_creates_project_and_doctor_runs() {
     let tmp = tempfile::tempdir().unwrap();
     let out = aqk(tmp.path(), &["init", "--name", "smoke"]);
