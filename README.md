@@ -37,8 +37,10 @@ AQK is built for workflows where AI helps with volume and automation, while test
 - **Tutorial bundles** (captions, trace, documentation, YouTube metadata) generated only from
   scenario runs in which every step was verified.
 
-Automated execution through the WebdriverIO and Playwright adapters is a **preview**: the bridges
-exist, but every step is recorded as `not_checked` until live execution lands.
+Automated runs use the **Playwright** adapter: scenarios run live in Chromium against your app,
+with axe-core scans, visual baselines, fixtures and an optional video recording. Steps a browser
+cannot perform stay `not_checked`. The **WebdriverIO** adapter (Tauri desktop) is still a preview
+that records every step as `not_checked`.
 
 ## Quick start
 
