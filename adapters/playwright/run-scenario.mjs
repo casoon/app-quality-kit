@@ -216,7 +216,6 @@ const locate = (target) => locateAll(target).first();
 
 const NOT_FEASIBLE = {
   persisted_after_restart: "Needs an app restart; a browser session cannot restart the application under test.",
-  visual_baseline: "Visual baselines (.aqk/baselines/) are not implemented in the Playwright adapter yet.",
   command_exit_zero: "Shell commands are not executed by the browser adapter.",
   custom: "Custom expectations have no machine-evaluable definition.",
 };
@@ -294,6 +293,15 @@ async function evaluate(cond) {
           : fail(`${consoleErrors.length} console error(s): ${consoleErrors.slice(0, 3).join(" | ").slice(0, 300)}`);
       case "a11y_no_violations":
         return await runAxe();
+      case "visual_baseline": {
+        // The adapter only captures; `aqk` compares against .aqk/baselines/ after the run.
+        const shot = { animations: "disabled", caret: "hide" };
+        const png = cond.target
+          ? await locate(cond.target).screenshot({ ...shot, timeout })
+          : await page.screenshot({ ...shot, fullPage: true });
+        const name = `visual-${String(cond.id).replace(/[^A-Za-z0-9._-]/g, "_")}.png`;
+        return { outcome: "not_checked", note: "pending baseline comparison", evidence: [writeEvidence(name, png)] };
+      }
       default:
         return skip(NOT_FEASIBLE[type] || `Unsupported type "${type}".`);
     }

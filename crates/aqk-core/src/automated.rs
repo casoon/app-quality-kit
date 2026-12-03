@@ -217,6 +217,12 @@ pub fn run_automated_scenario_recorded(
             let stdout = String::from_utf8_lossy(&output.stdout);
             if let Ok(parsed) = serde_json::from_str::<Vec<CheckResult>>(&stdout) {
                 checks = parsed;
+                crate::visual::apply_baselines(
+                    project_root,
+                    &scenario.id,
+                    &scenario.assertions,
+                    &mut checks,
+                );
             } else {
                 checks.push(CheckResult {
                     id: "adapter-output".to_string(),

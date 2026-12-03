@@ -101,6 +101,11 @@ enum Commands {
         #[command(subcommand)]
         action: AxeAction,
     },
+    /// Manage visual baselines of `visual_baseline` assertions
+    Baseline {
+        #[command(subcommand)]
+        action: BaselineAction,
+    },
     /// Create, fill in and validate runs (for agents and scripts)
     Run {
         #[command(subcommand)]
@@ -128,6 +133,18 @@ enum Commands {
     Issues {
         #[command(subcommand)]
         action: IssuesAction,
+    },
+}
+
+#[derive(Subcommand)]
+enum BaselineAction {
+    /// Make a run's screenshots the new baselines (for intended UI changes)
+    Accept {
+        /// Run whose screenshots are accepted
+        run_id: String,
+        /// Accept only this assertion (default: every visual assertion of the run)
+        #[arg(long)]
+        assertion: Option<String>,
     },
 }
 
@@ -462,6 +479,16 @@ fn run_cli() -> Result<()> {
             Ok(())
         }
         Some(Commands::Doctor) => cmd_doctor(&cwd),
+        Some(Commands::Baseline {
+            action: BaselineAction::Accept { run_id, assertion },
+        }) => {
+            let (_, run) = load_run(&cwd, &run_id)?;
+            for line in aqk_core::visual::accept_baselines(&cwd, &run, assertion.as_deref())? {
+                println!("{line}");
+            }
+            println!("Review the baselines and commit them.");
+            Ok(())
+        }
         Some(Commands::Axe {
             action: AxeAction::Serve { run, check, port },
         }) => cmd_axe_serve(&cwd, &run, &check, port),

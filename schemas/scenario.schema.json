@@ -227,6 +227,12 @@
             "target": { "$ref": "#/$defs/target" },
             "value": {},
             "command": { "type": "string" },
+            "threshold": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "description": "visual_baseline: share of changed pixels that still passes (default 0.001 = 0.1 %)."
+            },
             "description": { "type": "string" },
             "checks": {
               "type": "array",

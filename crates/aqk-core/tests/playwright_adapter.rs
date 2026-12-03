@@ -81,6 +81,7 @@ fn live_run_evaluates_steps_and_assertions() {
     assert_eq!(outcome(&run, "assert-a11y"), CheckOutcome::Passed);
     // Not feasible in a browser: never passed.
     assert_eq!(outcome(&run, "assert-restart"), CheckOutcome::NotChecked);
+    // First run: the screenshot becomes the baseline, never a pass.
     assert_eq!(outcome(&run, "assert-baseline"), CheckOutcome::NotChecked);
     assert_eq!(
         outcome(&run, "assert-plain-string-assertion"),
@@ -162,4 +163,76 @@ fn run_without_record_writes_no_recording() {
         return;
     }
     assert!(!aqk_core::video::recording_dir(tmp.path(), &run.run_id).exists());
+}
+
+#[test]
+fn live_visual_baseline_is_captured_then_compared() {
+    let fixtures = repo_root().join("adapters/playwright/fixtures");
+    let tmp = tempdir().unwrap();
+    init_project(tmp.path(), "FixtureApp", "tauri", "npm run dev").unwrap();
+    let mut cfg = load_project(tmp.path()).unwrap();
+    cfg.application.url = Some(format!("file://{}", fixtures.join("index.html").display()));
+    let scenario: Scenario =
+        serde_json::from_str(&fs::read_to_string(fixtures.join("scenario.json")).unwrap()).unwrap();
+    let run_it = || {
+        run_automated_scenario_recorded(
+            &repo_root(),
+            tmp.path(),
+            &cfg,
+            &scenario,
+            AutomatedDriver::Playwright,
+            false,
+            false,
+        )
+        .unwrap()
+    };
+    let first = run_it();
+    if !runnable(&first) {
+        return;
+    }
+    let check = first
+        .checks
+        .iter()
+        .find(|c| c.id == "assert-baseline")
+        .unwrap();
+    assert_eq!(check.outcome, CheckOutcome::NotChecked);
+    assert!(
+        check
+            .note
+            .as_deref()
+            .unwrap()
+            .starts_with("Baseline created at")
+    );
+    assert_eq!(check.evidence.len(), 1);
+    assert!(check.evidence[0].ends_with("/evidence/visual-baseline.png"));
+    assert!(tmp.path().join(&check.evidence[0]).is_file());
+    let baseline = tmp
+        .path()
+        .join(".aqk/baselines/fixture-add-record/baseline.png");
+    assert!(baseline.is_file());
+
+    // Same page again: compared against the baseline.
+    let second = run_it();
+    assert_eq!(outcome(&second, "assert-baseline"), CheckOutcome::Passed);
+
+    // A different baseline makes the next run fail with a diff image.
+    let other = aqk_core::visual::RgbaImage {
+        width: 1280,
+        height: 720,
+        data: vec![0; 1280 * 720 * 4],
+    };
+    fs::write(&baseline, aqk_core::visual::encode_png(&other).unwrap()).unwrap();
+    let third = run_it();
+    let failed = third
+        .checks
+        .iter()
+        .find(|c| c.id == "assert-baseline")
+        .unwrap();
+    assert_eq!(failed.outcome, CheckOutcome::Failed);
+    assert!(
+        failed
+            .evidence
+            .iter()
+            .any(|e| e.ends_with("visual-baseline-diff.png"))
+    );
 }

@@ -41,8 +41,28 @@ session) and `a11y_no_violations`. Step expectations additionally support `url_c
 `disabled` and `attribute_equals`.
 
 **Stay `not_checked`, with a note:** `persisted_after_restart` (a browser cannot restart the app),
-`visual_baseline` (baselines are not implemented yet), `command_exit_zero` (the browser adapter runs no
+`command_exit_zero` (the browser adapter runs no
 shell commands), `custom` expectations and plain-string assertions (no machine-evaluable definition).
+
+### Visual baselines
+
+`visual_baseline` assertions compare a screenshot with a stored baseline. The adapter only captures
+(full page, or the element named by `target`; animations disabled, caret hidden) and saves
+`.aqk/runs/<run-id>/evidence/visual-<assertion id>.png`; `aqk` does the comparison afterwards.
+
+- **First run:** no baseline exists, so the screenshot is copied to
+  `.aqk/baselines/<scenario id>/<assertion id>.png` and the check stays `not_checked` ("Baseline
+  created ..."). Review the image and commit it; a first run is never `passed`.
+- **Later runs:** both PNGs are compared pixel by pixel (YIQ colour distance, per-pixel threshold
+  0.1 as in pixelmatch). The check is `passed` when at most 0.1 % of the pixels changed, otherwise
+  `failed` with the ratio, the number of changed pixels and `visual-<assertion id>-diff.png`
+  (changed pixels red over a dimmed screenshot) as evidence. Another image size is a failure.
+  The assertion field `threshold` (0 to 1) overrides the allowed ratio.
+- **Intended UI change:** `aqk baseline accept <run-id> [--assertion ID]` copies that run's
+  screenshots over the baselines and prints what it replaced. Commit the result.
+
+Baselines belong in version control. Fonts and anti-aliasing differ between browsers and operating
+systems, so run the comparison on the same browser and OS that created the baselines.
 
 ### axe-core
 

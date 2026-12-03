@@ -34,6 +34,11 @@ steps:
 `select`, `press`, `resize_window`, `restart_app`, `screenshot` and `assert`; see the schema for
 the full list and the expectation types.
 
+A `visual_baseline` assertion (`{ id, type: visual_baseline, target?, threshold? }`) captures a
+screenshot of the page or the `target` element and compares it with
+`.aqk/baselines/<scenario id>/<id>.png`, creating that baseline on the first run; see
+[Visual baselines](../../guides/automated-runs/#visual-baselines).
+
 ## Where scenarios come from
 
 `aqk` looks in `.aqk/scenarios/<id>.yaml` of your project first, then in the kit's

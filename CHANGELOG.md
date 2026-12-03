@@ -10,6 +10,7 @@ schemas and CLI behaviour.
 
 - **CI:** a reusable GitHub Action, `integrations/github-actions/release-gate`, downloads a verified `aqk` (checksum and build provenance) and runs `aqk release check` in your project. Details: [CI release gate](https://casoon.github.io/app-quality-kit/docs/guides/ci-release-gate/).
 - **Reports:** Markdown, HTML and JSON reports follow `review.language` (English and German; other languages fall back to English with a note). `aqk release check` stays English.
+- **Scenarios:** `visual_baseline` assertions compare a screenshot with a committed baseline (compared in Rust, created on the first run); `aqk baseline accept` takes intended changes over. Details: [Automated runs](https://casoon.github.io/app-quality-kit/docs/guides/automated-runs/#visual-baselines).
 - **Safety:** tokens, passwords, private keys and e-mail addresses are masked in check notes, finding text, axe evidence and video captions before they are stored; the CLI says how many values it masked. Details: [Safety](https://casoon.github.io/app-quality-kit/docs/guides/safety/#masking-of-secrets).
 - **Safety:** `testing.allowed_hosts` limits automated and agent runs to local hosts and the listed test hosts; `aqk doctor` reports an `application.url` outside them as an error, automated runs against it stay `not_checked`, and the Playwright adapter refuses to navigate elsewhere. Details: [Safety](https://casoon.github.io/app-quality-kit/docs/guides/safety/#network-bounds).
 
