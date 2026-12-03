@@ -6,9 +6,14 @@ schemas and CLI behaviour.
 
 ## [Unreleased]
 
+### Added
+
+- **Safety:** `testing.redaction_allow` lists values masking leaves readable, such as a demo account or a whole `@domain`. Details: [Safety](https://casoon.github.io/app-quality-kit/docs/guides/safety/#masking-of-secrets).
+
 ### Changed
 
 - **CI:** the release-gate action installs the `aqk` release matching its own tag when `version` is empty (`@v0.3.0` runs `aqk` v0.3.0) instead of the latest release.
+- **Safety:** masking leaves addresses at reserved example domains (`example.com`, `*.test` …) and placeholders such as `<token>` or `${API_KEY}` readable.
 
 ## [0.3.0] - 2026-12-03
 

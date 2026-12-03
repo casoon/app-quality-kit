@@ -132,6 +132,7 @@ testing:
   reset_before_run: true
   allow_production_data: false
   # allowed_hosts: [staging.example.com]  # extra test hosts; local hosts are always allowed
+  # redaction_allow: ["@demo-shop.de"]  # values that stay readable in runs and reports
 
 review:
   language: en
@@ -198,6 +199,7 @@ pub fn load_project(project_root: &Path) -> Result<ProjectConfig> {
     if cfg.testing.allow_production_data {
         bail!("Safety violation: testing.allow_production_data must be false for AQK runs.");
     }
+    crate::redact::set_allowlist(&cfg.testing.redaction_allow);
     Ok(cfg)
 }
 

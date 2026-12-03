@@ -263,6 +263,10 @@ pub struct TestingConfig {
     /// local hosts are always allowed.
     #[serde(default)]
     pub allowed_hosts: Vec<String>,
+    /// Values that redaction leaves readable, e.g. a demo account's address; an entry starting
+    /// with `@` allows a whole domain.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub redaction_allow: Vec<String>,
 }
 
 impl Default for TestingConfig {
@@ -274,6 +278,7 @@ impl Default for TestingConfig {
             reset_command: None,
             allow_production_data: false,
             allowed_hosts: Vec::new(),
+            redaction_allow: Vec::new(),
         }
     }
 }

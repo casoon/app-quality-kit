@@ -1,10 +1,12 @@
 //! Masks secrets and e-mail addresses in text before it is stored in a run or written to an
 //! artifact. Detection is pattern based and deliberately conservative: it catches common
-//! credential shapes and `key=value` pairs, not every conceivable secret.
+//! credential shapes and `key=value` pairs, not every conceivable secret. Addresses at reserved
+//! example domains, obvious placeholders (`<token>`, `***`, `${VAR}`) and the project's
+//! `testing.redaction_allow` entries stay readable.
 
 use std::borrow::Cow;
 use std::cell::Cell;
-use std::sync::LazyLock;
+use std::sync::{LazyLock, RwLock};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::models::RunRecord;
@@ -21,6 +23,50 @@ static MASKED: AtomicUsize = AtomicUsize::new(0);
 /// one-line notice.
 pub fn take_masked_count() -> usize {
     MASKED.swap(0, Ordering::Relaxed)
+}
+
+/// Values the project declared harmless (`testing.redaction_allow`); compared case-insensitively.
+/// An entry starting with `@` allows every address at that domain.
+static ALLOW: RwLock<Vec<String>> = RwLock::new(Vec::new());
+
+/// Sets the project's allow list. [`crate::project::load_project`] calls it, so every command
+/// that works on a project uses that project's list.
+pub fn set_allowlist(entries: &[String]) {
+    let entries = entries.iter().map(|e| e.trim().to_lowercase()).filter(|e| !e.is_empty());
+    *ALLOW.write().unwrap_or_else(|e| e.into_inner()) = entries.collect();
+}
+
+fn allowed(value: &str) -> bool {
+    let value = value.to_lowercase();
+    ALLOW.read().unwrap_or_else(|e| e.into_inner()).iter().any(|entry| {
+        *entry == value || (entry.starts_with('@') && value.ends_with(entry.as_str()))
+    })
+}
+
+/// Domains reserved for documentation and tests (RFC 2606, RFC 6761).
+fn example_address(email: &str) -> bool {
+    let domain = email.rsplit('@').next().unwrap_or_default().to_lowercase();
+    ["example.com", "example.org", "example.net"].contains(&domain.as_str())
+        || [".example", ".test", ".invalid", ".localhost"]
+            .iter()
+            .any(|tld| domain.ends_with(tld))
+        || ["example.com", "example.org", "example.net"]
+            .iter()
+            .any(|d| domain.ends_with(&format!(".{d}")))
+}
+
+/// A value that only stands in for a secret: `<token>`, `***`, `xxxx`, `${VAR}`, `$VAR`,
+/// `{{fixture.x}}`.
+fn placeholder(value: &str) -> bool {
+    let v = value.trim();
+    (v.starts_with('<') && v.ends_with('>'))
+        || (v.starts_with("${") && v.ends_with('}'))
+        || (v.starts_with("{{") && v.ends_with("}}"))
+        || (v.len() > 1
+            && v.starts_with('$')
+            && v[1..].chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_'))
+        || (v.len() >= 3 && v.chars().all(|c| c == '*'))
+        || (v.len() >= 3 && v.chars().all(|c| c == 'x' || c == 'X'))
 }
 
 fn re(pattern: &str) -> Regex {
@@ -76,13 +122,13 @@ pub fn redact(text: &str) -> Cow<'_, str> {
     let count = Cell::new(0);
     let mut out = Cow::Borrowed(text);
     for regex in TOKENS.iter() {
-        out = apply(out, regex, &count, |_| Some(MASK.to_string()));
+        out = apply(out, regex, &count, |c| (!allowed(&c[0])).then(|| MASK.to_string()));
     }
     out = apply(out, &BEARER, &count, |c| {
         // A plain word after "bearer" is prose, not a token.
         let token = &c[2];
         let prose = token.len() < 20 && token.chars().all(|ch| ch.is_ascii_alphabetic());
-        (!prose).then(|| format!("{}{MASK}", &c[1]))
+        (!prose && !allowed(token)).then(|| format!("{}{MASK}", &c[1]))
     });
     out = apply(out, &KEY_VALUE, &count, |c| {
         let value = &c[2];
@@ -90,12 +136,15 @@ pub fn redact(text: &str) -> Cow<'_, str> {
             Some(q @ ('"' | '\'')) => (q.to_string(), &value[1..value.len() - 1]),
             _ => (String::new(), value),
         };
-        if inner.is_empty() || inner.starts_with("[redacted") {
+        if inner.is_empty() || inner.starts_with("[redacted") || placeholder(inner) || allowed(inner)
+        {
             return None;
         }
         Some(format!("{}{quote}{MASK}{quote}", &c[1]))
     });
-    out = apply(out, &EMAIL, &count, |_| Some(MASK_EMAIL.to_string()));
+    out = apply(out, &EMAIL, &count, |c| {
+        (!example_address(&c[0]) && !allowed(&c[0])).then(|| MASK_EMAIL.to_string())
+    });
     MASKED.fetch_add(count.get(), Ordering::Relaxed);
     out
 }
@@ -222,6 +271,34 @@ mod tests {
         ] {
             assert!(matches!(redact(s), Cow::Borrowed(_)), "changed: {s}");
         }
+    }
+
+    #[test]
+    fn keeps_example_addresses_and_placeholders() {
+        for s in [
+            "log in as test@example.com",
+            "qa@staging.example.org and bob@shop.test",
+            "token=<your-token>",
+            "password: ***",
+            "api_key=${API_KEY}",
+            "secret=$CLIENT_SECRET",
+            "password={{fixture.password}}",
+            "token=xxxx",
+        ] {
+            assert!(matches!(redact(s), Cow::Borrowed(_)), "changed: {s}");
+        }
+        assert_eq!(r("mail jane@example.co.uk"), "mail [redacted-email]");
+        assert_eq!(r("token=xyz"), "token=[redacted]");
+    }
+
+    #[test]
+    fn allowlist_keeps_declared_values() {
+        set_allowlist(&["demo-token-123".into(), "@acme-demo.de".into()]);
+        let kept = r("token=demo-token-123, mail qa@ACME-demo.de");
+        let masked = r("token=other, mail qa@acme.de");
+        set_allowlist(&[]);
+        assert_eq!(kept, "token=demo-token-123, mail qa@ACME-demo.de");
+        assert_eq!(masked, "token=[redacted], mail [redacted-email]");
     }
 
     #[test]
