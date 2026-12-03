@@ -5,6 +5,7 @@ pub(crate) mod doctor;
 pub(crate) mod init;
 pub(crate) mod install;
 pub(crate) mod issues;
+pub(crate) mod knowledge;
 pub(crate) mod menu;
 pub(crate) mod release;
 pub(crate) mod report;

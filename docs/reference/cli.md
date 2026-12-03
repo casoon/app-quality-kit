@@ -11,6 +11,7 @@ order: 1
 | --- | --- |
 | `aqk init [--name N] [--framework F] [--start CMD]` | create `.aqk/` with `project.yaml` and a sample scenario (defaults: directory name; without flags the package manager comes from the lockfile, the framework is `tauri` if `src-tauri/` or a Tauri package exists, else `web`, and the start command is `<pm> run <script>` for the first `package.json` script among `dev:mock`, `tauri` (Tauri only, as `tauri dev`) and `dev`; the sources are printed) |
 | `aqk doctor` | check tools, project config, `application.url`, the configured drivers and the Tauri MCP guard; fails on errors |
+| `aqk knowledge [<url-or-window-label>]` | print the domain hints of all matching `knowledge` entries (secrets masked); without an argument list the entries and flag missing files; see [Project config](../project-config/#domain-hints-knowledge) |
 | `aqk install --agent codex\|claude [--global]` | copy the `aqk-*` skills into the project or home directory |
 | `aqk skills list` | list skills with their descriptions |
 | `aqk review <skill> [--manual\|--agent]` | guided checklist (default) or the hand-over for an agent |
@@ -50,21 +51,22 @@ App Quality Kit (AQK) — reusable, agent-assisted application quality assurance
 Usage: aqk [COMMAND]
 
 Commands:
-  init      Initialize .aqk/ in the current project
-  doctor    Check required tools, environment safety, and Tauri MCP production guards
-  install   Install AQK skills into .agents/skills/ (codex) or .claude/skills/ (claude)
-  skills    Manage and inspect AQK skills
-  review    Run a skill review (manual checklist or agent-assisted)
-  scenario  Run a scenario guided, or automated (Playwright live, WebdriverIO preview)
-  workflow  List or run YAML workflow profiles
-  video     Generate tutorial video artifacts from a verified passing scenario run
-  axe       axe-core for agent sessions: serve the bundled axe and record the posted result
-  baseline  Manage visual baselines of `visual_baseline` assertions
-  run       Create, fill in and validate runs (for agents and scripts)
-  report    Render quality reports for a run (`aqk report <run-id>`) or the latest one, and compare runs
-  release   Evaluate release readiness gate from the latest run
-  issues    Export confirmed findings to GitHub Issues (approval required)
-  help      Print this message or the help of the given subcommand(s)
+  init       Initialize .aqk/ in the current project
+  doctor     Check required tools, environment safety, and Tauri MCP production guards
+  install    Install AQK skills into .agents/skills/ (codex) or .claude/skills/ (claude)
+  skills     Manage and inspect AQK skills
+  review     Run a skill review (manual checklist or agent-assisted)
+  scenario   Run a scenario guided, or automated (Playwright live, WebdriverIO preview)
+  workflow   List or run YAML workflow profiles
+  video      Generate tutorial video artifacts from a verified passing scenario run
+  axe        axe-core for agent sessions: serve the bundled axe and record the posted result
+  baseline   Manage visual baselines of `visual_baseline` assertions
+  run        Create, fill in and validate runs (for agents and scripts)
+  knowledge  Print the domain hints for a URL or window label (`knowledge` in project.yaml); without an argument, list the entries
+  report     Render quality reports for a run (`aqk report <run-id>`) or the latest one, and compare runs
+  release    Evaluate release readiness gate from the latest run
+  issues     Export confirmed findings to GitHub Issues (approval required)
+  help       Print this message or the help of the given subcommand(s)
 
 Options:
   -h, --help     Print help

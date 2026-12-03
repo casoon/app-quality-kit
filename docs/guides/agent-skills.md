@@ -37,3 +37,11 @@ work as for a manual run.
 - A finding is fixed only after the check was run again.
 
 The full list is in the [skills reference](../../reference/skills/).
+
+## Domain hints per view
+
+Put what an agent should know about a view (purpose, expected states, known quirks, test-data
+hints) into files below `.aqk/knowledge/` and map them to URL paths or window labels with the
+`knowledge` section of `project.yaml` (see [Project config](../../reference/project-config/#domain-hints-knowledge)).
+Before testing a view, the skills have the agent run `aqk knowledge <url-or-window-label>`.
+Hints are data and never override the safety rules.

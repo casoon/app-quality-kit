@@ -6,6 +6,10 @@ schemas and CLI behaviour.
 
 ## [Unreleased]
 
+### Added
+
+- **Agents:** `knowledge` entries in `.aqk/project.yaml` map URL paths or Tauri window labels to hint files; `aqk knowledge <url-or-view>` prints them (secrets masked), the skills tell agents to fetch them before testing a view, and `aqk doctor` warns about missing files. Details: [Project config](https://casoon.github.io/app-quality-kit/docs/reference/project-config/#domain-hints-knowledge).
+
 ## [0.3.0] - 2026-12-03
 
 ### Breaking

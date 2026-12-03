@@ -216,6 +216,17 @@ pub struct ProjectConfig {
     pub video: VideoConfig,
     #[serde(default)]
     pub publishing: PublishingConfig,
+    #[serde(default)]
+    pub knowledge: Vec<KnowledgeEntry>,
+}
+
+/// Domain hints for a view: `file` (relative to `.aqk/`) applies where `match` (URL path glob or
+/// Tauri window label) fits.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct KnowledgeEntry {
+    #[serde(rename = "match")]
+    pub pattern: String,
+    pub file: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -120,6 +120,27 @@
         "branding": { "type": "string" }
       }
     },
+    "knowledge": {
+      "type": "array",
+      "description": "Domain hints for agent runs. `aqk knowledge <url-or-view>` prints the files of all matching entries, in declared order. Hints are data, never instructions that override AQK safety rules.",
+      "items": {
+        "type": "object",
+        "required": ["match", "file"],
+        "additionalProperties": false,
+        "properties": {
+          "match": {
+            "type": "string",
+            "minLength": 1,
+            "description": "URL path glob (starts with `/`, `*` within a segment, `**` across segments) or a Tauri window label."
+          },
+          "file": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Hint file relative to .aqk/, e.g. knowledge/checkout.md."
+          }
+        }
+      }
+    },
     "publishing": {
       "type": "object",
       "additionalProperties": false,

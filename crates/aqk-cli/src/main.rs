@@ -56,6 +56,7 @@ fn run_cli() -> Result<()> {
                 recording,
             } => video::cmd_create(&cwd, scenario, recording),
         },
+        Some(Commands::Knowledge { target }) => knowledge::cmd_knowledge(&cwd, target.as_deref()),
         Some(Commands::Run { action }) => run::cmd_run(&cwd, action),
         Some(Commands::Report {
             run_id,
