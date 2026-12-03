@@ -166,6 +166,47 @@ fn init_project_and_tauri_mcp_safety_guard() {
 }
 
 #[test]
+fn webdriver_plugins_must_not_ship_in_release_builds() {
+    let tmp = tempdir().unwrap();
+    let src_tauri = tmp.path().join("src-tauri");
+    fs::create_dir_all(&src_tauri).unwrap();
+    let status = |cargo: &str| {
+        fs::write(src_tauri.join("Cargo.toml"), cargo).unwrap();
+        check_tauri_mcp_production_safety(tmp.path()).status
+    };
+    for name in [
+        "tauri-plugin-wdio",
+        "tauri-plugin-wdio-webdriver",
+        "tauri-plugin-webdriver",
+    ] {
+        assert_eq!(
+            status(&format!("[dependencies]\n{name} = \"1\"\n")),
+            DiagnosticStatus::Error,
+            "{name} unconditional"
+        );
+        assert_eq!(
+            status(&format!(
+                "[dependencies]\n{name} = {{ version = \"1\", optional = true }}\n"
+            )),
+            DiagnosticStatus::Ok,
+            "{name} optional"
+        );
+        assert_eq!(
+            status(&format!("[dev-dependencies]\n{name} = \"1\"\n")),
+            DiagnosticStatus::Ok,
+            "{name} dev"
+        );
+    }
+    // Cargo does not evaluate `cfg(debug_assertions)` in target tables reliably: not a guard.
+    assert_eq!(
+        status(
+            "[target.'cfg(debug_assertions)'.dependencies]\ntauri-plugin-wdio-webdriver = \"1\"\n"
+        ),
+        DiagnosticStatus::Error
+    );
+}
+
+#[test]
 fn video_pipeline_blocks_failing_run_and_generates_bundle_for_passing_run() {
     let tmp = tempdir().unwrap();
     init_project(tmp.path(), "DemoApp", "tauri", "npm run tauri dev").unwrap();

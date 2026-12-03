@@ -6,6 +6,11 @@ schemas and CLI behaviour.
 
 ## [Unreleased]
 
+### Added
+
+- **Adapters:** the WebdriverIO adapter launches a Tauri app (`application.binary`) through `@wdio/tauri-service` with the embedded WebDriver provider and runs steps, assertions, axe-core and visual baselines like the Playwright adapter; still a preview until verified against a real app. Details: [Automated runs](https://casoon.github.io/app-quality-kit/docs/guides/automated-runs/#webdriverio-tauri-desktop-preview).
+- **CLI:** `aqk doctor` reports the WebDriver plugins (`tauri-plugin-wdio`, `tauri-plugin-wdio-webdriver`, `tauri-plugin-webdriver`) in unguarded production dependencies as an error, and checks that `@wdio/tauri-service` is installed.
+
 ## [0.3.0] - 2026-12-03
 
 ### Breaking

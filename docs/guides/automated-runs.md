@@ -7,7 +7,7 @@ order: 6
 ```sh
 aqk scenario run create-record --automated --driver playwright             # live: Playwright + axe-core
 aqk scenario run create-record --automated --driver playwright --dry-run   # no browser, all not_checked
-aqk scenario run create-record --automated                                 # WebdriverIO (preview)
+aqk scenario run create-record --automated --driver webdriverio            # Tauri desktop app (preview)
 ```
 
 `aqk` resets fixtures (`testing.reset_command`), hands the scenario as JSON to
@@ -110,10 +110,77 @@ one check, a failure wins. A mapping to a check the workflow run does not have i
 same happens automatically when Node.js or the adapter's `node_modules` are missing, or Chromium
 cannot start. The app was not tested then, so nothing is counted against it either.
 
-## WebdriverIO (preview)
+## WebdriverIO (Tauri desktop, preview)
 
-The WebdriverIO adapter does not execute anything yet: every step and assertion is `not_checked`, with
-a note saying so, whether or not `@wdio/cli` is installed.
+The adapter launches your Tauri app and runs the same scenario semantics as the Playwright adapter
+(steps, `expect`, assertions, axe-core, `visual_baseline`, fixtures, `allowed_hosts`, masking of
+secrets) through `@wdio/tauri-service` with the **embedded** WebDriver provider: a W3C server runs
+inside the app, so no external `tauri-driver` is needed, also on macOS.
+
+**Status: preview.** The runner is implemented and its pure parts are unit-tested, but it has not
+yet been run against a real Tauri app, so the adapter stays labeled preview. Anything it cannot do
+or cannot start is `not_checked`, never `passed`.
+
+### Setup in your Tauri app
+
+1. Add the crates to `src-tauri/Cargo.toml` as **optional** dependencies behind a feature, so a
+   release build does not contain them:
+
+   ```toml
+   [features]
+   e2e = ["dep:tauri-plugin-wdio", "dep:tauri-plugin-wdio-webdriver"]
+
+   [dependencies]
+   tauri-plugin-wdio = { version = "1", optional = true }
+   tauri-plugin-wdio-webdriver = { version = "1", optional = true }
+   ```
+
+2. Register them only with that feature (`src-tauri/src/lib.rs`):
+
+   ```rust
+   let builder = tauri::Builder::default();
+   #[cfg(feature = "e2e")]
+   let builder = builder
+       .plugin(tauri_plugin_wdio::init())
+       .plugin(tauri_plugin_wdio_webdriver::init());
+   ```
+
+   `tauri-plugin-wdio` also needs the permission `wdio:allow-execute` in a capability file; see the
+   [plugin setup of @wdio/tauri-service](https://github.com/webdriverio/desktop-mobile/blob/main/packages/tauri-service/docs/plugin-setup.md).
+3. Build a test binary and point the project at it (relative paths are relative to the project root):
+
+   ```sh
+   cargo tauri build --debug --features e2e --no-bundle    # or: cargo build --features e2e
+   ```
+
+   ```yaml
+   application:
+     binary: src-tauri/target/debug/my-app
+   ```
+
+4. Install the adapter once: `cd adapters/webdriverio && npm install`, then
+   `aqk scenario run <id> --automated --driver webdriverio`.
+
+The bridge opens the app to remote control, so it must exist only in debug/test builds. `aqk doctor`
+reports `tauri-plugin-wdio`, `tauri-plugin-wdio-webdriver`, `tauri-plugin-webdriver` and MCP
+bridges in `src-tauri/Cargo.toml` as an error unless they are `optional = true` or in
+`[dev-dependencies]`. A `[target.'cfg(debug_assertions)'.dependencies]` table is not accepted as a
+guard, because Cargo does not evaluate `debug_assertions` there reliably. Never ship the `e2e`
+feature.
+
+### What runs
+
+Steps: `navigate` (needs a `value`; the app is already loaded), `click`, `double_click`,
+`right_click`, `fill`, `clear`, `select`, `check`, `uncheck`, `press`, `hover`, `scroll`, `wait`,
+`resize_window`, `open_navigation`, `screenshot` and `assert`. Assertions: `visible`, `hidden`,
+`text_contains`, `text_equals`, `url_contains`, `count_equals`, `count_gte`, `enabled`, `disabled`,
+`attribute_equals`, `no_console_errors`, `a11y_no_violations` (axe-core injected into the webview),
+`visual_baseline` (viewport screenshot; compared by `aqk`).
+
+Stays `not_checked`: `upload`, `restart_app`, `persisted_after_restart`, `command_exit_zero`,
+`custom`. Differences to Playwright: `no_console_errors` only sees errors after the adapter's hook
+was installed (session start or last `navigate`); `visual_baseline` captures the viewport, not the
+full page; `--record` is not available.
 
 The adapters stay in TypeScript and JavaScript; they are not reimplemented in Rust. Their configuration
 is in `adapters/webdriverio/wdio.conf.ts` and `adapters/playwright/playwright.config.ts`. A static

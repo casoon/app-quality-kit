@@ -49,6 +49,7 @@ publishing:
 | Field | Meaning |
 | --- | --- |
 | `application.start` | command that starts the app in test mode |
+| `application.binary` | built debug/test binary of a Tauri app, used by the WebdriverIO adapter (relative to the project root); see [Automated runs](../guides/automated-runs.md#webdriverio-tauri-desktop-preview) |
 | `drivers` | which adapter is used for what (`tauri-mcp`, `webdriverio`, `playwright`) |
 | `testing.reset_before_run`, `testing.reset_command` | reset fixtures before automated runs; the command runs in the project root |
 | `testing.allow_production_data` | must stay `false`; `aqk` refuses to run otherwise |
