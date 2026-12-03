@@ -82,6 +82,11 @@ pub(crate) enum Commands {
         #[command(subcommand)]
         action: RunAction,
     },
+    /// Print the domain hints for a URL or window label (`knowledge` in project.yaml); without an argument, list the entries
+    Knowledge {
+        /// URL, URL path (starting with `/`) or Tauri window label of the view
+        target: Option<String>,
+    },
     /// Render quality reports for a run (`aqk report <run-id>`) or the latest one, and compare runs
     #[command(args_conflicts_with_subcommands = true)]
     Report {

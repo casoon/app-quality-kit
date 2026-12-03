@@ -120,6 +120,7 @@ pub fn run_doctor(project_root: &Path) -> DoctorReport {
             cfg.application.url.as_deref(),
             &cfg.testing.allowed_hosts,
         ));
+        items.extend(check_knowledge(project_root, &cfg.knowledge));
         let kit_root = crate::skills::find_kit_root();
         items.extend(check_drivers(&cfg.drivers, kit_root.as_deref()));
     }
@@ -135,6 +136,40 @@ fn item(name: &str, category: &str, status: DiagnosticStatus, detail: String) ->
         version: None,
         detail,
     }
+}
+
+/// Warns about `knowledge` entries whose hint file is missing or lies outside `.aqk/`.
+/// Returns nothing when no entries are configured.
+pub fn check_knowledge(
+    project_root: &Path,
+    entries: &[crate::models::KnowledgeEntry],
+) -> Option<DiagnosticItem> {
+    if entries.is_empty() {
+        return None;
+    }
+    let broken: Vec<&str> = entries
+        .iter()
+        .filter(|e| !crate::knowledge::entry_file_exists(project_root, e))
+        .map(|e| e.file.as_str())
+        .collect();
+    Some(if broken.is_empty() {
+        item(
+            "knowledge",
+            "config",
+            DiagnosticStatus::Ok,
+            format!("{} hint file(s) found.", entries.len()),
+        )
+    } else {
+        item(
+            "knowledge",
+            "config",
+            DiagnosticStatus::Warning,
+            format!(
+                "knowledge entries point to missing files (or outside .aqk/): {}.",
+                broken.join(", ")
+            ),
+        )
+    })
 }
 
 /// `application.url` must be set for browser scenarios; if it is, the host must accept a TCP
@@ -489,7 +524,28 @@ fn check_project_safety(project_root: &Path) -> DiagnosticItem {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::models::DriversConfig;
+    use crate::models::{DriversConfig, KnowledgeEntry};
+
+    #[test]
+    fn knowledge_warns_about_missing_files() {
+        let tmp = tempfile::tempdir().unwrap();
+        let entry = |file: &str| KnowledgeEntry {
+            pattern: "/a".into(),
+            file: file.into(),
+        };
+        assert!(check_knowledge(tmp.path(), &[]).is_none());
+        fs::create_dir_all(tmp.path().join(".aqk/knowledge")).unwrap();
+        fs::write(tmp.path().join(".aqk/knowledge/a.md"), "x").unwrap();
+        let ok = check_knowledge(tmp.path(), &[entry("knowledge/a.md")]).unwrap();
+        assert_eq!(ok.status, DiagnosticStatus::Ok);
+        let warn = check_knowledge(
+            tmp.path(),
+            &[entry("knowledge/a.md"), entry("knowledge/b.md")],
+        )
+        .unwrap();
+        assert_eq!(warn.status, DiagnosticStatus::Warning);
+        assert!(warn.detail.contains("knowledge/b.md"));
+    }
 
     #[test]
     fn app_url_missing_or_closed_is_a_warning() {

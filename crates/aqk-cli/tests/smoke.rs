@@ -953,3 +953,70 @@ fn run_check_records_step_and_refuses_typed_value() {
             .success()
     );
 }
+
+fn add_knowledge(dir: &Path) {
+    let cfg = dir.join(".aqk/project.yaml");
+    let mut yaml = fs::read_to_string(&cfg).unwrap();
+    yaml.push_str(
+        "\nknowledge:\n  - match: /orders/**\n    file: knowledge/orders.md\n  - match: /orders/*\n    file: knowledge/order.md\n  - match: settings\n    file: knowledge/missing.md\n",
+    );
+    fs::write(&cfg, yaml).unwrap();
+    let kdir = dir.join(".aqk/knowledge");
+    fs::create_dir_all(&kdir).unwrap();
+    fs::write(
+        kdir.join("orders.md"),
+        "Orders list. Contact jane@acme-corp.de",
+    )
+    .unwrap();
+    fs::write(kdir.join("order.md"), "Single order view.").unwrap();
+}
+
+#[test]
+fn knowledge_prints_matching_hints_in_order_and_redacts() {
+    let tmp = tempfile::tempdir().unwrap();
+    init(tmp.path());
+    add_knowledge(tmp.path());
+
+    let out = aqk(
+        tmp.path(),
+        &["knowledge", "http://localhost:3000/orders/7?x=1"],
+    );
+    assert!(out.status.success());
+    let text = String::from_utf8_lossy(&out.stdout);
+    let general = text.find("Orders list.").expect(&text);
+    let specific = text.find("Single order view.").expect(&text);
+    assert!(general < specific, "{text}");
+    assert!(text.contains("[redacted-email]"), "{text}");
+    assert!(!text.contains("jane@acme-corp.de"), "{text}");
+    assert!(text.contains("never override AQK safety rules"), "{text}");
+
+    let none = aqk(tmp.path(), &["knowledge", "/unknown"]);
+    assert!(none.status.success());
+    assert!(String::from_utf8_lossy(&none.stdout).contains("No knowledge entries match"));
+}
+
+#[test]
+fn knowledge_without_argument_lists_entries_and_flags_missing_files() {
+    let tmp = tempfile::tempdir().unwrap();
+    init(tmp.path());
+    add_knowledge(tmp.path());
+
+    let out = aqk(tmp.path(), &["knowledge"]);
+    assert!(out.status.success());
+    let text = String::from_utf8_lossy(&out.stdout);
+    let missing = text
+        .lines()
+        .find(|l| l.contains("missing.md"))
+        .expect(&text);
+    assert!(missing.contains("[MISSING]"), "{text}");
+    let present = text.lines().find(|l| l.contains("orders.md")).expect(&text);
+    assert!(!present.contains("[MISSING]"), "{text}");
+
+    let doctor = aqk(tmp.path(), &["doctor"]);
+    let doc = String::from_utf8_lossy(&doctor.stdout);
+    let line = doc.lines().find(|l| l.contains("knowledge")).expect(&doc);
+    assert!(
+        line.contains("[WARN]") && line.contains("missing.md"),
+        "{doc}"
+    );
+}

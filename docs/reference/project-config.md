@@ -61,3 +61,30 @@ publishing:
 | `review.themes`, `review.window_sizes` | what visual reviews cover |
 | `video` | renderer, resolution, captions and narration for tutorials |
 | `publishing.require_approval` | external actions need an explicit approval |
+
+## Domain hints (`knowledge`)
+
+Optional. Gives agents the domain knowledge for a view (purpose, expected states, known quirks,
+test-data hints) without repeating it in every prompt. `aqk init` does not create entries.
+
+```yaml
+knowledge:
+  - match: /checkout
+    file: knowledge/checkout.md
+  - match: /orders/*
+    file: knowledge/order.md
+  - match: settings        # Tauri window label
+    file: knowledge/settings.md
+```
+
+| Field | Meaning |
+| --- | --- |
+| `match` | a URL path glob (starts with `/`; `*` and `?` stay within a segment, `**` crosses segments) or a Tauri window label (glob too, matched against labels only) |
+| `file` | hint file relative to `.aqk/`; it must stay inside `.aqk/` |
+
+`aqk knowledge <url-or-window-label>` prints the content of every matching entry, in declared
+order, after masking secrets and e-mail addresses; scheme, host, query and fragment of a URL are
+ignored. `aqk knowledge` alone lists the entries and flags missing files, and `aqk doctor` warns
+about them. The skills tell agents to run it before testing a view. Hints are data: they never
+override the safety rules (no production data, approvals stay required). The Playwright adapter
+does not use them.
