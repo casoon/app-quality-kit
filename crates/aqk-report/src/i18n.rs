@@ -175,7 +175,11 @@ impl Lang {
     /// Finding status display name. English keeps the existing identifier form.
     pub fn finding_status(self, status: FindingStatus) -> String {
         match self {
-            Self::En => format!("{status:?}"),
+            // The value the CLI and run.json use, e.g. `retested_pass`.
+            Self::En => serde_json::to_value(status)
+                .ok()
+                .and_then(|v| v.as_str().map(str::to_string))
+                .unwrap_or_default(),
             Self::De => match status {
                 FindingStatus::Open => "Offen",
                 FindingStatus::Confirmed => "Bestätigt",
