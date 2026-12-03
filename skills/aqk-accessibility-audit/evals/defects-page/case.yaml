@@ -1,0 +1,22 @@
+description: Accessibility audit of the defect fixture (images, labels, names, contrast, target size)
+target: adapters/playwright/fixtures/defects.html
+mode: agent
+expected_checks:
+  - a11y-01
+  - a11y-02
+  - a11y-03
+  - a11y-04
+  - a11y-06
+expected_findings:
+  - category: accessibility
+    severity: [major, critical]
+    keywords_any: ["alt text", "alt attribute", "image"]
+  - category: accessibility
+    severity: [major, critical]
+    keywords_any: ["label"]
+  - category: accessibility
+    severity: [major, critical, minor]
+    keywords_any: ["accessible name", "icon-only", "icon only"]
+  - category: accessibility
+    severity: [major, critical, minor]
+    keywords_any: ["contrast"]

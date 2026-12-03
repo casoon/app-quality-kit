@@ -1,0 +1,22 @@
+description: Keyboard review of the defect fixture (focus indicator, tab order, div button, dialog)
+target: adapters/playwright/fixtures/defects.html
+mode: agent
+expected_checks:
+  - kbd-01
+  - kbd-02
+  - kbd-03
+  - kbd-04
+  - kbd-05
+expected_findings:
+  - category: keyboard
+    severity: [major, critical]
+    keywords_any: ["focus indicator", "outline", "focus style", "focus visible"]
+  - category: keyboard
+    severity: [major, critical]
+    keywords_any: ["tabindex", "tab order"]
+  - category: keyboard
+    severity: [major, critical]
+    keywords_any: ["not focusable", "not reachable", "unreachable", "div", "settings"]
+  - category: keyboard
+    severity: [major, critical, minor]
+    keywords_any: ["escape", "focus trap", "restore", "dialog"]

@@ -87,6 +87,16 @@ fn discovers_all_19_skills_and_installs_for_codex_and_claude() {
             .join(".claude/skills/aqk-usability-review/SKILL.md")
             .is_file()
     );
+    assert!(
+        root.join("skills/aqk-usability-review/evals").is_dir(),
+        "the kit has evals for this skill"
+    );
+    assert!(
+        !tmp.path()
+            .join(".claude/skills/aqk-usability-review/evals")
+            .exists(),
+        "evals are not installed"
+    );
 }
 
 #[test]

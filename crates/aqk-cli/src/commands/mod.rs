@@ -2,6 +2,7 @@ pub(crate) mod axe;
 pub(crate) mod baseline;
 pub(crate) mod common;
 pub(crate) mod doctor;
+pub(crate) mod eval;
 pub(crate) mod init;
 pub(crate) mod install;
 pub(crate) mod issues;

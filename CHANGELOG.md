@@ -6,6 +6,10 @@ schemas and CLI behaviour.
 
 ## [Unreleased]
 
+### Added
+
+- **Skills:** eval cases per skill (`skills/aqk-*/evals/`) on a fixture page with documented defects, and `aqk eval list` / `aqk eval grade` to grade an agent's `run.json` (schema, evidence, expected checks and findings). Details: [Agent skills](https://casoon.github.io/app-quality-kit/docs/guides/agent-skills/#evals).
+
 ## [0.3.0] - 2026-12-03
 
 ### Breaking

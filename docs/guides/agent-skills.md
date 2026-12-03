@@ -37,3 +37,33 @@ work as for a manual run.
 - A finding is fixed only after the check was run again.
 
 The full list is in the [skills reference](../../reference/skills/).
+
+## Evals
+
+After changing a skill, an eval shows whether an agent still uses it as intended. A case lives in
+`skills/<skill>/evals/<case>/`:
+
+- `prompt.md` – the task given to the agent.
+- `case.yaml` – `target` (a fixture path or URL), `mode`, `expected_checks` (check IDs that must be
+  recorded and not `not_checked`) and `expected_findings` (`category`, accepted `severity` values,
+  and `keywords_any`, of which one must appear in a finding's title, expected, observed or
+  recommendation text).
+
+The target is `adapters/playwright/fixtures/defects.html`, a small contacts page with deliberate
+defects listed in `adapters/playwright/fixtures/README.md`. Evals are not installed by
+`aqk install` and not part of the embedded kit; they need a checkout (or `AQK_HOME`).
+
+Running the agent is up to you; AQK only grades the result:
+
+```sh
+aqk eval list
+python3 -m http.server 8080 --directory adapters/playwright/fixtures
+# start your agent with skills/aqk-accessibility-audit/evals/defects-page/prompt.md
+aqk eval grade accessibility-audit/defects-page .aqk/runs/<run-id>/run.json
+```
+
+`aqk eval grade` checks that `run.json` matches the run schema, has the case's `mode`, has no
+`passed` check without evidence, covers every expected check, and contains every expected
+finding. It prints one PASS or FAIL line per grader and exits with 1 if any failed. Agents
+phrase findings differently from run to run, so a failed finding grader is a prompt to read the
+run, not proof of a broken skill.
