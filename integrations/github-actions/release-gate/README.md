@@ -6,14 +6,14 @@ and signed build provenance, and puts it on `PATH`. The gate output is also writ
 summary.
 
 ```yaml
-- uses: casoon/app-quality-kit/integrations/github-actions/release-gate@v0.2.0
+- uses: casoon/app-quality-kit/integrations/github-actions/release-gate@v0.3.0
 ```
 
 ## Inputs
 
 | Input | Default | Meaning |
 |---|---|---|
-| `version` | latest release | `aqk` release to use, e.g. `v0.2.0` (the `v` is optional). Resolved with `gh release view --repo casoon/app-quality-kit`. Pin it for reproducible gates. |
+| `version` | latest release | `aqk` release to use, e.g. `v0.3.0` (the `v` is optional). Resolved with `gh release view --repo casoon/app-quality-kit`. Pin it for reproducible gates. |
 | `run-id` | most recently started run | Run to gate on, passed as `--run`. |
 | `working-directory` | `.` | Directory that contains `.aqk/`. |
 | `require-all-checked` | `false` | `true` passes `--require-all-checked`: any `not_checked` check makes the gate `INCOMPLETE`. |
@@ -64,9 +64,9 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - uses: casoon/app-quality-kit/integrations/github-actions/release-gate@v0.2.0
+      - uses: casoon/app-quality-kit/integrations/github-actions/release-gate@v0.3.0
         with:
-          version: v0.2.0
+          version: v0.3.0
           run-id: ${{ inputs.run-id }}
 ```
 
@@ -89,9 +89,9 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - uses: casoon/app-quality-kit/integrations/github-actions/release-gate@v0.2.0
+      - uses: casoon/app-quality-kit/integrations/github-actions/release-gate@v0.3.0
         with:
-          version: v0.2.0
+          version: v0.3.0
           require-all-checked: "true"
 ```
 
@@ -108,6 +108,6 @@ jobs:
         with:
           name: aqk-run
           path: .aqk/runs
-      - uses: casoon/app-quality-kit/integrations/github-actions/release-gate@v0.2.0
+      - uses: casoon/app-quality-kit/integrations/github-actions/release-gate@v0.3.0
         with:
           run-id: run-20260115-100000-a1b2c3

@@ -4,7 +4,7 @@ author: CASOON
 
 inputs:
   version:
-    description: "aqk release to use, e.g. v0.2.0. Default: the latest release of casoon/app-quality-kit."
+    description: "aqk release to use, e.g. v0.3.0. Default: the latest release of casoon/app-quality-kit."
     required: false
     default: ""
   run-id:
