@@ -55,9 +55,11 @@ Commands:
   install   Install AQK skills into .agents/skills/ (codex) or .claude/skills/ (claude)
   skills    Manage and inspect AQK skills
   review    Run a skill review (manual checklist or agent-assisted)
-  scenario  Run a scenario in guided or automated (preview) mode
+  scenario  Run a scenario guided, or automated (Playwright live, WebdriverIO preview)
   workflow  List or run YAML workflow profiles
   video     Generate tutorial video artifacts from a verified passing scenario run
+  axe       axe-core for agent sessions: serve the bundled axe and record the posted result
+  baseline  Manage visual baselines of `visual_baseline` assertions
   run       Create, fill in and validate runs (for agents and scripts)
   report    Render quality reports for a run (`aqk report <run-id>`) or the latest one, and compare runs
   release   Evaluate release readiness gate from the latest run
