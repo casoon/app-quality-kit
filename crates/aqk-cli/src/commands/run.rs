@@ -4,12 +4,11 @@ use crate::commands::workflow::create_workflow_run;
 use anyhow::Context;
 use anyhow::Result;
 use aqk_core::kit::resolve_kit_root;
-use aqk_core::models::{CheckOutcome, FindingStatus, RiskAcceptance};
+use aqk_core::models::{CheckOutcome, FindingStatus, RiskAcceptance, StepRecord};
 use aqk_core::project::{git_commit_short, load_scenario, load_workflow, save_run};
 use aqk_core::runs::{
-    NewFinding, accept_risk, add_finding, build_retest_run, import_automated, load_run, load_run_raw,
-    set_check,
-    set_finding_status,
+    NewFinding, accept_risk, add_finding, build_retest_run, import_automated, load_run,
+    load_run_raw, set_check, set_finding_status, set_step_check,
 };
 use std::path::Path;
 
@@ -27,16 +26,39 @@ pub(crate) fn cmd_run(cwd: &Path, action: RunAction) -> Result<()> {
             note,
             evidence,
             reason,
+            action,
+            target,
+            value,
+            fixture,
         } => {
             let (_, mut run) = load_run(cwd, &run_id)?;
-            set_check(
-                &mut run,
-                &check_id,
-                outcome.into(),
-                note,
-                evidence,
-                reason.map(Into::into),
-            )?;
+            let reason = reason.map(Into::into);
+            if let Some(action) = action {
+                let target = target.map(|t| {
+                    if t.trim_start().starts_with('{') {
+                        serde_json::from_str(&t).context("--target is not valid JSON")
+                    } else {
+                        Ok(serde_json::Value::String(t))
+                    }
+                });
+                let step = StepRecord {
+                    action,
+                    target: target.transpose()?,
+                    value: value.map(serde_json::Value::String),
+                    fixture,
+                };
+                set_step_check(
+                    &mut run,
+                    &check_id,
+                    outcome.into(),
+                    note,
+                    evidence,
+                    reason,
+                    step,
+                )?;
+            } else {
+                set_check(&mut run, &check_id, outcome.into(), note, evidence, reason)?;
+            }
             let downgraded = run.enforce_evidence();
             save_run(cwd, &run)?;
             if downgraded > 0 {

@@ -48,6 +48,24 @@ The note lists every scan with its violations and the rules axe could not decide
 violations are still added with `aqk run finding add`. If the app's Content Security Policy
 blocks the script, the snippet throws and the check stays as it was.
 
+## Recording steps for extraction
+
+An agent that drives the app records each verified step with the action it performed, so that
+`aqk scenario extract` can turn the run into a scenario later:
+
+```sh
+aqk run check <run-id> s-01 passed --action navigate --value /login --evidence shots/s-01.png
+aqk run check <run-id> s-02 passed --action fill --target '{"label":"Email"}' --fixture demo_user --evidence shots/s-02.png
+aqk run check <run-id> s-03 passed --action click --target '{"role":"button","label":"Sign in"}' --evidence shots/s-03.png
+```
+
+A check id the run does not have yet is added as a step check (category `functional`). `--target`
+is a label or text, or a JSON object with `label`, `role`, `test_id`, `selector` or `text`.
+The check stores them in the optional `step` object (`action`, `target`, `value`, `fixture`).
+Typed values are never stored: `fill`, `select` and `upload` take `--fixture <name>` (the name of
+the scenario fixture that holds the value) and refuse `--value`. Runs from the Playwright adapter
+carry `step` on every step check; recorded runs from before that fall back to the interaction trace.
+
 ## One run per workflow
 
 Decision: a workflow is recorded as **one run**, not one run per skill. The run carries

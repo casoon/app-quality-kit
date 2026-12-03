@@ -77,6 +77,20 @@ function firstLine(e) {
   return String(e && e.message ? e.message : e).split("\n")[0];
 }
 
+const TYPED_ACTIONS = ["fill", "select", "upload"];
+
+/** The action of a step for `aqk scenario extract`; typed values are never copied, only the fixture name. */
+function stepRecord(s) {
+  const rec = { action: s.action };
+  if (s.target != null) rec.target = s.target;
+  if (s.value != null) {
+    const m = typeof s.value === "string" ? /^\{\{fixture\.([^{}]+)\}\}$/.exec(s.value) : null;
+    if (m) rec.fixture = m[1];
+    else if (!TYPED_ACTIONS.includes(s.action) && typeof s.value !== "object") rec.value = s.value;
+  }
+  return rec;
+}
+
 function stepResult(i, outcome, note, evidence = []) {
   return {
     id: stepId(i),
@@ -85,6 +99,7 @@ function stepResult(i, outcome, note, evidence = []) {
     outcome,
     note,
     evidence,
+    step: stepRecord(steps[i]),
   };
 }
 

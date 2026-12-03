@@ -166,6 +166,19 @@ pub(crate) enum ScenarioAction {
         #[arg(long)]
         record: bool,
     },
+    /// Build a scenario from the verified steps (passed, with evidence) of a recorded run
+    Extract {
+        run_id: String,
+        /// Scenario id (default: `<scenario>-extracted`, or `extracted-<run id>`)
+        #[arg(long)]
+        name: Option<String>,
+        /// Output file (default: `.aqk/scenarios/<name>.yaml`)
+        #[arg(long)]
+        out: Option<std::path::PathBuf>,
+        /// Overwrite an existing file
+        #[arg(long)]
+        force: bool,
+    },
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -319,6 +332,19 @@ pub(crate) enum RunAction {
         /// Why the check stays not_checked (only with outcome not_checked)
         #[arg(long, value_enum)]
         reason: Option<ReasonArg>,
+        /// Action this check performed (e.g. click, fill); makes the check extractable with
+        /// `aqk scenario extract`. An unknown check id is added as a step check.
+        #[arg(long)]
+        action: Option<String>,
+        /// Target of the action: a label/text, or a JSON object such as '{"role":"button","label":"Save"}'
+        #[arg(long, requires = "action")]
+        target: Option<String>,
+        /// Value of an action that types nothing (navigate URL, key for press)
+        #[arg(long, requires = "action")]
+        value: Option<String>,
+        /// Fixture that holds the typed value of fill/select/upload (the value itself is never stored)
+        #[arg(long, requires = "action")]
+        fixture: Option<String>,
     },
     /// Add findings to a run
     Finding {

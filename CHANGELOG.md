@@ -11,6 +11,7 @@ schemas and CLI behaviour.
 - **Checklists:** `testing.backend: mock` marks a project that runs against a mock backend; workflow runs then start the checks a mock cannot prove (`uj-04`, `data-01`, `err-02`, `err-04`) as `not_checked` with the reason, and `aqk init` sets it for a `dev:mock` start command. Details: [Project config](https://casoon.github.io/app-quality-kit/docs/reference/project-config/).
 - **Release gate:** `aqk run finding accept-risk` records a dated risk acceptance (reason, owner, expiry); the gate lets an `accepted_risk` finding pass until it expires, names it in its reason and blocks again afterwards. Details: [Reports and release gate](https://casoon.github.io/app-quality-kit/docs/guides/reports-and-release-gate/).
 - **Safety:** `testing.redaction_allow` lists values masking leaves readable, such as a demo account or a whole `@domain`. Details: [Safety](https://casoon.github.io/app-quality-kit/docs/guides/safety/#masking-of-secrets).
+- **Scenarios:** `aqk scenario extract <run-id>` builds a scenario from the passed, evidenced steps of a run, with fixture references instead of typed values and flagged fragile selectors; `aqk run check --action` records the steps. Details: [Scenarios](https://casoon.github.io/app-quality-kit/docs/guides/scenarios/#extract-a-scenario-from-a-run).
 
 ### Changed
 

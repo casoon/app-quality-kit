@@ -3,7 +3,7 @@
 
 use crate::models::{
     Backend, CheckOutcome, CheckResult, ExecutionMode, Finding, FindingStatus, NotCheckedReason,
-    RiskAcceptance, RunRecord, Scenario, Severity, Workflow, WorkflowReleaseGate,
+    RiskAcceptance, RunRecord, Scenario, Severity, StepRecord, Workflow, WorkflowReleaseGate,
 };
 use crate::project::{AQK_DIR, current_platform, git_commit_short, load_project, load_workflow};
 use crate::redact::redact;
@@ -79,6 +79,7 @@ pub fn build_workflow_run(
                     .then(|| MOCK_BACKEND_NOTE.to_string()),
                 evidence: Vec::new(),
                 reason: None,
+                step: None,
             });
         }
     }
@@ -175,6 +176,52 @@ fn finding_mut<'a>(run: &'a mut RunRecord, finding_id: &str) -> Result<&'a mut F
 
 /// Sets the status of one finding, e.g. `retested_pass` after a successful retest. An accepted
 /// risk needs a reason, an owner and an expiry date: use [`accept_risk`].
+/// Records the action a check performed (`aqk run check --action ...`). A check id that does not
+/// exist yet is appended as a step check, so an agent can log the steps it verified.
+/// Typed values are refused: they belong into a fixture (`fixture`), never into the run.
+pub fn set_step_check(
+    run: &mut RunRecord,
+    check_id: &str,
+    outcome: CheckOutcome,
+    note: Option<String>,
+    evidence: Option<String>,
+    reason: Option<NotCheckedReason>,
+    step: StepRecord,
+) -> Result<()> {
+    if crate::extract::is_typed_action(&step.action) && step.value.is_some() {
+        bail!(
+            "'{}' types a value: pass --fixture <name> instead of --value; typed values are never stored in a run.",
+            step.action
+        );
+    }
+    if !run.checks.iter().any(|c| c.id == check_id) {
+        let described = step
+            .target
+            .as_ref()
+            .map(|t| match t {
+                serde_json::Value::String(s) => format!(" {s}"),
+                other => format!(" {other}"),
+            })
+            .unwrap_or_default();
+        run.checks.push(CheckResult {
+            id: check_id.to_string(),
+            category: "functional".to_string(),
+            title: format!("Step: {}{described}", step.action),
+            outcome: CheckOutcome::NotChecked,
+            note: None,
+            evidence: Vec::new(),
+            reason: None,
+            step: None,
+        });
+    }
+    set_check(run, check_id, outcome, note, evidence, reason)?;
+    if let Some(c) = run.checks.iter_mut().find(|c| c.id == check_id) {
+        c.step = Some(step);
+    }
+    Ok(())
+}
+
+/// Sets the status of one finding, e.g. `retested_pass` after a successful retest.
 pub fn set_finding_status(
     run: &mut RunRecord,
     finding_id: &str,

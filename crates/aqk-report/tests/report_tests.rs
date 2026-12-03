@@ -42,6 +42,7 @@ fn metrics_exclude_not_checked_and_na_from_pass_rate() {
                 outcome: CheckOutcome::Passed,
                 note: None,
                 evidence: vec![],
+                step: None,
             },
             CheckResult {
                 reason: None,
@@ -51,6 +52,7 @@ fn metrics_exclude_not_checked_and_na_from_pass_rate() {
                 outcome: CheckOutcome::Failed,
                 note: None,
                 evidence: vec![],
+                step: None,
             },
             CheckResult {
                 reason: None,
@@ -60,6 +62,7 @@ fn metrics_exclude_not_checked_and_na_from_pass_rate() {
                 outcome: CheckOutcome::NotChecked,
                 note: None,
                 evidence: vec![],
+                step: None,
             },
             CheckResult {
                 reason: None,
@@ -69,6 +72,7 @@ fn metrics_exclude_not_checked_and_na_from_pass_rate() {
                 outcome: CheckOutcome::Na,
                 note: None,
                 evidence: vec![],
+                step: None,
             },
         ],
         vec![],
@@ -115,6 +119,7 @@ fn release_gate_blocks_on_open_critical_or_major_and_allows_minor() {
         outcome: CheckOutcome::Passed,
         note: None,
         evidence: vec![],
+        step: None,
     };
 
     let run_minor = sample_run(
@@ -148,6 +153,7 @@ fn renders_markdown_html_json_and_compares_runs() {
             outcome: CheckOutcome::Failed,
             note: None,
             evidence: vec![],
+            step: None,
         }],
         vec![Finding {
             id: "AQK-0001".into(),
@@ -182,6 +188,7 @@ fn renders_markdown_html_json_and_compares_runs() {
             outcome: CheckOutcome::Passed,
             note: None,
             evidence: vec![],
+            step: None,
         }],
         vec![],
     );
@@ -239,6 +246,7 @@ fn check(id: &str, outcome: CheckOutcome) -> CheckResult {
         outcome,
         note: None,
         evidence: vec![],
+        step: None,
     }
 }
 
@@ -505,6 +513,7 @@ fn one_failed_check_run() -> RunRecord {
             outcome: CheckOutcome::Failed,
             note: None,
             evidence: vec![],
+            step: None,
         }],
         vec![],
     )
