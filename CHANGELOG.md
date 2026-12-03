@@ -6,34 +6,39 @@ schemas and CLI behaviour.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-03
+
+### Breaking
+
+- **Release gate:** all bundled workflows set `release_gate.require_all_checked`, so a run with `not_checked` checks is `INCOMPLETE`; checks that don't apply are set to `na`. A project workflow may instead require a share with `min_checked`. Details: [Recording runs](https://casoon.github.io/app-quality-kit/docs/guides/recording-runs/#release-gate-per-workflow).
+- **Release gate:** every finding that is not `retested_pass` counts as open, including `wont_fix` and `duplicate`; the reason names the status.
+- **Video:** `aqk video create` needs a recorded, fully passed run of the scenario (it takes the scenario's newest run) and no longer generates a synthetic trace.
+
 ### Added
 
-- **Install:** `aqk` carries the skills, schemas, workflows and scenarios inside the binary, so `aqk install` works without a checkout; a kit on disk (`AQK_HOME`) still takes precedence.
-- **Releases:** prebuilt binaries for macOS (arm64, x86_64), Linux and Windows with `SHA256SUMS` and build provenance attestation. Details: [Installation](https://casoon.github.io/app-quality-kit/docs/getting-started/installation/).
+- **Accessibility:** axe-core scans run in Playwright scenarios; violations map to AQK severities (serious → major).
 - **CLI:** `aqk run new|check|finding add|validate|retest` record a run step by step, including agent runs; `aqk report <run-id>` reports a specific run. Details: [Recording runs](https://casoon.github.io/app-quality-kit/docs/guides/recording-runs/).
 - **CLI:** `aqk run finding status` sets a finding's status, e.g. `retested_pass` after a retest; `aqk release check --run <run-id>` evaluates a specific run and every gate check names the run it evaluated.
 - **CLI:** `aqk run import <run-id> --from <automated-run-id>` takes the results of an automated scenario run into a workflow run; scenario assertions name the checks they cover with `checks: [a11y-05]`. Details: [Automated runs](https://casoon.github.io/app-quality-kit/docs/guides/automated-runs/#results-in-a-workflow-run).
-- **CLI:** `aqk doctor` checks that `application.url` is set and reachable, and that the configured Playwright/WebdriverIO adapter and axe-core are installed; `tauri-mcp` and `computer-use` are reported `not_checked` instead of passing silently.
 - **CLI:** `aqk axe serve --run <run-id>` hands the bundled axe-core 4.14.1 to a page the agent drives in its own browser or webview and records each scan in `a11y-05`, with the result as evidence. Details: [Recording runs](https://casoon.github.io/app-quality-kit/docs/guides/recording-runs/#axe-in-an-agent-session).
+- **CLI:** `aqk doctor` checks that `application.url` is set and reachable, and that the configured Playwright/WebdriverIO adapter and axe-core are installed; `tauri-mcp` and `computer-use` are reported `not_checked` instead of passing silently.
 - **CLI:** `aqk workflow run` creates a run with one check per checklist item instead of only listing the steps.
+- **Install:** `aqk` carries the skills, schemas, workflows and scenarios inside the binary, so `aqk install` works without a checkout; a kit on disk (`AQK_HOME`) still takes precedence.
 - **Playwright:** scenarios run live in Chromium against `application.url`; assertions the browser can't evaluate stay `not_checked` with a reason. `aqk scenario run --dry-run` keeps the old behaviour.
-- **Video:** `aqk scenario run --automated --driver playwright --record` records the run as video with a real interaction trace; `aqk video create` builds captions and chapters from it, and the HyperFrames adapter writes a composition with step captions and click markers.
-- **Accessibility:** axe-core scans run in Playwright scenarios; violations map to AQK severities (serious → major).
+- **Releases:** prebuilt binaries for macOS (arm64, x86_64), Linux and Windows with `SHA256SUMS` and build provenance attestation. Details: [Installation](https://casoon.github.io/app-quality-kit/docs/getting-started/installation/).
 - **Scenarios:** templates for authentication, tables, permissions, files, import/export, settings, persistence and network.
-- **Skills:** exploratory, edge-case, accessibility and performance gained references and assets: session charters and test heuristics, input lists, a full WCAG 2.2 AA mapping, a severity matrix and performance thresholds; new checks `exp-06`–`08`, `edge-06`–`10`, `a11y-08`–`18`, `perf-06`–`08`.
 - **Schema:** findings may name the `check` they belong to; runs may name the run they retest (`retest_of`).
+- **Skills:** exploratory, edge-case, accessibility and performance gained references and assets: session charters and test heuristics, input lists, a full WCAG 2.2 AA mapping, a severity matrix and performance thresholds; new checks `exp-06`–`08`, `edge-06`–`10`, `a11y-08`–`18`, `perf-06`–`08`.
+- **Video:** `aqk scenario run --automated --driver playwright --record` records the run as video with a real interaction trace; `aqk video create` builds captions and chapters from it, and the HyperFrames adapter writes a composition with step captions and click markers.
 
 ### Changed
 
-- **Release gate:** applies the `release_gate` of the run's workflow; a failed check tied to a non-blocking finding no longer blocks.
-- **Release gate:** all bundled workflows set `release_gate.require_all_checked`, so a run with `not_checked` checks is `INCOMPLETE`; checks that don't apply are set to `na`. A project workflow may instead require a share with `min_checked`. Details: [Recording runs](https://casoon.github.io/app-quality-kit/docs/guides/recording-runs/#release-gate-per-workflow).
-- **Release gate:** every finding that is not `retested_pass` counts as open, including `wont_fix` and `duplicate`; the reason names the status.
-- **Video:** captions of steps without `caption` read as a sentence with the expected result (`Click New entity. The New entity dialog opens.`) instead of the raw action name.
-- **Video:** `aqk video create` needs a recorded, fully passed run of the scenario (it takes the newest one, not just the newest run) and no longer generates a synthetic trace.
 - **Playwright:** axe results and screenshots of a scenario run are stored in the run's own directory (`.aqk/runs/<run-id>/evidence/`) and referenced by paths relative to the project.
-- **Video:** `aqk video create` runs FFmpeg quietly; only a failure is reported, as a note with the end of FFmpeg's error output.
+- **Release gate:** applies the `release_gate` of the run's workflow; a failed check tied to a non-blocking finding no longer blocks.
 - **Runs:** invalid `run.json` files are reported as warnings instead of being skipped silently; runs are validated against the schema when loaded.
 - **Skills:** every `PROCEDURE.md` describes each check with steps, test data, expected result, stop criterion and severity.
+- **Video:** captions of steps without `caption` read as a sentence with the expected result (`Click New entity. The New entity dialog opens.`) instead of the raw action name.
+- **Video:** `aqk video create` runs FFmpeg quietly; only a failure is reported, as a note with the end of FFmpeg's error output.
 
 ## [0.1.1] - 2026-12-02
 
