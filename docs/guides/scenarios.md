@@ -68,6 +68,31 @@ Each scenario lists a `reset_before_run` precondition that corresponds to
 `testing.reset_before_run` in `.aqk/project.yaml`. Targets and fixtures are placeholders: copy a
 scenario to `.aqk/scenarios/` and adapt it to your app.
 
+## Extract a scenario from a run
+
+```sh
+aqk scenario extract <run-id> [--name <scenario-id>] [--out <file>] [--force]
+```
+
+Turns the verified steps of a run (agent, guided or automated) into a scenario that validates
+against the schema, so the flow can be replayed with the Playwright adapter and in regression
+workflows without a new agent run. The file goes to `.aqk/scenarios/<name>.yaml` (default name
+`<scenario>-extracted` or `extracted-<run id>`); an existing file is only replaced with `--force`.
+
+- Only checks with outcome `passed` **and** recorded evidence become steps. Everything else is
+  listed in the output with its reason (`outcome is failed`, `no evidence recorded`,
+  `no recorded action`, `unsupported action`), so a gap in the replay is visible.
+- A step is rebuilt from the `step` of the check (see [Recording runs](../recording-runs/#recording-steps-for-extraction)),
+  or, for recorded runs without it, from the matching event of `recording/interaction-trace.json`
+  (action, selector or target; a trace screenshot counts as evidence).
+- Typed values (`fill`, `select`, `upload`) are never written. The step gets
+  `{{fixture.<name>}}`, the scenario gets that fixture with the placeholder `REPLACE-WITH-DEMO-VALUE`,
+  and the CLI lists the fixtures you have to provide. Use demo data, never real credentials.
+- Selectors that tend to break (`:nth-child`, `:nth-of-type`, XPath indices, CSS paths with four
+  or more segments, generated class names such as `css-1x2y3z`) get a `note` on the step, a comment
+  at the top of the file and a line in the CLI output. Prefer a label, role or `test_id`.
+- The scenario has no `expect` or `assertions`: add them before using it as a gate.
+
 ## Guided run
 
 ```sh

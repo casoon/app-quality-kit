@@ -48,6 +48,12 @@ fn run_cli() -> Result<()> {
                 dry_run,
                 record,
             } => scenario::cmd_run(&cwd, scenario, guided, automated, driver, dry_run, record),
+            ScenarioAction::Extract {
+                run_id,
+                name,
+                out,
+                force,
+            } => scenario::cmd_extract(&cwd, &run_id, name.as_deref(), out, force),
         },
         Some(Commands::Workflow { action }) => workflow::cmd_workflow(&cwd, action),
         Some(Commands::Video { action }) => match action {

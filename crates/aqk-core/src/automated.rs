@@ -149,6 +149,7 @@ pub fn run_automated_scenario_recorded(
                 outcome: CheckOutcome::NotChecked,
                 note: Some(note.clone()),
                 evidence: Vec::new(),
+                step: None,
             });
         }
         return Ok(RunRecord {
@@ -184,6 +185,7 @@ pub fn run_automated_scenario_recorded(
                 runner_script.display()
             )),
             evidence: Vec::new(),
+            step: None,
         });
     } else {
         let scenario_json = serde_json::to_string(scenario)?;
@@ -234,6 +236,7 @@ pub fn run_automated_scenario_recorded(
                         stdout.trim()
                     )),
                     evidence: Vec::new(),
+                    step: None,
                 });
             }
         } else {
@@ -249,6 +252,7 @@ pub fn run_automated_scenario_recorded(
                     stderr.trim()
                 )),
                 evidence: Vec::new(),
+                step: None,
             });
         }
     }

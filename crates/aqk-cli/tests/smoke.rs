@@ -669,3 +669,127 @@ fn doctor_rejects_app_url_outside_allowed_hosts() {
     assert!(text.contains("testing.allowed_hosts"), "{text}");
     assert!(!out.status.success(), "{text}");
 }
+
+fn setup_extract_run(dir: &Path) {
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    let run_dir = dir.join(".aqk/runs/agent-run");
+    fs::create_dir_all(run_dir.join("recording")).unwrap();
+    fs::copy(fixtures.join("extract-run.json"), run_dir.join("run.json")).unwrap();
+    fs::copy(
+        fixtures.join("extract-trace.json"),
+        run_dir.join("recording/interaction-trace.json"),
+    )
+    .unwrap();
+}
+
+#[test]
+fn scenario_extract_builds_valid_scenario_from_verified_steps() {
+    let tmp = tempfile::tempdir().unwrap();
+    setup_extract_run(tmp.path());
+    let out = aqk(tmp.path(), &["scenario", "extract", "agent-run"]);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(stdout.contains("Extracted 5 step(s)"), "{stdout}");
+    assert!(stdout.contains("- demo_user"), "{stdout}");
+    assert!(stdout.contains("- password_value"), "{stdout}");
+    assert!(
+        stdout.contains("step 4: ul > li:nth-child(3) a"),
+        "{stdout}"
+    );
+    assert!(
+        stdout.contains("s-05: outcome is failed, not passed"),
+        "{stdout}"
+    );
+    assert!(stdout.contains("s-06: no evidence recorded"), "{stdout}");
+    assert!(stdout.contains("a11y-01: no recorded action"), "{stdout}");
+
+    let path = tmp.path().join(".aqk/scenarios/extracted-agent-run.yaml");
+    let yaml = fs::read_to_string(path).unwrap();
+    assert!(!yaml.contains("hunter2-literal-secret"), "{yaml}");
+    assert!(yaml.contains("{{fixture.demo_user}}"), "{yaml}");
+    assert!(yaml.contains("{{fixture.password_value}}"), "{yaml}");
+    assert!(yaml.contains("Fragile selector (positional"), "{yaml}");
+    assert!(yaml.contains("#save"), "{yaml}");
+    let value =
+        aqk_core::schema::validate_yaml_str(aqk_core::schema::SchemaKind::Scenario, &yaml).unwrap();
+    assert_eq!(value["steps"].as_array().unwrap().len(), 5);
+}
+
+#[test]
+fn scenario_extract_refuses_overwrite_without_force() {
+    let tmp = tempfile::tempdir().unwrap();
+    setup_extract_run(tmp.path());
+    let args = ["scenario", "extract", "agent-run", "--name", "replay"];
+    assert!(aqk(tmp.path(), &args).status.success());
+    let again = aqk(tmp.path(), &args);
+    assert!(!again.status.success());
+    assert!(String::from_utf8_lossy(&again.stderr).contains("--force"));
+    let forced = aqk(
+        tmp.path(),
+        &[
+            "scenario",
+            "extract",
+            "agent-run",
+            "--name",
+            "replay",
+            "--force",
+        ],
+    );
+    assert!(forced.status.success());
+}
+
+#[test]
+fn run_check_records_step_and_refuses_typed_value() {
+    let tmp = tempfile::tempdir().unwrap();
+    setup_extract_run(tmp.path());
+    let bad = aqk(
+        tmp.path(),
+        &[
+            "run",
+            "check",
+            "agent-run",
+            "s-09",
+            "passed",
+            "--action",
+            "fill",
+            "--target",
+            "Email",
+            "--value",
+            "secret",
+        ],
+    );
+    assert!(!bad.status.success());
+    assert!(String::from_utf8_lossy(&bad.stderr).contains("--fixture"));
+    let ok = aqk(
+        tmp.path(),
+        &[
+            "run",
+            "check",
+            "agent-run",
+            "s-09",
+            "passed",
+            "--action",
+            "fill",
+            "--target",
+            r#"{"label":"Email"}"#,
+            "--fixture",
+            "demo_user",
+            "--evidence",
+            "shots/s-09.png",
+        ],
+    );
+    assert!(
+        ok.status.success(),
+        "{}",
+        String::from_utf8_lossy(&ok.stderr)
+    );
+    assert!(
+        aqk(tmp.path(), &["run", "validate", "agent-run"])
+            .status
+            .success()
+    );
+}

@@ -490,6 +490,7 @@ mod tests {
             outcome: CheckOutcome::NotChecked,
             note: Some("pending baseline comparison".into()),
             evidence: vec![ev.into()],
+            step: None,
         }
     }
 

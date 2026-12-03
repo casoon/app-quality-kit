@@ -143,6 +143,22 @@ pub struct CheckResult {
     pub note: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub evidence: Vec<String>,
+    /// The action this check performed; lets `aqk scenario extract` rebuild a scenario step.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub step: Option<StepRecord>,
+}
+
+/// Action recorded with a check. Typed input is never stored: `fixture` names the scenario
+/// fixture that holds it, and `value` is only used by actions that type nothing (navigate, press, ...).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StepRecord {
+    pub action: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<serde_json::Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value: Option<serde_json::Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fixture: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

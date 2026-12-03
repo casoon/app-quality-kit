@@ -6,6 +6,10 @@ schemas and CLI behaviour.
 
 ## [Unreleased]
 
+### Added
+
+- **Scenarios:** `aqk scenario extract <run-id>` builds a scenario from the passed, evidenced steps of a run, with fixture references instead of typed values and flagged fragile selectors; `aqk run check --action` records the steps. Details: [Scenarios](https://casoon.github.io/app-quality-kit/docs/guides/scenarios/#extract-a-scenario-from-a-run).
+
 ## [0.3.0] - 2026-12-03
 
 ### Breaking

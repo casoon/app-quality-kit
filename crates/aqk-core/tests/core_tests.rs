@@ -192,6 +192,7 @@ fn video_pipeline_blocks_failing_run_and_generates_bundle_for_passing_run() {
             outcome: CheckOutcome::Failed,
             note: None,
             evidence: Vec::new(),
+            step: None,
         }],
         findings: vec![Finding {
             id: "AQK-0001".to_string(),
@@ -236,6 +237,7 @@ fn video_pipeline_blocks_failing_run_and_generates_bundle_for_passing_run() {
             outcome: CheckOutcome::Passed,
             note: None,
             evidence: Vec::new(),
+            step: None,
         }],
         findings: Vec::new(),
     };
@@ -253,6 +255,7 @@ fn video_pipeline_blocks_failing_run_and_generates_bundle_for_passing_run() {
         outcome: CheckOutcome::NotChecked,
         note: None,
         evidence: Vec::new(),
+        step: None,
     });
     assert!(create_video_bundle(tmp.path(), &cfg, &scenario, &partial_run, None).is_err());
 

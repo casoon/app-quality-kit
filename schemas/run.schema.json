@@ -47,6 +47,34 @@
           "evidence": {
             "type": "array",
             "items": { "type": "string" }
+          },
+          "step": {
+            "type": "object",
+            "description": "The action this check performed; `aqk scenario extract` rebuilds a scenario step from it. Typed input is never stored: `fixture` names the fixture that holds it.",
+            "required": ["action"],
+            "additionalProperties": false,
+            "properties": {
+              "action": { "type": "string", "minLength": 1 },
+              "target": {
+                "oneOf": [
+                  { "type": "string", "minLength": 1 },
+                  { "type": "object", "minProperties": 1 }
+                ]
+              },
+              "value": {
+                "description": "Only for actions that type nothing (navigate, press, scroll, wait).",
+                "oneOf": [
+                  { "type": "string" },
+                  { "type": "number" },
+                  { "type": "boolean" }
+                ]
+              },
+              "fixture": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Name of the scenario fixture holding the typed value (fill, select, upload)."
+              }
+            }
           }
         }
       }
