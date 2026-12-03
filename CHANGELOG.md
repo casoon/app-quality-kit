@@ -6,10 +6,9 @@ schemas and CLI behaviour.
 
 ## [Unreleased]
 
-### Changed
+### Added
 
-- **Pages:** the project site uses the current shared theme (0.22.1).
-
+- **CI:** a reusable GitHub Action, `integrations/github-actions/release-gate`, downloads a verified `aqk` (checksum and build provenance) and runs `aqk release check` in your project. Details: [CI release gate](https://casoon.github.io/app-quality-kit/docs/guides/ci-release-gate/).
 
 ## [0.2.0] - 2026-12-03
 

@@ -1,0 +1,99 @@
+name: AQK release gate
+description: Download a verified aqk release and run `aqk release check` on a recorded AQK run. Fails unless the gate is READY.
+author: CASOON
+
+inputs:
+  version:
+    description: "aqk release to use, e.g. v0.2.0. Default: the latest release of casoon/app-quality-kit."
+    required: false
+    default: ""
+  run-id:
+    description: "Run to gate on (passed as --run). Default: the most recently started run in .aqk/runs/."
+    required: false
+    default: ""
+  working-directory:
+    description: Project directory that contains `.aqk/`.
+    required: false
+    default: "."
+  require-all-checked:
+    description: "Pass --require-all-checked: any not_checked check makes the gate INCOMPLETE."
+    required: false
+    default: "false"
+  verify-attestation:
+    description: Verify the signed build provenance of the archive with `gh attestation verify`.
+    required: false
+    default: "true"
+
+runs:
+  using: composite
+  steps:
+    - name: Install aqk
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        AQK_VERSION: ${{ inputs.version }}
+        AQK_VERIFY: ${{ inputs.verify-attestation }}
+      run: |
+        set -euo pipefail
+        repo="casoon/app-quality-kit"
+
+        case "${RUNNER_OS}-${RUNNER_ARCH}" in
+          Linux-X64)   target="x86_64-unknown-linux-musl" ;;
+          macOS-ARM64) target="aarch64-apple-darwin" ;;
+          macOS-X64)   target="x86_64-apple-darwin" ;;
+          *) echo "::error::Unsupported runner ${RUNNER_OS}-${RUNNER_ARCH}. Supported: Linux x64, macOS arm64/x64."; exit 1 ;;
+        esac
+
+        tag="${AQK_VERSION}"
+        if [ -z "$tag" ]; then
+          tag="$(gh release view --repo "$repo" --json tagName --jq .tagName)"
+        fi
+        case "$tag" in v*) ;; *) tag="v${tag}" ;; esac
+
+        archive="aqk-${tag}-${target}.tar.gz"
+        dir="${RUNNER_TEMP}/aqk-${tag}"
+        rm -rf "$dir"
+        mkdir -p "$dir"
+        gh release download "$tag" --repo "$repo" --dir "$dir" --pattern "$archive" --pattern SHA256SUMS
+
+        cd "$dir"
+        grep -F " ${archive}" SHA256SUMS > expected.sha256 \
+          || { echo "::error::${archive} not listed in SHA256SUMS"; exit 1; }
+        if command -v sha256sum >/dev/null 2>&1; then
+          sha256sum -c expected.sha256
+        else
+          shasum -a 256 -c expected.sha256
+        fi
+
+        if [ "$AQK_VERIFY" = "true" ]; then
+          gh attestation verify "$archive" --repo "$repo"
+        fi
+
+        tar -xzf "$archive"
+        echo "${dir}/aqk-${tag}-${target}" >> "$GITHUB_PATH"
+
+    - name: Run aqk release check
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        AQK_RUN_ID: ${{ inputs.run-id }}
+        AQK_REQUIRE_ALL: ${{ inputs.require-all-checked }}
+      run: |
+        set -uo pipefail
+        aqk --version
+        args=()
+        if [ -n "$AQK_RUN_ID" ]; then args+=(--run "$AQK_RUN_ID"); fi
+        if [ "$AQK_REQUIRE_ALL" = "true" ]; then args+=(--require-all-checked); fi
+
+        out="$(mktemp)"
+        aqk release check ${args[@]+"${args[@]}"} 2>&1 | tee "$out"
+        status=${PIPESTATUS[0]}
+
+        {
+          echo "### AQK release gate"
+          echo
+          echo '```text'
+          cat "$out"
+          echo '```'
+        } >> "$GITHUB_STEP_SUMMARY"
+        exit "$status"

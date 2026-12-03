@@ -40,7 +40,8 @@ The blocking rule comes from the `release_gate` of the run's workflow (`block_on
 
 The gate enforces retest for all findings: `wont_fix` and `duplicate` do not clear it, only `retested_pass` does. An accepted `wont_fix` minor still passes under the default rule and blocks only if the workflow blocks on `minor`. The reason names the statuses, e.g. `1 P1 Major finding(s) not retested (wont_fix)`.
 
-The command exits with 1 for `BLOCKED` and `INCOMPLETE`, so it can stop a release script.
+The command exits with 1 for `BLOCKED` and `INCOMPLETE`, so it can stop a release script. To
+run it as a GitHub Actions step, see [Release gate in CI](../ci-release-gate/).
 
 ## GitHub Issues
 
