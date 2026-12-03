@@ -334,6 +334,57 @@ pub struct VideoConfig {
     pub captions: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub branding: Option<String>,
+    /// Post-processing of `tutorial.mp4`, driven by the interaction trace.
+    #[serde(default)]
+    pub effects: VideoEffects,
+}
+
+/// FFmpeg post-processing of the tutorial video (`video.effects` in `project.yaml`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct VideoEffects {
+    /// Playback factor for idle segments (gaps between steps, waits, navigation); `1` turns the
+    /// speed-up off. Steps themselves always play at normal speed.
+    #[serde(default = "default_idle_speedup")]
+    pub idle_speedup: f64,
+    /// Gaps longer than this many milliseconds count as idle.
+    #[serde(default = "default_idle_threshold_ms")]
+    pub idle_threshold_ms: u64,
+    /// Marker at the recorded position of click steps.
+    #[serde(default = "default_true")]
+    pub click_highlight: bool,
+    /// Briefly zoom in on the target of click steps.
+    #[serde(default)]
+    pub zoom: bool,
+    #[serde(default = "default_zoom_factor")]
+    pub zoom_factor: f64,
+    /// Mux the captions into the video as a switchable subtitle track.
+    #[serde(default = "default_true")]
+    pub soft_subtitles: bool,
+}
+
+fn default_idle_speedup() -> f64 {
+    4.0
+}
+
+fn default_idle_threshold_ms() -> u64 {
+    1500
+}
+
+fn default_zoom_factor() -> f64 {
+    1.6
+}
+
+impl Default for VideoEffects {
+    fn default() -> Self {
+        Self {
+            idle_speedup: default_idle_speedup(),
+            idle_threshold_ms: default_idle_threshold_ms(),
+            click_highlight: true,
+            zoom: false,
+            zoom_factor: default_zoom_factor(),
+            soft_subtitles: true,
+        }
+    }
 }
 
 impl Default for VideoConfig {
@@ -346,6 +397,7 @@ impl Default for VideoConfig {
             narration: false,
             captions: true,
             branding: None,
+            effects: VideoEffects::default(),
         }
     }
 }

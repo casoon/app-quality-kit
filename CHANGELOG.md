@@ -6,6 +6,10 @@ schemas and CLI behaviour.
 
 ## [Unreleased]
 
+### Added
+
+- **Videos:** `tutorial.mp4` speeds up idle segments (captions follow), marks and optionally zooms into clicks, and carries the captions as a soft subtitle track; configured under `video.effects`. Details: [Tutorial videos](https://casoon.github.io/app-quality-kit/docs/guides/tutorial-videos/#effects).
+
 ## [0.3.0] - 2026-12-03
 
 ### Breaking

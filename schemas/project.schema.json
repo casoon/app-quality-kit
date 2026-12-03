@@ -117,7 +117,19 @@
         },
         "narration": { "type": "boolean", "default": false },
         "captions": { "type": "boolean", "default": true },
-        "branding": { "type": "string" }
+        "branding": { "type": "string" },
+        "effects": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "idle_speedup": { "type": "number", "minimum": 1, "default": 4 },
+            "idle_threshold_ms": { "type": "integer", "minimum": 600, "default": 1500 },
+            "click_highlight": { "type": "boolean", "default": true },
+            "zoom": { "type": "boolean", "default": false },
+            "zoom_factor": { "type": "number", "minimum": 1.2, "maximum": 4, "default": 1.6 },
+            "soft_subtitles": { "type": "boolean", "default": true }
+          }
+        }
       }
     },
     "publishing": {

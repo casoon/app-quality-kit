@@ -1,6 +1,9 @@
 use crate::models::{
     BoundingBox, InteractionTrace, ProjectConfig, RunRecord, Scenario, TraceEvent, Viewport,
 };
+use crate::video_effects::{
+    build_filter_graph, build_render_args, is_identity, plan_segments, retime_trace,
+};
 use anyhow::{Context, Result, bail};
 use chrono::Utc;
 use serde::Deserialize;
@@ -426,22 +429,45 @@ pub fn create_video_bundle(
             }
 
             let tutorial_mp4 = out_dir.join("tutorial.mp4");
-            let render_status = run_ffmpeg(
-                &[
-                    "-y",
-                    "-i",
-                    raw_dst.to_str().unwrap_or_default(),
-                    "-c:v",
-                    "libx264",
-                    "-pix_fmt",
-                    "yuv420p",
-                    "-movflags",
-                    "+faststart",
-                    tutorial_mp4.to_str().unwrap_or_default(),
-                ],
-                "tutorial.mp4",
-                &mut notes,
+            let effects = &project.video.effects;
+            let segments = plan_segments(&trace, effects);
+            // Captions of the sped-up video are retimed; captions.* keep matching the raw recording.
+            let (srt_for_video, retimed) = if is_identity(&segments) {
+                (srt_path.clone(), false)
+            } else {
+                let retimed_trace = retime_trace(&trace, &segments);
+                let srt = out_dir.join("tutorial.srt");
+                fs::write(&srt, render_srt(&retimed_trace))?;
+                fs::write(out_dir.join("tutorial.vtt"), render_vtt(&retimed_trace))?;
+                (srt, true)
+            };
+            let subtitles = (project.video.captions && effects.soft_subtitles)
+                .then(|| srt_for_video.to_string_lossy().into_owned());
+            let graph = build_filter_graph(&trace, &segments, effects, trace.viewport);
+            let raw_str = raw_dst.to_string_lossy().into_owned();
+            let out_str = tutorial_mp4.to_string_lossy().into_owned();
+            let args = build_render_args(
+                &raw_str,
+                subtitles.as_deref(),
+                &out_str,
+                graph.as_deref(),
+                "mp4",
             );
+            let args: Vec<&str> = args.iter().map(String::as_str).collect();
+            let mut render_status = run_ffmpeg(&args, "tutorial.mp4", &mut notes);
+            if !render_status && graph.is_some() {
+                notes.push(
+                    "Rendering with effects failed; falling back to a plain transcode (no speed-up, markers or zoom)."
+                        .to_string(),
+                );
+                let plain =
+                    build_render_args(&raw_str, subtitles.as_deref(), &out_str, None, "mp4");
+                let plain: Vec<&str> = plain.iter().map(String::as_str).collect();
+                render_status = run_ffmpeg(&plain, "tutorial.mp4", &mut notes);
+                if render_status && retimed {
+                    notes.push("tutorial.srt/tutorial.vtt are retimed for the sped-up video and do not match this plain tutorial.mp4; use captions.srt/captions.vtt.".to_string());
+                }
+            }
             if render_status {
                 rendered_video = Some(tutorial_mp4);
             }
