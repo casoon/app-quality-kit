@@ -1,0 +1,395 @@
+use aqk_core::models::{CheckOutcome, ExecutionMode, FindingStatus, Severity};
+use clap::{Parser, Subcommand, ValueEnum};
+use std::path::PathBuf;
+
+#[derive(Parser)]
+#[command(
+    name = "aqk",
+    version,
+    about = "App Quality Kit (AQK) — reusable, agent-assisted application quality assurance."
+)]
+pub(crate) struct Cli {
+    #[command(subcommand)]
+    pub(crate) command: Option<Commands>,
+}
+
+#[derive(Subcommand)]
+pub(crate) enum Commands {
+    /// Initialize .aqk/ in the current project
+    Init {
+        #[arg(long)]
+        name: Option<String>,
+        /// Default: detected (tauri or web)
+        #[arg(long)]
+        framework: Option<String>,
+        /// Default: detected from package.json scripts and lockfile
+        #[arg(long)]
+        start: Option<String>,
+    },
+    /// Check required tools, environment safety, and Tauri MCP production guards
+    Doctor,
+    /// Install AQK skills into .agents/skills/ (codex) or .claude/skills/ (claude)
+    Install {
+        #[arg(long, value_enum)]
+        agent: AgentArg,
+        /// Install globally into ~/.agents/skills/ or ~/.claude/skills/ instead of the current project
+        #[arg(long)]
+        global: bool,
+    },
+    /// Manage and inspect AQK skills
+    Skills {
+        #[command(subcommand)]
+        action: SkillsAction,
+    },
+    /// Run a skill review (manual checklist or agent-assisted)
+    Review {
+        /// Skill name or shorthand (e.g. usability, visual, discovery, aqk-usability-review)
+        skill: String,
+        /// Execute interactively as a manual human checklist
+        #[arg(long)]
+        manual: bool,
+        /// Print the hand-over for an AI agent (skill, procedure, schemas)
+        #[arg(long)]
+        agent: bool,
+    },
+    /// Run a scenario in guided or automated (preview) mode
+    Scenario {
+        #[command(subcommand)]
+        action: ScenarioAction,
+    },
+    /// List or run YAML workflow profiles
+    Workflow {
+        #[command(subcommand)]
+        action: WorkflowAction,
+    },
+    /// Generate tutorial video artifacts from a verified passing scenario run
+    Video {
+        #[command(subcommand)]
+        action: VideoAction,
+    },
+    /// axe-core for agent sessions: serve the bundled axe and record the posted result
+    Axe {
+        #[command(subcommand)]
+        action: AxeAction,
+    },
+    /// Manage visual baselines of `visual_baseline` assertions
+    Baseline {
+        #[command(subcommand)]
+        action: BaselineAction,
+    },
+    /// Create, fill in and validate runs (for agents and scripts)
+    Run {
+        #[command(subcommand)]
+        action: RunAction,
+    },
+    /// Render quality reports for a run (`aqk report <run-id>`) or the latest one, and compare runs
+    #[command(args_conflicts_with_subcommands = true)]
+    Report {
+        /// Run ID to report on (default: the latest run)
+        run_id: Option<String>,
+        #[arg(long, value_enum, default_value = "all")]
+        format: ReportFormat,
+        /// Compare against the previous run if available
+        #[arg(long)]
+        compare: bool,
+        #[command(subcommand)]
+        action: Option<ReportAction>,
+    },
+    /// Evaluate release readiness gate from the latest run
+    Release {
+        #[command(subcommand)]
+        action: ReleaseAction,
+    },
+    /// Export confirmed findings to GitHub Issues (approval required)
+    Issues {
+        #[command(subcommand)]
+        action: IssuesAction,
+    },
+}
+
+#[derive(Subcommand)]
+pub(crate) enum BaselineAction {
+    /// Make a run's screenshots the new baselines (for intended UI changes)
+    Accept {
+        /// Run whose screenshots are accepted
+        run_id: String,
+        /// Accept only this assertion (default: every visual assertion of the run)
+        #[arg(long)]
+        assertion: Option<String>,
+    },
+}
+
+#[derive(Subcommand)]
+pub(crate) enum AxeAction {
+    /// Serve axe.min.js on 127.0.0.1 and record results POSTed to /result in a run's check
+    Serve {
+        /// Run that receives the result
+        #[arg(long)]
+        run: String,
+        /// Check the result is recorded in
+        #[arg(long, default_value = "a11y-05")]
+        check: String,
+        /// Port on 127.0.0.1 (0 picks a free one)
+        #[arg(long, default_value_t = 4719)]
+        port: u16,
+    },
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+pub(crate) enum AgentArg {
+    Codex,
+    Claude,
+}
+
+#[derive(Subcommand)]
+pub(crate) enum SkillsAction {
+    /// List all available AQK skills
+    List,
+}
+
+#[derive(Subcommand)]
+pub(crate) enum ScenarioAction {
+    /// Execute a scenario by ID or path
+    Run {
+        scenario: String,
+        #[arg(long)]
+        guided: bool,
+        #[arg(long)]
+        automated: bool,
+        #[arg(long, value_enum, default_value = "webdriverio")]
+        driver: DriverArg,
+        /// With --automated: start no session, record every check as not_checked
+        #[arg(long)]
+        dry_run: bool,
+        /// With --automated --driver playwright: record a video and an interaction trace
+        /// (needed by `aqk video create`)
+        #[arg(long)]
+        record: bool,
+    },
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+pub(crate) enum DriverArg {
+    Webdriverio,
+    Playwright,
+}
+
+#[derive(Subcommand)]
+pub(crate) enum WorkflowAction {
+    /// List all available workflow profiles
+    List,
+    /// Create a run for a workflow profile and show its steps and how to run each one
+    Run { workflow: String },
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+pub(crate) enum ModeArg {
+    Manual,
+    Guided,
+    Agent,
+    Automated,
+    Hybrid,
+}
+
+impl From<ModeArg> for ExecutionMode {
+    fn from(m: ModeArg) -> Self {
+        match m {
+            ModeArg::Manual => Self::Manual,
+            ModeArg::Guided => Self::Guided,
+            ModeArg::Agent => Self::Agent,
+            ModeArg::Automated => Self::Automated,
+            ModeArg::Hybrid => Self::Hybrid,
+        }
+    }
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+pub(crate) enum OutcomeArg {
+    Passed,
+    Failed,
+    #[value(name = "not_checked")]
+    NotChecked,
+    Na,
+}
+
+impl From<OutcomeArg> for CheckOutcome {
+    fn from(o: OutcomeArg) -> Self {
+        match o {
+            OutcomeArg::Passed => Self::Passed,
+            OutcomeArg::Failed => Self::Failed,
+            OutcomeArg::NotChecked => Self::NotChecked,
+            OutcomeArg::Na => Self::Na,
+        }
+    }
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+pub(crate) enum FindingStatusArg {
+    Open,
+    Confirmed,
+    #[value(name = "retested_pass")]
+    RetestedPass,
+    #[value(name = "wont_fix")]
+    WontFix,
+    Duplicate,
+}
+
+impl From<FindingStatusArg> for FindingStatus {
+    fn from(s: FindingStatusArg) -> Self {
+        match s {
+            FindingStatusArg::Open => Self::Open,
+            FindingStatusArg::Confirmed => Self::Confirmed,
+            FindingStatusArg::RetestedPass => Self::RetestedPass,
+            FindingStatusArg::WontFix => Self::WontFix,
+            FindingStatusArg::Duplicate => Self::Duplicate,
+        }
+    }
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+pub(crate) enum SeverityArg {
+    Critical,
+    Major,
+    Minor,
+    Improvement,
+}
+
+impl From<SeverityArg> for Severity {
+    fn from(s: SeverityArg) -> Self {
+        match s {
+            SeverityArg::Critical => Self::Critical,
+            SeverityArg::Major => Self::Major,
+            SeverityArg::Minor => Self::Minor,
+            SeverityArg::Improvement => Self::Improvement,
+        }
+    }
+}
+
+#[derive(Subcommand)]
+pub(crate) enum RunAction {
+    /// Create a run from a workflow: one `not_checked` check per checklist item of its skills
+    New {
+        #[arg(long)]
+        workflow: String,
+        /// Execution mode (default: the workflow's default mode)
+        #[arg(long, value_enum)]
+        mode: Option<ModeArg>,
+    },
+    /// Record the outcome of one check
+    Check {
+        run_id: String,
+        check_id: String,
+        #[arg(value_enum)]
+        outcome: OutcomeArg,
+        #[arg(long)]
+        note: Option<String>,
+        #[arg(long)]
+        evidence: Option<String>,
+    },
+    /// Add findings to a run
+    Finding {
+        #[command(subcommand)]
+        action: RunFindingAction,
+    },
+    /// Set checks from an automated scenario run, via the scenario's `checks:` mapping
+    Import {
+        run_id: String,
+        /// The automated run (`aqk scenario run --driver …`) to take results from
+        #[arg(long)]
+        from: String,
+    },
+    /// Validate a saved run against run.schema.json
+    Validate { run_id: String },
+    /// Create a `regression` run from the failed checks and open findings of a run
+    Retest { run_id: String },
+}
+
+#[derive(Subcommand)]
+pub(crate) enum RunFindingAction {
+    /// Add an open finding; the next free AQK-NNNN id is assigned
+    Add {
+        run_id: String,
+        #[arg(long, value_enum)]
+        severity: SeverityArg,
+        #[arg(long)]
+        title: String,
+        #[arg(long)]
+        expected: String,
+        #[arg(long)]
+        observed: String,
+        /// Skill the finding belongs to (name or shorthand)
+        #[arg(long)]
+        skill: Option<String>,
+        /// ID of the check this finding belongs to
+        #[arg(long)]
+        check: Option<String>,
+        #[arg(long)]
+        evidence: Option<String>,
+        #[arg(long)]
+        recommendation: Option<String>,
+    },
+    /// Set a finding's status, e.g. `retested_pass` after a successful retest
+    Status {
+        run_id: String,
+        finding_id: String,
+        #[arg(value_enum)]
+        status: FindingStatusArg,
+        #[arg(long)]
+        evidence: Option<String>,
+    },
+}
+
+#[derive(Subcommand)]
+pub(crate) enum VideoAction {
+    /// Create video bundle (trace, captions, documentation, YouTube metadata, VideoObject)
+    Create {
+        scenario: String,
+        /// Use this video instead of the one recorded with `aqk scenario run --record`
+        #[arg(long)]
+        recording: Option<PathBuf>,
+    },
+}
+
+#[derive(Subcommand)]
+pub(crate) enum ReportAction {
+    /// Generate report from the latest run
+    Latest {
+        #[arg(long, value_enum, default_value = "all")]
+        format: ReportFormat,
+        /// Compare against the second most recent run if available
+        #[arg(long)]
+        compare: bool,
+    },
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+pub(crate) enum ReportFormat {
+    Md,
+    Html,
+    Json,
+    All,
+}
+
+#[derive(Subcommand)]
+pub(crate) enum ReleaseAction {
+    /// Check release gate (blocks on open P0/P1 findings)
+    Check {
+        #[arg(long)]
+        require_all_checked: bool,
+        /// Run to evaluate (default: the most recently started run)
+        #[arg(long)]
+        run: Option<String>,
+    },
+}
+
+#[derive(Subcommand)]
+pub(crate) enum IssuesAction {
+    /// Export confirmed findings from the latest run via `gh`
+    Export {
+        #[arg(long)]
+        repo: String,
+        /// Explicit approval required to create external GitHub Issues
+        #[arg(long)]
+        approve: bool,
+    },
+}
