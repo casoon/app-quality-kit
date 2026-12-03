@@ -1,12 +1,28 @@
 #!/usr/bin/env node
 /**
- * AQK WebdriverIO scenario runner bridge.
- * Evaluates a scenario JSON passed via AQK_SCENARIO_JSON and emits CheckResult[] JSON.
- * If @wdio/cli is not installed or AQK_DRY_RUN=1, every step and assertion is marked
- * `not_checked` (never fabricated as `passed`).
+ * AQK WebdriverIO scenario runner for Tauri desktop apps.
+ *
+ * Reads a scenario from AQK_SCENARIO_JSON, launches the app binary AQK_APP_BINARY (a debug/test
+ * build containing tauri-plugin-wdio-webdriver) through @wdio/tauri-service with the embedded
+ * WebDriver provider, runs the steps and assertions (specs/aqk-scenario.spec.mjs) and writes
+ * CheckResult[] JSON to stdout (the contract `aqk` reads; same as the Playwright adapter).
+ *
+ * Rules (AGENTS.md): never report `passed` without evaluating; whatever cannot be evaluated
+ * here is `not_checked` with a note saying why.
+ *
+ * Environment:
+ *   AQK_SCENARIO_JSON  scenario as JSON (required)
+ *   AQK_APP_BINARY     path of the built debug/test binary (project.yaml `application.binary`)
+ *   AQK_PROJECT_ROOT   project directory; evidence paths are written relative to it
+ *   AQK_DRY_RUN=1      do not start the app; everything is `not_checked`
+ *   AQK_RUN_ID         run id; evidence goes to <root>/.aqk/runs/<run id>/evidence/
+ *   AQK_ALLOWED_HOSTS  hosts `navigate` may open
  */
-import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, isAbsolute, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { allNotChecked, firstLine, prepareScenario } from "./lib.mjs";
 
 const raw = process.env.AQK_SCENARIO_JSON;
 if (!raw) {
@@ -14,40 +30,83 @@ if (!raw) {
   process.exit(1);
 }
 
-const scenario = JSON.parse(raw);
-const hasWdio = existsSync(join(process.cwd(), "node_modules", "@wdio", "cli"));
-const dryRun = process.env.AQK_DRY_RUN === "1";
+const scenario = prepareScenario(raw);
+const adapterDir = dirname(fileURLToPath(import.meta.url));
+const emit = (results) => process.stdout.write(JSON.stringify(results, null, 2));
+const notChecked = (reason) => {
+  emit(allNotChecked(scenario, reason));
+  process.exit(0);
+};
 
-const results = [];
-const category = scenario.category || "functional";
+const REQUIRED = [
+  ["@wdio", "cli"],
+  ["@wdio", "local-runner"],
+  ["@wdio", "mocha-framework"],
+  ["@wdio", "tauri-service"],
+];
+const missing = REQUIRED.map((p) => p.join("/")).filter(
+  (name) => !existsSync(join(adapterDir, "node_modules", name)),
+);
 
-for (let i = 0; i < (scenario.steps || []).length; i++) {
-  const step = scenario.steps[i];
-  results.push({
-    id: `step-${String(i + 1).padStart(2, "0")}`,
-    category,
-    title: `Step ${i + 1}: ${step.action}`,
-    outcome: "not_checked",
-    note: !hasWdio
-      ? "@wdio/cli not installed in adapters/webdriverio; live execution is not implemented in this adapter yet (preview), so installing it would not change this result."
-      : dryRun
-        ? "Dry-run mode active; live WebdriverIO session not started."
-        : "Live WebdriverIO execution is not implemented yet (preview).",
-    evidence: [],
-  });
+if (process.env.AQK_DRY_RUN === "1") {
+  notChecked(
+    missing.length
+      ? `${missing.join(", ")} not installed in adapters/webdriverio (run \`npm install\` there to enable live execution); dry run.`
+      : "Dry run requested (--dry-run / AQK_DRY_RUN=1); no app session started.",
+  );
+}
+if (missing.length) {
+  notChecked(`${missing.join(", ")} not installed in adapters/webdriverio (run \`npm install\` there).`);
 }
 
-for (let i = 0; i < (scenario.assertions || []).length; i++) {
-  const a = scenario.assertions[i];
-  const id = typeof a === "string" ? a : a.id || `assert-${i + 1}`;
-  results.push({
-    id: `assert-${id}`,
-    category,
-    title: `Assertion: ${id}`,
-    outcome: "not_checked",
-    note: "Awaiting live WebdriverIO session with @wdio/tauri-service.",
-    evidence: [],
-  });
+const projectRoot = process.env.AQK_PROJECT_ROOT || process.cwd();
+const configured = process.env.AQK_APP_BINARY;
+if (!configured) {
+  notChecked(
+    "No app binary configured: set `application.binary` in .aqk/project.yaml to the debug/test build of the Tauri app (with tauri-plugin-wdio-webdriver).",
+  );
+}
+const binary = isAbsolute(configured) ? configured : resolve(projectRoot, configured);
+if (!existsSync(binary)) {
+  notChecked(`App binary not found at ${binary}; build the debug/test binary first (see docs/guides/automated-runs.md).`);
 }
 
-process.stdout.write(JSON.stringify(results, null, 2));
+const workDir = mkdtempSync(join(tmpdir(), "aqk-wdio-"));
+const resultsFile = join(workDir, "results.json");
+process.env.AQK_APP_BINARY = binary;
+process.env.AQK_RESULTS_FILE = resultsFile;
+process.env.AQK_PROJECT_ROOT = projectRoot;
+
+let exitCode;
+try {
+  const { Launcher } = await import("@wdio/cli");
+  // wdio logs to stdout; stdout must stay clean JSON for `aqk`.
+  const realWrite = process.stdout.write.bind(process.stdout);
+  process.stdout.write = (chunk, ...rest) => process.stderr.write(chunk, ...rest);
+  try {
+    exitCode = await new Launcher(join(adapterDir, "wdio.conf.mjs"), {}).run();
+  } finally {
+    process.stdout.write = realWrite;
+  }
+} catch (e) {
+  rmSync(workDir, { recursive: true, force: true });
+  notChecked(`WebdriverIO could not start the app session: ${firstLine(e)}`);
+}
+
+let results = null;
+if (existsSync(resultsFile)) {
+  try {
+    results = JSON.parse(readFileSync(resultsFile, "utf8"));
+  } catch {
+    results = null;
+  }
+}
+rmSync(workDir, { recursive: true, force: true });
+
+if (!results) {
+  notChecked(
+    `No results from the app session (wdio exit code ${exitCode}). The app did not start or the WebDriver plugin did not answer; check that the binary is a debug/test build with tauri-plugin-wdio and tauri-plugin-wdio-webdriver registered. The app was not tested.`,
+  );
+}
+emit(results);
+process.exit(0);

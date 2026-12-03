@@ -215,6 +215,9 @@ pub fn run_automated_scenario_recorded(
         if let Some(url) = &project.application.url {
             cmd.env("AQK_APP_URL", url);
         }
+        if let Some(binary) = &project.application.binary {
+            cmd.env("AQK_APP_BINARY", binary);
+        }
         let output = cmd.output()?;
 
         if output.status.success() {

@@ -15,6 +15,8 @@ schemas and CLI behaviour.
 - **Agents:** `knowledge` entries in `.aqk/project.yaml` map URL paths or Tauri window labels to hint files; `aqk knowledge <url-or-view>` prints them (secrets masked), the skills tell agents to fetch them before testing a view, and `aqk doctor` warns about missing files. Details: [Project config](https://casoon.github.io/app-quality-kit/docs/reference/project-config/#domain-hints-knowledge).
 - **Skills:** eval cases per skill (`skills/aqk-*/evals/`) on a fixture page with documented defects, and `aqk eval list` / `aqk eval grade` to grade an agent's `run.json` (schema, evidence, expected checks and findings). Details: [Agent skills](https://casoon.github.io/app-quality-kit/docs/guides/agent-skills/#evals).
 - **Videos:** `tutorial.mp4` speeds up idle segments (captions follow), marks and optionally zooms into clicks, and carries the captions as a soft subtitle track; configured under `video.effects`. Details: [Tutorial videos](https://casoon.github.io/app-quality-kit/docs/guides/tutorial-videos/#effects).
+- **Adapters:** the WebdriverIO adapter launches a Tauri app (`application.binary`) through `@wdio/tauri-service` with the embedded WebDriver provider and runs steps, assertions, axe-core and visual baselines like the Playwright adapter; still a preview until verified against a real app. Details: [Automated runs](https://casoon.github.io/app-quality-kit/docs/guides/automated-runs/#webdriverio-tauri-desktop-preview).
+- **CLI:** `aqk doctor` reports the WebDriver plugins (`tauri-plugin-wdio`, `tauri-plugin-wdio-webdriver`, `tauri-plugin-webdriver`) in unguarded production dependencies as an error, and checks that `@wdio/tauri-service` is installed.
 
 ### Changed
 
