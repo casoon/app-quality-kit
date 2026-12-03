@@ -4,7 +4,7 @@ author: CASOON
 
 inputs:
   version:
-    description: "aqk release to use, e.g. v0.3.0. Default: the latest release of casoon/app-quality-kit."
+    description: "aqk release to use, e.g. v0.3.0. Default: the release matching the action's tag (uses: …@v0.3.0 installs aqk v0.3.0); the latest release when the action is used from a branch or commit."
     required: false
     default: ""
   run-id:
@@ -32,6 +32,7 @@ runs:
       env:
         GH_TOKEN: ${{ github.token }}
         AQK_VERSION: ${{ inputs.version }}
+        AQK_ACTION_REF: ${{ github.action_ref }}
         AQK_VERIFY: ${{ inputs.verify-attestation }}
       run: |
         set -euo pipefail
@@ -46,7 +47,13 @@ runs:
 
         tag="${AQK_VERSION}"
         if [ -z "$tag" ]; then
-          tag="$(gh release view --repo "$repo" --json tagName --jq .tagName)"
+          case "${AQK_ACTION_REF}" in
+            v[0-9]*.*.*) tag="${AQK_ACTION_REF}" ;;
+            *)
+              tag="$(gh release view --repo "$repo" --json tagName --jq .tagName)"
+              echo "::notice::Action not used from a release tag (ref '${AQK_ACTION_REF}'); using the latest aqk release ${tag}. Pin the action to a tag or set 'version' for reproducible gates."
+              ;;
+          esac
         fi
         case "$tag" in v*) ;; *) tag="v${tag}" ;; esac
 

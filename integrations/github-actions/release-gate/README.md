@@ -13,7 +13,7 @@ summary.
 
 | Input | Default | Meaning |
 |---|---|---|
-| `version` | latest release | `aqk` release to use, e.g. `v0.3.0` (the `v` is optional). Resolved with `gh release view --repo casoon/app-quality-kit`. Pin it for reproducible gates. |
+| `version` | the action's tag | `aqk` release to use, e.g. `v0.3.0` (the `v` is optional). Left empty, `…/release-gate@v0.3.0` installs `aqk` v0.3.0; used from a branch or commit, it falls back to the latest release and says so in a notice. |
 | `run-id` | most recently started run | Run to gate on, passed as `--run`. |
 | `working-directory` | `.` | Directory that contains `.aqk/`. |
 | `require-all-checked` | `false` | `true` passes `--require-all-checked`: any `not_checked` check makes the gate `INCOMPLETE`. |
@@ -66,7 +66,6 @@ jobs:
       - uses: actions/checkout@v4
       - uses: casoon/app-quality-kit/integrations/github-actions/release-gate@v0.3.0
         with:
-          version: v0.3.0
           run-id: ${{ inputs.run-id }}
 ```
 
@@ -91,7 +90,6 @@ jobs:
       - uses: actions/checkout@v4
       - uses: casoon/app-quality-kit/integrations/github-actions/release-gate@v0.3.0
         with:
-          version: v0.3.0
           require-all-checked: "true"
 ```
 

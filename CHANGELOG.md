@@ -6,6 +6,10 @@ schemas and CLI behaviour.
 
 ## [Unreleased]
 
+### Changed
+
+- **CI:** the release-gate action installs the `aqk` release matching its own tag when `version` is empty (`@v0.3.0` runs `aqk` v0.3.0) instead of the latest release.
+
 ## [0.3.0] - 2026-12-03
 
 ### Breaking
