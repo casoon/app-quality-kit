@@ -11,18 +11,19 @@
  * Environment:
  *   AQK_SCENARIO_JSON  scenario as JSON (required)
  *   AQK_APP_URL        base URL of the running web app (default http://localhost:1420)
- *   AQK_PROJECT_ROOT   project directory; evidence goes to <root>/.aqk/runs/evidence/
+ *   AQK_PROJECT_ROOT   project directory; evidence paths are written relative to it
  *   AQK_DRY_RUN=1      do not start a browser; everything is `not_checked`
  *   AQK_RECORD=1       record a video (Playwright `recordVideo`) and write an interaction trace
- *   AQK_RUN_ID         run id; with AQK_RECORD the files go to <root>/.aqk/runs/<run id>/recording/
- *                      (otherwise <evidence dir>/recording/): `recording.webm`, `interaction-trace.json`
+ *   AQK_RUN_ID         run id; evidence (axe JSON, screenshots) goes to <root>/.aqk/runs/<run id>/evidence/,
+ *                      with AQK_RECORD the recording to <root>/.aqk/runs/<run id>/recording/
+ *                      (`recording.webm`, `interaction-trace.json`). Without it: <root>/.aqk/runs/evidence/<scenario>/
  *   AQK_STEP_HOLD_MS   pause after each step while recording so the result is visible (default 700)
  *
  * axe impact -> AQK severity: critical -> critical, serious -> major, moderate -> minor,
  * minor -> improvement.
  */
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const raw = process.env.AQK_SCENARIO_JSON;
@@ -129,21 +130,17 @@ try {
   process.exit(0);
 }
 
-const evidenceDir = join(
-  process.env.AQK_PROJECT_ROOT || process.cwd(),
-  ".aqk",
-  "runs",
-  "evidence",
-  scenario.id || "scenario",
-);
-const recordingDir = process.env.AQK_RUN_ID
-  ? join(process.env.AQK_PROJECT_ROOT || process.cwd(), ".aqk", "runs", process.env.AQK_RUN_ID, "recording")
-  : join(evidenceDir, "recording");
+const projectRoot = process.env.AQK_PROJECT_ROOT || process.cwd();
+const runDir = process.env.AQK_RUN_ID ? join(projectRoot, ".aqk", "runs", process.env.AQK_RUN_ID) : null;
+const evidenceDir = runDir
+  ? join(runDir, "evidence")
+  : join(projectRoot, ".aqk", "runs", "evidence", scenario.id || "scenario");
+const recordingDir = runDir ? join(runDir, "recording") : join(evidenceDir, "recording");
 function writeEvidence(name, content) {
   mkdirSync(evidenceDir, { recursive: true });
   const p = join(evidenceDir, name);
   writeFileSync(p, content);
-  return p;
+  return relative(projectRoot, p);
 }
 
 

@@ -27,7 +27,7 @@ every check is `not_checked`.
 
 **Steps** run as browser actions: `navigate`, `click`, `double_click`, `right_click`, `fill`, `clear`,
 `select`, `check`, `uncheck`, `press`, `hover`, `scroll`, `wait`, `upload`, `resize_window`,
-`screenshot` (saved under `.aqk/runs/evidence/<scenario>/`) and `assert`. A step's `expect` is
+`screenshot` (saved under `.aqk/runs/<run-id>/evidence/`) and `assert`. A step's `expect` is
 evaluated right after it; an unmet expectation or a failing action marks the step `failed`, the
 remaining steps `not_checked`. `open_navigation` and `restart_app` are `not_checked` (not browser
 actions). Targets resolve by `test_id`, `selector`, `role` (+ name) or `label`/`text`; a plain string

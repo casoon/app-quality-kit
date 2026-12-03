@@ -29,6 +29,7 @@ schemas and CLI behaviour.
 - **Release gate:** every finding that is not `retested_pass` counts as open, including `wont_fix` and `duplicate`; the reason names the status.
 - **Video:** captions of steps without `caption` read as a sentence with the expected result (`Click New entity. The New entity dialog opens.`) instead of the raw action name.
 - **Video:** `aqk video create` needs a recorded, fully passed run of the scenario (it takes the newest one, not just the newest run) and no longer generates a synthetic trace.
+- **Playwright:** axe results and screenshots of a scenario run are stored in the run's own directory (`.aqk/runs/<run-id>/evidence/`) and referenced by paths relative to the project.
 - **Runs:** invalid `run.json` files are reported as warnings instead of being skipped silently; runs are validated against the schema when loaded.
 - **Skills:** every `PROCEDURE.md` describes each check with steps, test data, expected result, stop criterion and severity.
 
