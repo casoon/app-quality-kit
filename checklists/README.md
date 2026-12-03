@@ -17,5 +17,9 @@ Checklists of the skills, for example:
   [aqk-keyboard-navigation](../skills/aqk-keyboard-navigation/CHECKLIST.md) (`kbd-*`)
 - Release: [aqk-release-validation](../skills/aqk-release-validation/CHECKLIST.md) (`rel-*`)
 
+An item whose ID is followed by `` `real-backend` `` (for example `` - [ ] `data-01` `real-backend` … ``)
+cannot be proven against a mock backend: with `testing.backend: mock`, workflow runs start it as
+`not_checked` with that reason.
+
 Every checklist item ID is unique across the kit, so a check ID in a run means the same thing
 everywhere.

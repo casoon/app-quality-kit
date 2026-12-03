@@ -382,6 +382,29 @@ fn checklist_item_ids_are_unique_across_the_kit() {
 }
 
 #[test]
+fn mock_backend_prefills_checks_that_need_a_real_backend() {
+    use aqk_core::project::load_workflow;
+    use aqk_core::runs::{MOCK_BACKEND_NOTE, build_workflow_run};
+
+    let kit = repo_root();
+    let note = |start: &str, id: &str| {
+        let tmp = tempdir().unwrap();
+        init_project(tmp.path(), "demo", "tauri", start).unwrap();
+        let wf = load_workflow(&kit, tmp.path(), "full-review").unwrap();
+        let run = build_workflow_run(&kit, tmp.path(), &wf, None).unwrap();
+        let check = run.checks.iter().find(|c| c.id == id).unwrap();
+        assert_eq!(check.outcome, CheckOutcome::NotChecked);
+        check.note.clone()
+    };
+    assert_eq!(
+        note("pnpm run dev:mock", "data-01").as_deref(),
+        Some(MOCK_BACKEND_NOTE)
+    );
+    assert_eq!(note("pnpm run dev:mock", "data-02"), None);
+    assert_eq!(note("npm run dev", "data-01"), None);
+}
+
+#[test]
 fn workflow_run_skeleton_finding_ids_and_retest() {
     use aqk_core::project::{list_runs_with_warnings, load_workflow};
     use aqk_core::runs::{

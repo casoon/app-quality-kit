@@ -15,7 +15,12 @@ pub struct SkillInfo {
 pub struct ChecklistItem {
     pub id: String,
     pub title: String,
+    /// Marked `` `real-backend` `` after the id: a mock backend cannot prove this item.
+    pub needs_real_backend: bool,
 }
+
+/// Marker after the item id for checks a mock backend cannot prove.
+pub const REAL_BACKEND_TAG: &str = "`real-backend`";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AgentTarget {
@@ -156,9 +161,15 @@ pub fn parse_checklist(checklist_path: &Path) -> Result<Vec<ChecklistItem>> {
         if let Some(after_tick) = rest.strip_prefix('`')
             && let Some((id, title)) = after_tick.split_once('`')
         {
+            let title = title.trim();
+            let (needs_real_backend, title) = match title.strip_prefix(REAL_BACKEND_TAG) {
+                Some(rest) => (true, rest.trim()),
+                None => (false, title),
+            };
             items.push(ChecklistItem {
                 id: id.trim().to_string(),
-                title: title.trim().to_string(),
+                title: title.to_string(),
+                needs_real_backend,
             });
             continue;
         }
@@ -166,6 +177,7 @@ pub fn parse_checklist(checklist_path: &Path) -> Result<Vec<ChecklistItem>> {
         items.push(ChecklistItem {
             id: format!("item-{idx:02}"),
             title: rest.trim().to_string(),
+            needs_real_backend: false,
         });
     }
     Ok(items)

@@ -8,6 +8,7 @@ schemas and CLI behaviour.
 
 ### Added
 
+- **Checklists:** `testing.backend: mock` marks a project that runs against a mock backend; workflow runs then start the checks a mock cannot prove (`uj-04`, `data-01`, `err-02`, `err-04`) as `not_checked` with the reason, and `aqk init` sets it for a `dev:mock` start command. Details: [Project config](https://casoon.github.io/app-quality-kit/docs/reference/project-config/).
 - **Safety:** `testing.redaction_allow` lists values masking leaves readable, such as a demo account or a whole `@domain`. Details: [Safety](https://casoon.github.io/app-quality-kit/docs/guides/safety/#masking-of-secrets).
 
 ### Changed

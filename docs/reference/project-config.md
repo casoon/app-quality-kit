@@ -27,6 +27,7 @@ testing:
   reset_before_run: true
   allow_production_data: false
   allowed_hosts: []
+  backend: real
   redaction_allow: []
 
 review:
@@ -54,6 +55,7 @@ publishing:
 | `testing.reset_before_run`, `testing.reset_command` | reset fixtures before automated runs; the command runs in the project root |
 | `testing.allow_production_data` | must stay `false`; `aqk` refuses to run otherwise |
 | `testing.allowed_hosts` | extra hosts automated and agent runs may open: `host`, `host:port` or `*.host` (subdomains only). Local hosts (`localhost`, `127.0.0.1`, `::1`, `*.localhost`, `*.test`) are always allowed. Never list production; see [Safety](../guides/safety.md) |
+| `testing.backend` | `real` (default) or `mock`. With `mock`, workflow runs start the checklist items marked `real-backend` as `not_checked` with the reason; `aqk init` sets it when the start command contains `mock` |
 | `testing.redaction_allow` | values masking leaves readable, e.g. demo accounts; `@domain` allows a whole e-mail domain. Never list real secrets; see [Safety](../guides/safety.md#masking-of-secrets) |
 | `review.language` | language of generated reports, documentation and videos |
 | `review.themes`, `review.window_sizes` | what visual reviews cover |

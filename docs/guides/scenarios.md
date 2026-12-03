@@ -62,7 +62,9 @@ screenshot of the page or the `target` element and compares it with
 | `network` | `offline-slow-timeout` | offline, slow network, reconnect (needs a real backend) |
 
 The `database` and `network` scenarios need a real backend. A mock cannot prove persistence or
-fail realistically, so a run against a mock proves nothing; record it as `not_checked`.
+fail realistically, so a run against a mock proves nothing; record it as `not_checked`. With
+`testing.backend: mock` in `.aqk/project.yaml`, workflow runs pre-fill the checklist items marked
+`real-backend` (`uj-04`, `data-01`, `err-02`, `err-04`) as `not_checked` with that reason.
 
 Each scenario lists a `reset_before_run` precondition that corresponds to
 `testing.reset_before_run` in `.aqk/project.yaml`. Targets and fixtures are placeholders: copy a

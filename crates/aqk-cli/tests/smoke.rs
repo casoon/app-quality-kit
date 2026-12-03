@@ -54,6 +54,7 @@ fn init_detects_pm_framework_and_start() {
     let yaml = fs::read_to_string(tmp.path().join(".aqk/project.yaml")).unwrap();
     assert!(yaml.contains("framework: tauri"));
     assert!(yaml.contains("start: pnpm run dev:mock"));
+    assert!(yaml.contains("\n  backend: mock"));
 }
 
 #[test]

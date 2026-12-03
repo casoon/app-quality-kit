@@ -73,6 +73,12 @@
           "default": [],
           "description": "Extra hosts (host, host:port, *.host) that automated and agent runs may open. Local hosts are always allowed. Never list production."
         },
+        "backend": {
+          "type": "string",
+          "enum": ["real", "mock"],
+          "default": "real",
+          "description": "mock: the app talks to a mock backend; checks that need a real one (persistence after restart, backend failures) start as not_checked with a reason."
+        },
         "redaction_allow": {
           "type": "array",
           "items": { "type": "string", "minLength": 1 },

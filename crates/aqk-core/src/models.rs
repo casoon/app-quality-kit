@@ -267,6 +267,18 @@ pub struct TestingConfig {
     /// with `@` allows a whole domain.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub redaction_allow: Vec<String>,
+    /// `mock` when the app under test talks to a mock backend: checks that need a real one
+    /// start as `not_checked` with a reason.
+    #[serde(default)]
+    pub backend: Backend,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Backend {
+    #[default]
+    Real,
+    Mock,
 }
 
 impl Default for TestingConfig {
@@ -279,6 +291,7 @@ impl Default for TestingConfig {
             allow_production_data: false,
             allowed_hosts: Vec::new(),
             redaction_allow: Vec::new(),
+            backend: Backend::Real,
         }
     }
 }

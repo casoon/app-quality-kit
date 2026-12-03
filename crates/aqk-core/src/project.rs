@@ -111,6 +111,11 @@ pub fn init_project(
 
     let project_yaml = aqk_dir.join("project.yaml");
     if !project_yaml.exists() {
+        let backend = if start_cmd.contains("mock") {
+            "backend: mock  # the start command uses a mock backend; persistence checks stay not_checked"
+        } else {
+            "# backend: mock  # app runs against a mock backend; persistence checks stay not_checked"
+        };
         let content = format!(
             r#"project:
   name: {name}
@@ -132,6 +137,7 @@ testing:
   reset_before_run: true
   allow_production_data: false
   # allowed_hosts: [staging.example.com]  # extra test hosts; local hosts are always allowed
+  {backend}
   # redaction_allow: ["@demo-shop.de"]  # values that stay readable in runs and reports
 
 review:

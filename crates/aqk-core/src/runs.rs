@@ -2,7 +2,7 @@
 //! check outcomes, findings and retest runs.
 
 use crate::models::{
-    CheckOutcome, CheckResult, ExecutionMode, Finding, FindingStatus, RunRecord, Scenario,
+    Backend, CheckOutcome, CheckResult, ExecutionMode, Finding, FindingStatus, RunRecord, Scenario,
     Severity, Workflow, WorkflowReleaseGate,
 };
 use crate::project::{AQK_DIR, current_platform, git_commit_short, load_project, load_workflow};
@@ -46,14 +46,22 @@ pub fn new_run_id() -> String {
     )
 }
 
+/// Note on checks a mock backend cannot prove (`testing.backend: mock`).
+pub const MOCK_BACKEND_NOTE: &str = "Not checkable here: the project runs against a mock backend (testing.backend: mock). Check it against the real backend.";
+
 /// Builds a run for a workflow: one `not_checked` check per checklist item of
 /// every skill step. A check id that appears in several checklists is kept once.
+/// With `testing.backend: mock`, items marked `real-backend` carry [`MOCK_BACKEND_NOTE`].
 pub fn build_workflow_run(
     kit_root: &Path,
     project_root: &Path,
     workflow: &Workflow,
     mode: Option<ExecutionMode>,
 ) -> Result<RunRecord> {
+    let config = load_project(project_root).ok();
+    let mock_backend = config
+        .as_ref()
+        .is_some_and(|c| c.testing.backend == Backend::Mock);
     let mut checks: Vec<CheckResult> = Vec::new();
     for step in workflow.steps.iter().filter(|s| s.kind == "skill") {
         let skill = resolve_skill(kit_root, &step.target)?;
@@ -67,14 +75,15 @@ pub fn build_workflow_run(
                 category: category.to_string(),
                 title: item.title,
                 outcome: CheckOutcome::NotChecked,
-                note: None,
+                note: (mock_backend && item.needs_real_backend)
+                    .then(|| MOCK_BACKEND_NOTE.to_string()),
                 evidence: Vec::new(),
             });
         }
     }
-    let project = load_project(project_root)
+    let project = config
         .map(|p| p.project.name)
-        .unwrap_or_else(|_| "unknown-project".to_string());
+        .unwrap_or_else(|| "unknown-project".to_string());
     Ok(RunRecord {
         run_id: new_run_id(),
         project,
