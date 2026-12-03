@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 
 use crate::models::CheckOutcome;
 use crate::project::{AQK_DIR, save_run};
+use crate::redact::{redact, redact_json};
 use crate::runs::{load_run, set_check};
 
 pub const AXE_VERSION: &str = "4.14.1";
@@ -106,6 +107,7 @@ impl AxeRecorder {
     /// Stores the result as evidence and sets the check. Returns a one-line summary.
     pub fn record(&mut self, result: &Value) -> Result<String> {
         let (outcome, note) = evaluate(result)?;
+        let note = redact(&note).into_owned();
         // Stored with `/` on every platform, like the other evidence paths in run.json.
         let rel = format!(
             "{AQK_DIR}/runs/{}/evidence/axe-{}.json",
@@ -114,13 +116,15 @@ impl AxeRecorder {
         );
         let abs = self.project_root.join(&rel);
         fs::create_dir_all(abs.parent().expect("evidence path has a parent"))?;
-        let evidence = json!({
+        let mut evidence = json!({
             "url": result.get("url"),
             "timestamp": result.get("timestamp"),
             "testEngine": result.get("testEngine"),
             "violations": result.get("violations"),
             "incomplete": result.get("incomplete"),
         });
+        // Node `html` and `failureSummary` can carry form values, tokens or addresses.
+        redact_json(&mut evidence);
         fs::write(&abs, serde_json::to_string_pretty(&evidence)?)?;
 
         self.scans.push((outcome, note));

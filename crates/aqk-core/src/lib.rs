@@ -5,6 +5,7 @@ pub mod kit;
 pub mod models;
 pub mod network;
 pub mod project;
+pub mod redact;
 pub mod runs;
 pub mod schema;
 pub mod skills;

@@ -406,7 +406,22 @@ enum IssuesAction {
     },
 }
 
+/// Tells the user, without showing any value, that text was masked before it was stored.
+fn report_masked() {
+    let n = aqk_core::redact::take_masked_count();
+    if n > 0 {
+        let s = if n == 1 { "" } else { "s" };
+        eprintln!("Note: masked {n} value{s} that looked like a secret or e-mail address.");
+    }
+}
+
 fn main() -> Result<()> {
+    let result = run_cli();
+    report_masked();
+    result
+}
+
+fn run_cli() -> Result<()> {
     let cli = Cli::parse();
     let cwd = std::env::current_dir()?;
 
@@ -763,6 +778,7 @@ fn cmd_axe_serve(cwd: &Path, run_id: &str, check_id: &str, port: u16) -> Result<
     aqk_core::axe::serve(listener, &mut recorder, None, |line| {
         println!("{line}");
         let _ = std::io::stdout().flush();
+        report_masked();
     })
 }
 

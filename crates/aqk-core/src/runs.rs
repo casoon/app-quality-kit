@@ -6,6 +6,7 @@ use crate::models::{
     Severity, Workflow, WorkflowReleaseGate,
 };
 use crate::project::{AQK_DIR, current_platform, git_commit_short, load_project, load_workflow};
+use crate::redact::redact;
 use crate::schema::{SchemaKind, validate_value};
 use crate::skills::{parse_checklist, resolve_skill};
 use anyhow::{Context, Result, bail};
@@ -130,7 +131,7 @@ pub fn set_check(
         .with_context(|| format!("Check '{check_id}' not found in run '{}'.", run.run_id))?;
     check.outcome = outcome;
     if let Some(note) = note {
-        check.note = Some(note);
+        check.note = Some(redact(&note).into_owned());
     }
     if let Some(evidence) = evidence
         && !check.evidence.contains(&evidence)
@@ -217,18 +218,18 @@ pub fn add_finding(
         category,
         severity: new.severity,
         status: FindingStatus::Open,
-        title: new.title,
+        title: redact(&new.title).into_owned(),
         scenario: None,
         skill,
         check: new.check,
         step: None,
         platform: Some(current_platform().to_string()),
         source: Some(run.mode),
-        expected: new.expected,
-        observed: new.observed,
+        expected: redact(&new.expected).into_owned(),
+        observed: redact(&new.observed).into_owned(),
         reproducible: true,
         evidence: new.evidence.into_iter().collect(),
-        recommendation: new.recommendation,
+        recommendation: new.recommendation.map(|r| redact(&r).into_owned()),
         github_issue: None,
         created_at: Some(Utc::now()),
     });

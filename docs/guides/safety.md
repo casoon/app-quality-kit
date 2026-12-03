@@ -30,4 +30,10 @@ Entries are `host`, `host:port` or `*.host`; a wildcard matches subdomains only,
 - Agent skills open only `application.url` or listed hosts.
 
 Keep credentials, tokens and personal data out of fixtures, screenshots, recordings and reports.
+
+## Masking of secrets
+
+Before text is stored, `aqk` masks e-mail addresses (`[redacted-email]`) and values that look like secrets (`[redacted]`): `Bearer` tokens, `key=value` or `key: value` pairs for `password`, `passwd`, `pwd`, `secret`, `token`, `api_key`, `apikey`, `access_key`, `client_secret` and `private_key`, JWTs, GitHub tokens, AWS access key IDs, `sk-` and `sk-ant-` API keys, Slack tokens and PEM private key blocks. The CLI prints one `Note: masked N value(s)…` line on stderr and never shows the value.
+
+Masking applies to check notes and finding text (title, expected, observed, recommendation) in every run, to notes from automated adapters, to axe notes and the string values of axe evidence JSON (`html`, `failureSummary`), and to video captions and documentation. It is pattern based and a safety net: it does not replace keeping real credentials and personal data out of the reviewed app. Screenshots, recordings and scenario files are not scanned.
 How to report a vulnerability in AQK itself: [SECURITY.md](https://github.com/casoon/app-quality-kit/blob/main/SECURITY.md).

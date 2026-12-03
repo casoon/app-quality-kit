@@ -247,6 +247,10 @@ pub fn run_automated_scenario_recorded(
         }
     }
 
+    // Adapter output and stderr can echo secrets from the app under test.
+    for check in &mut checks {
+        crate::redact::redact_opt(&mut check.note);
+    }
     Ok(RunRecord {
         run_id,
         project: project.project.name.clone(),

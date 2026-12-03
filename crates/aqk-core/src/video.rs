@@ -310,6 +310,9 @@ pub fn create_video_bundle(
     // Interaction trace and video of the recorded run (never synthesized)
     let recorded = load_recorded_trace(project_root, run, &scenario.id)?;
     let mut trace = build_interaction_trace(scenario, run, &recorded)?;
+    for ev in &mut trace.events {
+        crate::redact::redact_opt(&mut ev.caption);
+    }
     let rec_dir = recording_dir(project_root, &run.run_id);
     let video_source: PathBuf = match raw_recording {
         Some(p) => p.to_path_buf(),

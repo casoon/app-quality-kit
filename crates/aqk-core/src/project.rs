@@ -294,7 +294,9 @@ pub fn list_workflows(kit_root: &Path) -> Result<Vec<Workflow>> {
 pub fn save_run(project_root: &Path, run: &RunRecord) -> Result<PathBuf> {
     let run_dir = project_root.join(AQK_DIR).join("runs").join(&run.run_id);
     fs::create_dir_all(&run_dir)?;
-    let json = serde_json::to_string_pretty(run)?;
+    let mut run = run.clone();
+    crate::redact::redact_run(&mut run);
+    let json = serde_json::to_string_pretty(&run)?;
     let val: serde_json::Value = serde_json::from_str(&json)?;
     crate::schema::validate_value(SchemaKind::Run, &val)?;
     let run_file = run_dir.join("run.json");

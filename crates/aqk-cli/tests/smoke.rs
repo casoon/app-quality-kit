@@ -179,6 +179,39 @@ fn add_finding(dir: &Path, id: &str, severity: &str, check: Option<&str>) -> Out
 }
 
 #[test]
+fn run_check_masks_secrets_and_emails_in_notes() {
+    let tmp = tempfile::tempdir().unwrap();
+    init(tmp.path());
+    let out = aqk_kit(tmp.path(), &["run", "new", "--workflow", "quick-review"]);
+    let id = run_id_from(&out);
+    let run = read_run(tmp.path(), &id);
+    let check_id = run["checks"][0]["id"].as_str().unwrap().to_string();
+
+    let out = aqk_kit(
+        tmp.path(),
+        &[
+            "run",
+            "check",
+            &id,
+            &check_id,
+            "failed",
+            "--note",
+            "password=hunter2 mail me at a@b.de",
+        ],
+    );
+    assert!(out.status.success());
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("Note: masked 2 values"), "{stderr}");
+    assert!(!stderr.contains("hunter2"));
+
+    let run = read_run(tmp.path(), &id);
+    assert_eq!(
+        run["checks"][0]["note"],
+        "password=[redacted] mail me at [redacted-email]"
+    );
+}
+
+#[test]
 fn run_new_check_finding_validate_roundtrip() {
     let tmp = tempfile::tempdir().unwrap();
     init(tmp.path());
