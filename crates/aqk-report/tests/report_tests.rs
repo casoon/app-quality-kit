@@ -1,6 +1,6 @@
 use aqk_core::models::{
-    CheckOutcome, CheckResult, ExecutionMode, Finding, FindingStatus, RunRecord, Severity,
-    WorkflowReleaseGate,
+    CheckOutcome, CheckResult, ExecutionMode, Finding, FindingStatus, NotCheckedReason, RunRecord,
+    Severity, WorkflowReleaseGate,
 };
 use aqk_report::{
     Lang, ReleaseStatus, compare_runs, evaluate_release, evaluate_release_with_gate,
@@ -35,6 +35,7 @@ fn metrics_exclude_not_checked_and_na_from_pass_rate() {
         "run-1",
         vec![
             CheckResult {
+                reason: None,
                 id: "c1".into(),
                 category: "usability".into(),
                 title: "Nav clear".into(),
@@ -43,6 +44,7 @@ fn metrics_exclude_not_checked_and_na_from_pass_rate() {
                 evidence: vec![],
             },
             CheckResult {
+                reason: None,
                 id: "c2".into(),
                 category: "usability".into(),
                 title: "Save feedback".into(),
@@ -51,6 +53,7 @@ fn metrics_exclude_not_checked_and_na_from_pass_rate() {
                 evidence: vec![],
             },
             CheckResult {
+                reason: None,
                 id: "c3".into(),
                 category: "usability".into(),
                 title: "Screen reader".into(),
@@ -59,6 +62,7 @@ fn metrics_exclude_not_checked_and_na_from_pass_rate() {
                 evidence: vec![],
             },
             CheckResult {
+                reason: None,
                 id: "c4".into(),
                 category: "usability".into(),
                 title: "Mobile layout".into(),
@@ -104,6 +108,7 @@ fn release_gate_blocks_on_open_critical_or_major_and_allows_minor() {
     };
 
     let pass_check = CheckResult {
+        reason: None,
         id: "c1".into(),
         category: "usability".into(),
         title: "Check 1".into(),
@@ -136,6 +141,7 @@ fn renders_markdown_html_json_and_compares_runs() {
     let run1 = sample_run(
         "run-001",
         vec![CheckResult {
+            reason: None,
             id: "c1".into(),
             category: "usability".into(),
             title: "Check 1".into(),
@@ -169,6 +175,7 @@ fn renders_markdown_html_json_and_compares_runs() {
     let run2 = sample_run(
         "run-002",
         vec![CheckResult {
+            reason: None,
             id: "c1".into(),
             category: "usability".into(),
             title: "Check 1".into(),
@@ -225,6 +232,7 @@ fn github_issue_export_requires_approval_and_confirmed_status() {
 
 fn check(id: &str, outcome: CheckOutcome) -> CheckResult {
     CheckResult {
+        reason: None,
         id: id.into(),
         category: "keyboard".into(),
         title: format!("Check {id}"),
@@ -490,6 +498,7 @@ fn one_failed_check_run() -> RunRecord {
     sample_run(
         "run-lang",
         vec![CheckResult {
+            reason: None,
             id: "c1".into(),
             category: "usability".into(),
             title: "Check 1".into(),
@@ -540,4 +549,40 @@ fn unsupported_language_falls_back_to_english() {
     assert!(md.contains("# Quality Report — DemoApp"));
     let html = render_html_lang(&run, &gate, false, lang);
     assert!(html.contains("<html lang=\"en\">"));
+}
+
+#[test]
+fn reports_group_not_checked_by_reason() {
+    let mut blocked = check("a11y-01", CheckOutcome::NotChecked);
+    blocked.reason = Some(NotCheckedReason::BlockedLogin);
+    let mut no_ev = check("a11y-02", CheckOutcome::NotChecked);
+    no_ev.reason = Some(NotCheckedReason::NoEvidence);
+    let plain = check("a11y-03", CheckOutcome::NotChecked);
+    let run = sample_run(
+        "run-reasons",
+        vec![
+            blocked,
+            no_ev,
+            plain,
+            check("a11y-04", CheckOutcome::Passed),
+        ],
+        vec![],
+    );
+
+    let en = render_markdown(&run, false);
+    assert!(en.contains("## Not Checked by Reason"));
+    assert!(en.contains("- **Blocked by login** (1): a11y-01"));
+    assert!(en.contains("- **No evidence** (1): a11y-02"));
+    assert!(en.contains("- **No reason given** (1): a11y-03"));
+
+    let de = render_markdown_lang(&run, &WorkflowReleaseGate::default(), false, Lang::De);
+    assert!(de.contains("## Nicht geprüft nach Grund"));
+    assert!(de.contains("- **Durch Login blockiert** (1): a11y-01"));
+    assert!(de.contains("- **Kein Nachweis** (1): a11y-02"));
+
+    let html = render_html(&run, false);
+    assert!(html.contains("<strong>Blocked by login</strong> (1): a11y-01"));
+
+    let none = sample_run("run-none", vec![check("x", CheckOutcome::Passed)], vec![]);
+    assert!(!render_markdown(&none, false).contains("Not Checked by Reason"));
 }

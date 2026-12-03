@@ -140,6 +140,7 @@ pub fn run_automated_scenario_recorded(
     if let Some(note) = blocked {
         for (idx, step) in scenario.steps.iter().enumerate() {
             checks.push(CheckResult {
+                reason: None,
                 id: format!("step-{:02}", idx + 1),
                 category: scenario
                     .category
@@ -175,6 +176,7 @@ pub fn run_automated_scenario_recorded(
     let runner_script = adapter_dir.join("run-scenario.mjs");
     if !runner_script.is_file() {
         checks.push(CheckResult {
+            reason: None,
             id: "adapter-check".to_string(),
             category: "functional".to_string(),
             title: format!("Invoke {} adapter", driver.as_str()),
@@ -225,6 +227,7 @@ pub fn run_automated_scenario_recorded(
                 );
             } else {
                 checks.push(CheckResult {
+                    reason: None,
                     id: "adapter-output".to_string(),
                     category: "functional".to_string(),
                     title: format!("Execute {} adapter", driver.as_str()),
@@ -239,6 +242,7 @@ pub fn run_automated_scenario_recorded(
         } else {
             let stderr = String::from_utf8_lossy(&output.stderr);
             checks.push(CheckResult {
+                reason: None,
                 id: "adapter-execution".to_string(),
                 category: "functional".to_string(),
                 title: format!("Execute {} adapter", driver.as_str()),

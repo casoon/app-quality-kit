@@ -7,7 +7,8 @@ use aqk_core::kit::resolve_kit_root;
 use aqk_core::models::{CheckOutcome, FindingStatus, RiskAcceptance};
 use aqk_core::project::{git_commit_short, load_scenario, load_workflow, save_run};
 use aqk_core::runs::{
-    NewFinding, accept_risk, add_finding, build_retest_run, import_automated, load_run, set_check,
+    NewFinding, accept_risk, add_finding, build_retest_run, import_automated, load_run, load_run_raw,
+    set_check,
     set_finding_status,
 };
 use std::path::Path;
@@ -25,10 +26,25 @@ pub(crate) fn cmd_run(cwd: &Path, action: RunAction) -> Result<()> {
             outcome,
             note,
             evidence,
+            reason,
         } => {
             let (_, mut run) = load_run(cwd, &run_id)?;
-            set_check(&mut run, &check_id, outcome.into(), note, evidence)?;
+            set_check(
+                &mut run,
+                &check_id,
+                outcome.into(),
+                note,
+                evidence,
+                reason.map(Into::into),
+            )?;
+            let downgraded = run.enforce_evidence();
             save_run(cwd, &run)?;
+            if downgraded > 0 {
+                println!(
+                    "{}: {downgraded} check(s) marked passed without evidence stored as not_checked (reason no_evidence); pass --evidence.",
+                    run.run_id
+                );
+            }
             println!(
                 "{}: {} -> {} ({} passed, {} failed, {} not_checked)",
                 run.run_id,
@@ -148,7 +164,8 @@ pub(crate) fn cmd_run(cwd: &Path, action: RunAction) -> Result<()> {
             Ok(())
         }
         RunAction::Validate { run_id } => {
-            let (path, run) = load_run(cwd, &run_id)?;
+            let (path, mut run) = load_run_raw(cwd, &run_id)?;
+            let downgraded = run.enforce_evidence();
             println!(
                 "{} is valid ({} checks, {} findings): {}",
                 run.run_id,
@@ -156,6 +173,12 @@ pub(crate) fn cmd_run(cwd: &Path, action: RunAction) -> Result<()> {
                 run.findings.len(),
                 relative(&path, cwd).display()
             );
+            if downgraded > 0 {
+                println!(
+                    "{downgraded} check(s) marked passed without evidence count as not_checked (reason no_evidence) in {} runs.",
+                    run.mode
+                );
+            }
             Ok(())
         }
         RunAction::Retest { run_id } => {

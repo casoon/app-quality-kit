@@ -1,4 +1,4 @@
-use aqk_core::models::{CheckOutcome, ExecutionMode, FindingStatus, Severity};
+use aqk_core::models::{CheckOutcome, ExecutionMode, FindingStatus, NotCheckedReason, Severity};
 use clap::{Parser, Subcommand, ValueEnum};
 use std::path::PathBuf;
 
@@ -224,6 +224,37 @@ impl From<OutcomeArg> for CheckOutcome {
 }
 
 #[derive(Clone, Copy, ValueEnum)]
+pub(crate) enum ReasonArg {
+    #[value(name = "no_evidence")]
+    NoEvidence,
+    #[value(name = "blocked_login")]
+    BlockedLogin,
+    #[value(name = "blocked_approval")]
+    BlockedApproval,
+    #[value(name = "blocked_by_failure")]
+    BlockedByFailure,
+    #[value(name = "tool_missing")]
+    ToolMissing,
+    #[value(name = "out_of_scope")]
+    OutOfScope,
+    Other,
+}
+
+impl From<ReasonArg> for NotCheckedReason {
+    fn from(r: ReasonArg) -> Self {
+        match r {
+            ReasonArg::NoEvidence => Self::NoEvidence,
+            ReasonArg::BlockedLogin => Self::BlockedLogin,
+            ReasonArg::BlockedApproval => Self::BlockedApproval,
+            ReasonArg::BlockedByFailure => Self::BlockedByFailure,
+            ReasonArg::ToolMissing => Self::ToolMissing,
+            ReasonArg::OutOfScope => Self::OutOfScope,
+            ReasonArg::Other => Self::Other,
+        }
+    }
+}
+
+#[derive(Clone, Copy, ValueEnum)]
 pub(crate) enum FindingStatusArg {
     Open,
     Confirmed,
@@ -285,6 +316,9 @@ pub(crate) enum RunAction {
         note: Option<String>,
         #[arg(long)]
         evidence: Option<String>,
+        /// Why the check stays not_checked (only with outcome not_checked)
+        #[arg(long, value_enum)]
+        reason: Option<ReasonArg>,
     },
     /// Add findings to a run
     Finding {

@@ -146,6 +146,7 @@ fn cmd_scenario_guided(cwd: &Path, kit_root: Option<&Path>, scenario_id: &str) -
         };
 
         checks.push(CheckResult {
+            reason: None,
             id: format!("step-{step_num:02}"),
             category: scenario
                 .category

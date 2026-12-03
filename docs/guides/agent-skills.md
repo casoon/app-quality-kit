@@ -32,7 +32,7 @@ work as for a manual run.
 
 ## Rules every skill states
 
-- Record each item as `passed`, `failed`, `not_checked` or `na` – never mark an unexecuted item as passed.
+- Record each item as `passed`, `failed`, `not_checked` or `na` – never mark an unexecuted item as passed. In `agent` and `hybrid` runs a `passed` item needs evidence; without it `aqk` stores it as `not_checked` with reason `no_evidence`. Give every other `not_checked` item a reason (`aqk run check ... not_checked --reason blocked_login`).
 - A failed item becomes a finding that matches `schemas/finding.schema.json`, with evidence.
 - A finding is fixed only after the check was run again.
 

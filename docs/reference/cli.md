@@ -18,7 +18,7 @@ order: 1
 | `aqk workflow list` | list workflow profiles |
 | `aqk workflow run <id>` | show the steps of a workflow and how to run each, and create a run for it (same as `aqk run new`) |
 | `aqk run new --workflow <id> [--mode M]` | create a run: one `not_checked` check per checklist item of the workflow's skills |
-| `aqk run check <run-id> <check-id> passed\|failed\|not_checked\|na [--note T] [--evidence PATH]` | record the outcome of one check |
+| `aqk run check <run-id> <check-id> passed\|failed\|not_checked\|na [--note T] [--evidence PATH] [--reason R]` | record the outcome of one check; `--reason` (`no_evidence`, `blocked_login`, `blocked_approval`, `blocked_by_failure`, `tool_missing`, `out_of_scope`, `other`) only with `not_checked` |
 | `aqk run finding add <run-id> --severity S --title T --expected E --observed O [--skill SKILL] [--check CHECK-ID] [--evidence PATH] [--recommendation T]` | add an open finding with the next free `AQK-NNNN` id |
 | `aqk run finding status <run-id> <finding-id> open\|confirmed\|retested_pass\|wont_fix\|duplicate [--evidence PATH]` | set a finding's status, e.g. `retested_pass` after a successful retest |
 | `aqk run finding accept-risk <run-id> <finding-id> --reason T --by NAME --until YYYY-MM-DD` | mark a finding `accepted_risk`; the release gate lets it pass until the date; see [Reports and release gate](../../guides/reports-and-release-gate/) |

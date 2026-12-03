@@ -20,6 +20,13 @@ aqk report <run-id>
 `not_checked`. A check you never touch stays `not_checked`; nothing is ever marked passed for you.
 `aqk workflow run <id>` prints the steps and creates the same run.
 
+In `agent` and `hybrid` runs a check needs evidence to count as `passed`: `aqk run check ... passed`
+without `--evidence` stores it as `not_checked` with reason `no_evidence` and says so. The same
+rule applies when a run is read, so `aqk release check` and reports never count such a check as
+passed. Say why an item stays unchecked with `--reason`: `blocked_login`, `blocked_approval`,
+`blocked_by_failure`, `tool_missing`, `out_of_scope` or `other`. Reports list the unchecked items
+grouped by reason.
+
 `aqk run finding add` assigns the next free `AQK-NNNN` id of the run, status `open`. After a successful retest, set it with `aqk run finding status <run-id> <finding-id> retested_pass`; the release gate counts every other status as not retested.
 `--check` ties the finding to a check; the finding then takes the check's category.
 Without it the category comes from `--skill`, else `functional`.

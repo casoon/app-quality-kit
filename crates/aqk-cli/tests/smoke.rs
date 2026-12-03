@@ -384,7 +384,18 @@ fn release_check_uses_workflow_gate_for_minor_failed_check() {
     let checks = read_run(tmp.path(), &id)["checks"].clone();
     let first = checks[0]["id"].as_str().unwrap().to_string();
     let second = checks[1]["id"].as_str().unwrap().to_string();
-    aqk_kit(tmp.path(), &["run", "check", &id, &first, "passed"]);
+    aqk_kit(
+        tmp.path(),
+        &[
+            "run",
+            "check",
+            &id,
+            &first,
+            "passed",
+            "--evidence",
+            "shot.png",
+        ],
+    );
 
     // full-review requires every check to be evaluated.
     let out = aqk_kit(tmp.path(), &["release", "check"]);
@@ -447,7 +458,18 @@ fn finding_status_completes_retest_and_release_check_takes_run_id() {
         read_run(tmp.path(), &id)["findings"][0]["status"],
         "retested_pass"
     );
-    aqk_kit(tmp.path(), &["run", "check", &id, &first, "passed"]);
+    aqk_kit(
+        tmp.path(),
+        &[
+            "run",
+            "check",
+            &id,
+            &first,
+            "passed",
+            "--evidence",
+            "shot.png",
+        ],
+    );
     mark_rest_na(tmp.path(), &id);
     let out = aqk_kit(tmp.path(), &["release", "check", "--run", &id]);
     assert!(out.status.success(), "{}", stdout(&out));
@@ -743,4 +765,52 @@ fn doctor_rejects_app_url_outside_allowed_hosts() {
     );
     assert!(text.contains("testing.allowed_hosts"), "{text}");
     assert!(!out.status.success(), "{text}");
+}
+
+#[test]
+fn agent_run_stores_passed_without_evidence_as_not_checked() {
+    let tmp = tempfile::tempdir().unwrap();
+    init(tmp.path());
+    let id = run_id_from(&aqk_kit(
+        tmp.path(),
+        &["run", "new", "--workflow", "full-review", "--mode", "agent"],
+    ));
+    let first = read_run(tmp.path(), &id)["checks"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let out = aqk_kit(tmp.path(), &["run", "check", &id, &first, "passed"]);
+    assert!(out.status.success());
+    assert!(
+        stdout(&out).contains("1 check(s) marked passed without evidence"),
+        "{}",
+        stdout(&out)
+    );
+    let check = read_run(tmp.path(), &id)["checks"][0].clone();
+    assert_eq!(check["outcome"], "not_checked");
+    assert_eq!(check["reason"], "no_evidence");
+
+    let out = aqk_kit(
+        tmp.path(),
+        &[
+            "run",
+            "check",
+            &id,
+            &first,
+            "not_checked",
+            "--reason",
+            "blocked_login",
+        ],
+    );
+    assert!(out.status.success());
+    assert_eq!(
+        read_run(tmp.path(), &id)["checks"][0]["reason"],
+        "blocked_login"
+    );
+
+    let out = aqk_kit(
+        tmp.path(),
+        &["run", "check", &id, &first, "failed", "--reason", "other"],
+    );
+    assert!(!out.status.success());
 }

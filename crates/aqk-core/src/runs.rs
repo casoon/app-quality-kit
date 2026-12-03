@@ -2,8 +2,8 @@
 //! check outcomes, findings and retest runs.
 
 use crate::models::{
-    Backend, CheckOutcome, CheckResult, ExecutionMode, Finding, FindingStatus, RiskAcceptance,
-    RunRecord, Scenario, Severity, Workflow, WorkflowReleaseGate,
+    Backend, CheckOutcome, CheckResult, ExecutionMode, Finding, FindingStatus, NotCheckedReason,
+    RiskAcceptance, RunRecord, Scenario, Severity, Workflow, WorkflowReleaseGate,
 };
 use crate::project::{AQK_DIR, current_platform, git_commit_short, load_project, load_workflow};
 use crate::redact::redact;
@@ -78,6 +78,7 @@ pub fn build_workflow_run(
                 note: (mock_backend && item.needs_real_backend)
                     .then(|| MOCK_BACKEND_NOTE.to_string()),
                 evidence: Vec::new(),
+                reason: None,
             });
         }
     }
@@ -113,8 +114,17 @@ fn run_file(project_root: &Path, run_id: &str) -> Result<PathBuf> {
         .join("run.json"))
 }
 
-/// Loads one run by id and validates it against `run.schema.json`.
+/// Loads one run by id and validates it against `run.schema.json`. A `passed`
+/// check without evidence in an `agent`/`hybrid` run is read as `not_checked`
+/// (`no_evidence`), so reports and the release gate never count it as passed.
 pub fn load_run(project_root: &Path, run_id: &str) -> Result<(PathBuf, RunRecord)> {
+    let (path, mut run) = load_run_raw(project_root, run_id)?;
+    run.enforce_evidence();
+    Ok((path, run))
+}
+
+/// Like [`load_run`], without the evidence rule applied.
+pub fn load_run_raw(project_root: &Path, run_id: &str) -> Result<(PathBuf, RunRecord)> {
     let path = run_file(project_root, run_id)?;
     let raw = std::fs::read_to_string(&path)
         .with_context(|| format!("Run '{run_id}' not found at {}.", path.display()))?;
@@ -132,13 +142,18 @@ pub fn set_check(
     outcome: CheckOutcome,
     note: Option<String>,
     evidence: Option<String>,
+    reason: Option<NotCheckedReason>,
 ) -> Result<()> {
+    if reason.is_some() && outcome != CheckOutcome::NotChecked {
+        bail!("A reason only applies to outcome not_checked.");
+    }
     let check = run
         .checks
         .iter_mut()
         .find(|c| c.id == check_id)
         .with_context(|| format!("Check '{check_id}' not found in run '{}'.", run.run_id))?;
     check.outcome = outcome;
+    check.reason = reason;
     if let Some(note) = note {
         check.note = Some(redact(&note).into_owned());
     }
@@ -301,6 +316,7 @@ pub fn build_retest_run(source: &RunRecord) -> Result<RunRecord> {
             outcome: CheckOutcome::NotChecked,
             note: Some(format!("Retest of {} in {}", c.id, source.run_id)),
             evidence: Vec::new(),
+            reason: None,
             ..c.clone()
         })
         .collect();
@@ -420,6 +436,7 @@ pub fn import_automated(
             .find(|c| c.id == entry.check)
             .expect("checked above");
         check.outcome = entry.outcome;
+        check.reason = None;
         check.note = Some(format!(
             "From automated run {}: {}",
             source.run_id,

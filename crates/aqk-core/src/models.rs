@@ -157,6 +157,39 @@ impl std::fmt::Display for CheckOutcome {
     }
 }
 
+/// Why a check stayed `not_checked`. Only meaningful with that outcome.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NotCheckedReason {
+    NoEvidence,
+    BlockedLogin,
+    BlockedApproval,
+    BlockedByFailure,
+    ToolMissing,
+    OutOfScope,
+    Other,
+}
+
+impl NotCheckedReason {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::NoEvidence => "no_evidence",
+            Self::BlockedLogin => "blocked_login",
+            Self::BlockedApproval => "blocked_approval",
+            Self::BlockedByFailure => "blocked_by_failure",
+            Self::ToolMissing => "tool_missing",
+            Self::OutOfScope => "out_of_scope",
+            Self::Other => "other",
+        }
+    }
+}
+
+impl std::fmt::Display for NotCheckedReason {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CheckResult {
     pub id: String,
@@ -167,6 +200,8 @@ pub struct CheckResult {
     pub note: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub evidence: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<NotCheckedReason>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -208,6 +243,24 @@ impl RunRecord {
             .iter()
             .filter(|c| c.outcome == CheckOutcome::Failed)
             .count()
+    }
+
+    /// In `agent` and `hybrid` runs a `passed` check needs at least one evidence
+    /// item. Others are stored as `not_checked` with reason `no_evidence`.
+    /// Returns how many checks were downgraded.
+    pub fn enforce_evidence(&mut self) -> usize {
+        if !matches!(self.mode, ExecutionMode::Agent | ExecutionMode::Hybrid) {
+            return 0;
+        }
+        let mut downgraded = 0;
+        for c in &mut self.checks {
+            if c.outcome == CheckOutcome::Passed && c.evidence.iter().all(|e| e.trim().is_empty()) {
+                c.outcome = CheckOutcome::NotChecked;
+                c.reason = Some(NotCheckedReason::NoEvidence);
+                downgraded += 1;
+            }
+        }
+        downgraded
     }
 
     pub fn not_checked(&self) -> usize {

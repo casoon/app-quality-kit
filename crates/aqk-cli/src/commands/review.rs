@@ -133,6 +133,7 @@ pub(crate) fn cmd_review_manual(kit_root: &Path, cwd: &Path, skill_query: &str) 
         }
 
         checks.push(CheckResult {
+            reason: None,
             id: item.id.clone(),
             category: skill_category(&skill.name).to_string(),
             title: item.title.clone(),

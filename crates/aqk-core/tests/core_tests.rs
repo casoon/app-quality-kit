@@ -1,11 +1,13 @@
 use aqk_core::automated::{AutomatedDriver, run_automated_scenario};
 use aqk_core::doctor::{DiagnosticStatus, check_tauri_mcp_production_safety};
 use aqk_core::models::{
-    CheckOutcome, CheckResult, ExecutionMode, Finding, FindingStatus, RunRecord, Severity,
+    CheckOutcome, CheckResult, ExecutionMode, Finding, FindingStatus, NotCheckedReason, RunRecord,
+    Severity,
 };
 use aqk_core::project::{
     init_project, list_workflows, load_project, load_scenario, resolve_fixture_template, save_run,
 };
+use aqk_core::runs::{load_run, load_run_raw, set_check};
 use aqk_core::schema::{SchemaKind, validate_yaml_str};
 use aqk_core::skills::{
     AgentTarget, InstallScope, install_skills, list_skills, parse_checklist, resolve_install_dir,
@@ -186,6 +188,7 @@ fn video_pipeline_blocks_failing_run_and_generates_bundle_for_passing_run() {
         git_commit: None,
         tool_versions: BTreeMap::new(),
         checks: vec![CheckResult {
+            reason: None,
             id: "step-01".to_string(),
             category: "crud".to_string(),
             title: "Step 1".to_string(),
@@ -231,6 +234,7 @@ fn video_pipeline_blocks_failing_run_and_generates_bundle_for_passing_run() {
         git_commit: Some("abc1234".to_string()),
         tool_versions: BTreeMap::new(),
         checks: vec![CheckResult {
+            reason: None,
             id: "step-01".to_string(),
             category: "crud".to_string(),
             title: "Step 1".to_string(),
@@ -248,6 +252,7 @@ fn video_pipeline_blocks_failing_run_and_generates_bundle_for_passing_run() {
     assert!(create_video_bundle(tmp.path(), &cfg, &scenario, &review_run, None).is_err());
     let mut partial_run = passing_run.clone();
     partial_run.checks.push(CheckResult {
+        reason: None,
         id: "step-02".to_string(),
         category: "crud".to_string(),
         title: "Step 2".to_string(),
@@ -430,8 +435,8 @@ fn workflow_run_skeleton_finding_ids_and_retest() {
     assert_eq!(ids.len(), run.checks.len(), "check ids are unique");
 
     let check_id = run.checks[0].id.clone();
-    set_check(&mut run, &check_id, CheckOutcome::Failed, None, None).unwrap();
-    assert!(set_check(&mut run, "missing", CheckOutcome::Passed, None, None).is_err());
+    set_check(&mut run, &check_id, CheckOutcome::Failed, None, None, None).unwrap();
+    assert!(set_check(&mut run, "missing", CheckOutcome::Passed, None, None, None).is_err());
     let new = |check: Option<&str>| NewFinding {
         severity: Severity::Minor,
         title: "t".into(),
@@ -470,4 +475,113 @@ fn workflow_run_skeleton_finding_ids_and_retest() {
     assert_eq!(runs.len(), 1);
     assert_eq!(warnings.len(), 1);
     assert!(warnings[0].contains("bad"));
+}
+
+fn evidence_run(mode: ExecutionMode) -> RunRecord {
+    let check = |id: &str, outcome, evidence: Vec<String>| CheckResult {
+        id: id.to_string(),
+        category: "functional".to_string(),
+        title: id.to_string(),
+        outcome,
+        note: None,
+        evidence,
+        reason: None,
+    };
+    RunRecord {
+        run_id: "run-evidence-01".to_string(),
+        project: "DemoApp".to_string(),
+        started_at: Utc::now(),
+        finished_at: None,
+        mode,
+        workflow: None,
+        retest_of: None,
+        skill: None,
+        scenario: None,
+        platform: None,
+        git_commit: None,
+        tool_versions: BTreeMap::new(),
+        checks: vec![
+            check("a", CheckOutcome::Passed, vec![]),
+            check("b", CheckOutcome::Passed, vec!["shot.png".to_string()]),
+            check("c", CheckOutcome::Failed, vec![]),
+        ],
+        findings: vec![],
+    }
+}
+
+#[test]
+fn passed_without_evidence_is_downgraded_in_agent_and_hybrid_runs() {
+    for mode in [ExecutionMode::Agent, ExecutionMode::Hybrid] {
+        let mut run = evidence_run(mode);
+        assert_eq!(run.enforce_evidence(), 1);
+        assert_eq!(run.checks[0].outcome, CheckOutcome::NotChecked);
+        assert_eq!(run.checks[0].reason, Some(NotCheckedReason::NoEvidence));
+        assert_eq!(run.checks[1].outcome, CheckOutcome::Passed);
+        assert_eq!(run.checks[2].outcome, CheckOutcome::Failed);
+        assert_eq!(run.passed_checks(), 1);
+    }
+}
+
+#[test]
+fn passed_without_evidence_stays_passed_in_manual_runs() {
+    let mut run = evidence_run(ExecutionMode::Manual);
+    assert_eq!(run.enforce_evidence(), 0);
+    assert_eq!(run.checks[0].outcome, CheckOutcome::Passed);
+}
+
+#[test]
+fn save_and_load_apply_the_evidence_rule_and_keep_reason() {
+    let tmp = tempdir().unwrap();
+    init_project(tmp.path(), "demo", "tauri", "npm run dev").unwrap();
+    let run = evidence_run(ExecutionMode::Agent);
+    let path = save_run(tmp.path(), &run).unwrap();
+    let json: serde_json::Value = serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap();
+    assert_eq!(json["checks"][0]["outcome"], "not_checked");
+    assert_eq!(json["checks"][0]["reason"], "no_evidence");
+    assert!(json["checks"][1].get("reason").is_none());
+
+    // A legacy file with passed-without-evidence is read as not_checked.
+    let mut legacy = json.clone();
+    legacy["checks"][0]["outcome"] = "passed".into();
+    legacy["checks"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("reason");
+    fs::write(
+        tmp.path().join(".aqk/runs/run-evidence-01/run.json"),
+        serde_json::to_string(&legacy).unwrap(),
+    )
+    .unwrap();
+    let (_, loaded) = load_run(tmp.path(), "run-evidence-01").unwrap();
+    assert_eq!(loaded.checks[0].outcome, CheckOutcome::NotChecked);
+    let (_, raw) = load_run_raw(tmp.path(), "run-evidence-01").unwrap();
+    assert_eq!(raw.checks[0].outcome, CheckOutcome::Passed);
+}
+
+#[test]
+fn set_check_records_reason_only_for_not_checked() {
+    let mut run = evidence_run(ExecutionMode::Agent);
+    set_check(
+        &mut run,
+        "c",
+        CheckOutcome::NotChecked,
+        None,
+        None,
+        Some(NotCheckedReason::BlockedLogin),
+    )
+    .unwrap();
+    assert_eq!(run.checks[2].reason, Some(NotCheckedReason::BlockedLogin));
+    assert!(
+        set_check(
+            &mut run,
+            "c",
+            CheckOutcome::Passed,
+            None,
+            None,
+            Some(NotCheckedReason::Other)
+        )
+        .is_err()
+    );
+    set_check(&mut run, "c", CheckOutcome::Failed, None, None, None).unwrap();
+    assert_eq!(run.checks[2].reason, None);
 }
