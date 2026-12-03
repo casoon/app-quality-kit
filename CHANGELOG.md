@@ -30,6 +30,7 @@ schemas and CLI behaviour.
 - **Video:** captions of steps without `caption` read as a sentence with the expected result (`Click New entity. The New entity dialog opens.`) instead of the raw action name.
 - **Video:** `aqk video create` needs a recorded, fully passed run of the scenario (it takes the newest one, not just the newest run) and no longer generates a synthetic trace.
 - **Playwright:** axe results and screenshots of a scenario run are stored in the run's own directory (`.aqk/runs/<run-id>/evidence/`) and referenced by paths relative to the project.
+- **Video:** `aqk video create` runs FFmpeg quietly; only a failure is reported, as a note with the end of FFmpeg's error output.
 - **Runs:** invalid `run.json` files are reported as warnings instead of being skipped silently; runs are validated against the schema when loaded.
 - **Skills:** every `PROCEDURE.md` describes each check with steps, test data, expected result, stop criterion and severity.
 

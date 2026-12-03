@@ -404,8 +404,8 @@ pub fn create_video_bundle(
         // Attempt FFmpeg thumbnail extraction + normalized tutorial.mp4
         if command_exists("ffmpeg") {
             let thumb = out_dir.join("thumbnail.png");
-            let status = Command::new("ffmpeg")
-                .args([
+            let status = run_ffmpeg(
+                &[
                     "-y",
                     "-i",
                     raw_dst.to_str().unwrap_or_default(),
@@ -414,17 +414,17 @@ pub fn create_video_bundle(
                     "-vframes",
                     "1",
                     thumb.to_str().unwrap_or_default(),
-                ])
-                .status();
-            if let Ok(s) = status
-                && s.success()
-            {
+                ],
+                "thumbnail.png",
+                &mut notes,
+            );
+            if status {
                 thumbnail_path = Some(thumb);
             }
 
             let tutorial_mp4 = out_dir.join("tutorial.mp4");
-            let render_status = Command::new("ffmpeg")
-                .args([
+            let render_status = run_ffmpeg(
+                &[
                     "-y",
                     "-i",
                     raw_dst.to_str().unwrap_or_default(),
@@ -435,11 +435,11 @@ pub fn create_video_bundle(
                     "-movflags",
                     "+faststart",
                     tutorial_mp4.to_str().unwrap_or_default(),
-                ])
-                .status();
-            if let Ok(s) = render_status
-                && s.success()
-            {
+                ],
+                "tutorial.mp4",
+                &mut notes,
+            );
+            if render_status {
                 rendered_video = Some(tutorial_mp4);
             }
         } else {
@@ -590,6 +590,33 @@ pub fn macos_recorder_command(output_path: &Path) -> Result<String> {
         .to_str()
         .context("Invalid UTF-8 in output path")?;
     Ok(format!("screencapture -v -k \"{path_str}\""))
+}
+
+/// Runs FFmpeg quietly. On failure the note names the output file and the last lines of FFmpeg's
+/// error output; on success nothing is printed.
+fn run_ffmpeg(args: &[&str], output: &str, notes: &mut Vec<String>) -> bool {
+    match Command::new("ffmpeg")
+        .args(["-hide_banner", "-loglevel", "error"])
+        .args(args)
+        .output()
+    {
+        Ok(out) if out.status.success() => true,
+        Ok(out) => {
+            let stderr = String::from_utf8_lossy(&out.stderr);
+            let tail: Vec<&str> = stderr.lines().rev().take(5).collect();
+            let tail: Vec<&str> = tail.into_iter().rev().collect();
+            notes.push(format!(
+                "FFmpeg could not write {output} ({}): {}",
+                out.status,
+                tail.join(" | ")
+            ));
+            false
+        }
+        Err(e) => {
+            notes.push(format!("FFmpeg could not be started for {output}: {e}"));
+            false
+        }
+    }
 }
 
 #[cfg(test)]
