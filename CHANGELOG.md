@@ -10,6 +10,10 @@ schemas and CLI behaviour.
 
 - **CI:** a reusable GitHub Action, `integrations/github-actions/release-gate`, downloads a verified `aqk` (checksum and build provenance) and runs `aqk release check` in your project. Details: [CI release gate](https://casoon.github.io/app-quality-kit/docs/guides/ci-release-gate/).
 
+### Changed
+
+- **Skills:** `aqk-performance-review` cites primary sources for its thresholds (web.dev, Nielsen Norman Group, Apple, Android vitals, Lighthouse) and marks AQK's own values as heuristics; the DOM size hint and the Lighthouse throttling profile are corrected.
+
 ## [0.2.0] - 2026-12-03
 
 ### Breaking
