@@ -6,6 +6,10 @@ schemas and CLI behaviour.
 
 ## [Unreleased]
 
+### Changed
+
+- **Runs:** in `agent` and `hybrid` runs a `passed` check without evidence is stored as `not_checked` with the new `reason` `no_evidence`; `not_checked` checks can carry a `reason` (`--reason`), and reports group them by it. Details: [Recording runs](https://casoon.github.io/app-quality-kit/docs/guides/recording-runs/).
+
 ## [0.3.0] - 2026-12-03
 
 ### Breaking

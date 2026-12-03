@@ -4,7 +4,8 @@ pub use i18n::Lang;
 
 use anyhow::{Result, bail};
 use aqk_core::models::{
-    CheckOutcome, Finding, FindingStatus, RunRecord, Severity, WorkflowReleaseGate,
+    CheckOutcome, Finding, FindingStatus, NotCheckedReason, RunRecord, Severity,
+    WorkflowReleaseGate,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -75,6 +76,20 @@ pub struct RunComparison {
     pub resolved_findings: Vec<String>,
     pub newly_failing_checks: Vec<String>,
     pub newly_passing_checks: Vec<String>,
+}
+
+/// `not_checked` checks grouped by reason (checks without one come first), with
+/// the check ids of each group.
+pub fn not_checked_by_reason(run: &RunRecord) -> Vec<(Option<NotCheckedReason>, Vec<&str>)> {
+    let mut groups: BTreeMap<Option<NotCheckedReason>, Vec<&str>> = BTreeMap::new();
+    for c in run
+        .checks
+        .iter()
+        .filter(|c| c.outcome == CheckOutcome::NotChecked)
+    {
+        groups.entry(c.reason).or_default().push(c.id.as_str());
+    }
+    groups.into_iter().collect()
 }
 
 pub fn evaluate_release(run: &RunRecord, require_all_checked: bool) -> ReleaseEvaluation {
@@ -457,6 +472,20 @@ pub fn render_markdown_lang(
         md.push('\n');
     }
 
+    let groups = not_checked_by_reason(run);
+    if !groups.is_empty() {
+        md.push_str(&format!("## {}\n\n", lang.not_checked_by_reason()));
+        for (reason, ids) in &groups {
+            md.push_str(&format!(
+                "- **{}** ({}): {}\n",
+                lang.not_checked_reason(*reason),
+                ids.len(),
+                ids.join(", ")
+            ));
+        }
+        md.push('\n');
+    }
+
     md.push_str(&format!("## {}\n\n", lang.findings()));
     if run.findings.is_empty() {
         md.push_str(&format!("{}\n", lang.no_findings()));
@@ -559,6 +588,24 @@ pub fn render_html_lang(
         .map(|p| format!("{p:.1}%"))
         .unwrap_or_else(|| lang.rate_na().to_string());
 
+    let groups = not_checked_by_reason(run);
+    let mut reason_section = String::new();
+    if !groups.is_empty() {
+        reason_section.push_str(&format!(
+            "<h2>{}</h2>\n  <ul>",
+            lang.not_checked_by_reason()
+        ));
+        for (reason, ids) in &groups {
+            reason_section.push_str(&format!(
+                "<li><strong>{}</strong> ({}): {}</li>",
+                escape_html(lang.not_checked_reason(*reason)),
+                ids.len(),
+                escape_html(&ids.join(", "))
+            ));
+        }
+        reason_section.push_str("</ul>");
+    }
+
     format!(
         r#"<!DOCTYPE html>
 <html lang="{lang_code}">
@@ -593,6 +640,7 @@ pub fn render_html_lang(
     <thead><tr><th>{l_category}</th><th>{l_passed}</th><th>{l_failed}</th><th>{l_not_checked}</th><th>{l_na}</th><th>{l_rate}</th></tr></thead>
     <tbody>{cat_rows}</tbody>
   </table>
+  {reason_section}
   <h2>{l_findings}</h2>
   {finding_cards}
 </body>
@@ -625,6 +673,7 @@ pub fn render_html_lang(
         not_checked = summary.total_not_checked,
         overall_rate = overall_rate,
         cat_rows = cat_rows,
+        reason_section = reason_section,
         finding_cards = finding_cards,
     )
 }

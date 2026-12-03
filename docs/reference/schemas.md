@@ -18,6 +18,7 @@ All files AQK reads or writes are validated against the schemas in `schemas/` (J
 ## Values
 
 - **Check outcome:** `passed`, `failed`, `not_checked`, `na`.
+- **Check reason** (optional, only with `not_checked`): `no_evidence`, `blocked_login`, `blocked_approval`, `blocked_by_failure`, `tool_missing`, `out_of_scope`, `other`. Run files without it stay valid. In `agent` and `hybrid` runs a `passed` check without any `evidence` item is stored as `not_checked` with reason `no_evidence`; the same rule applies when such a run is read, so the release gate never counts it as passed.
 - **Severity:** `critical`, `major`, `minor`, `improvement` – displayed as P0 to P3. `critical`
   and `major` block a release unless the workflow's `release_gate.block_on` says otherwise.
 - **Finding status:** `open`, `confirmed`, `retested_pass`, `wont_fix`, `duplicate`.

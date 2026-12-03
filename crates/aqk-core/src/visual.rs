@@ -484,6 +484,7 @@ mod tests {
         fs::create_dir_all(dir.join(".aqk/runs/run-1/evidence")).unwrap();
         fs::write(dir.join(ev), encode_png(&solid(size, size, px)).unwrap()).unwrap();
         CheckResult {
+            reason: None,
             id: "assert-home".into(),
             category: "functional".into(),
             title: "Assertion: home".into(),
