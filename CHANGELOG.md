@@ -18,6 +18,7 @@ schemas and CLI behaviour.
 
 - **CLI:** `aqk init` takes the package manager, framework (Tauri or web) and start command from the lockfile, `src-tauri/` and the `package.json` scripts (`dev:mock` first) and prints where each value came from; `--framework` and `--start` still override.
 - **CLI:** guided scenario runs show each step's `note`, e.g. a manual setup instruction.
+- **Pages:** the project site uses the current shared theme (0.22.1).
 - **Skills:** `aqk-performance-review` cites primary sources for its thresholds (web.dev, Nielsen Norman Group, Apple, Android vitals, Lighthouse) and marks AQK's own values as heuristics; the DOM size hint and the Lighthouse throttling profile are corrected.
 
 ### Fixed
