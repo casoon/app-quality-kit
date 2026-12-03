@@ -106,14 +106,12 @@ impl AxeRecorder {
     /// Stores the result as evidence and sets the check. Returns a one-line summary.
     pub fn record(&mut self, result: &Value) -> Result<String> {
         let (outcome, note) = evaluate(result)?;
-        let rel = Path::new(AQK_DIR)
-            .join("runs")
-            .join(&self.run_id)
-            .join("evidence")
-            .join(format!(
-                "axe-{}.json",
-                chrono::Utc::now().timestamp_millis()
-            ));
+        // Stored with `/` on every platform, like the other evidence paths in run.json.
+        let rel = format!(
+            "{AQK_DIR}/runs/{}/evidence/axe-{}.json",
+            self.run_id,
+            chrono::Utc::now().timestamp_millis()
+        );
         let abs = self.project_root.join(&rel);
         fs::create_dir_all(abs.parent().expect("evidence path has a parent"))?;
         let evidence = json!({
@@ -147,17 +145,13 @@ impl AxeRecorder {
             &self.check_id,
             overall,
             Some(full_note),
-            Some(rel.to_string_lossy().into_owned()),
+            Some(rel.clone()),
         )?;
         save_run(&self.project_root, &run)?;
         let last = &self.scans[self.scans.len() - 1];
         Ok(format!(
             "{}: {} -> {} (this scan: {}; evidence {})",
-            self.run_id,
-            self.check_id,
-            overall,
-            last.1,
-            rel.display()
+            self.run_id, self.check_id, overall, last.1, rel
         ))
     }
 }

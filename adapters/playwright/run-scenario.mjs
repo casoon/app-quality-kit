@@ -23,7 +23,7 @@
  * minor -> improvement.
  */
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join, relative } from "node:path";
+import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const raw = process.env.AQK_SCENARIO_JSON;
@@ -140,7 +140,7 @@ function writeEvidence(name, content) {
   mkdirSync(evidenceDir, { recursive: true });
   const p = join(evidenceDir, name);
   writeFileSync(p, content);
-  return relative(projectRoot, p);
+  return relative(projectRoot, p).split(sep).join("/");
 }
 
 
