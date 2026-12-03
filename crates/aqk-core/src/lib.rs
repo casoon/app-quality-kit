@@ -13,4 +13,5 @@ pub mod runs;
 pub mod schema;
 pub mod skills;
 pub mod video;
+pub mod video_effects;
 pub mod visual;

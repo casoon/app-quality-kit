@@ -14,6 +14,7 @@ schemas and CLI behaviour.
 - **Scenarios:** `aqk scenario extract <run-id>` builds a scenario from the passed, evidenced steps of a run, with fixture references instead of typed values and flagged fragile selectors; `aqk run check --action` records the steps. Details: [Scenarios](https://casoon.github.io/app-quality-kit/docs/guides/scenarios/#extract-a-scenario-from-a-run).
 - **Agents:** `knowledge` entries in `.aqk/project.yaml` map URL paths or Tauri window labels to hint files; `aqk knowledge <url-or-view>` prints them (secrets masked), the skills tell agents to fetch them before testing a view, and `aqk doctor` warns about missing files. Details: [Project config](https://casoon.github.io/app-quality-kit/docs/reference/project-config/#domain-hints-knowledge).
 - **Skills:** eval cases per skill (`skills/aqk-*/evals/`) on a fixture page with documented defects, and `aqk eval list` / `aqk eval grade` to grade an agent's `run.json` (schema, evidence, expected checks and findings). Details: [Agent skills](https://casoon.github.io/app-quality-kit/docs/guides/agent-skills/#evals).
+- **Videos:** `tutorial.mp4` speeds up idle segments (captions follow), marks and optionally zooms into clicks, and carries the captions as a soft subtitle track; configured under `video.effects`. Details: [Tutorial videos](https://casoon.github.io/app-quality-kit/docs/guides/tutorial-videos/#effects).
 
 ### Changed
 
