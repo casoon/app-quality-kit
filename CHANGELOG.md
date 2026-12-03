@@ -21,8 +21,8 @@ schemas and CLI behaviour.
 
 ### Fixed
 
-- **Reports:** a finding's status reads as in `run.json` (`retested_pass`) instead of the internal name (`RetestedPass`).
 - **Playwright:** `{{fixture.<key>}}` placeholders are resolved in automated runs, relative `upload` paths resolve against `.aqk/`, `open_navigation` is performed as a click, and after a step the adapter cannot perform (such as `restart_app`) the remaining steps and assertions are `not_checked` instead of being evaluated against the wrong page.
+- **Reports:** a finding's status reads as in `run.json` (`retested_pass`) instead of the internal name (`RetestedPass`).
 - **Scenarios:** steps that need a manual setup in the auth, persistence and network templates (expired session, database outage, offline network) stay `not_checked` instead of failing against the unchanged page.
 
 ## [0.2.0] - 2026-12-03
