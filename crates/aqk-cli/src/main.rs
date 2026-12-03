@@ -93,6 +93,11 @@ enum Commands {
         #[command(subcommand)]
         action: VideoAction,
     },
+    /// axe-core for agent sessions: serve the bundled axe and record the posted result
+    Axe {
+        #[command(subcommand)]
+        action: AxeAction,
+    },
     /// Create, fill in and validate runs (for agents and scripts)
     Run {
         #[command(subcommand)]
@@ -120,6 +125,22 @@ enum Commands {
     Issues {
         #[command(subcommand)]
         action: IssuesAction,
+    },
+}
+
+#[derive(Subcommand)]
+enum AxeAction {
+    /// Serve axe.min.js on 127.0.0.1 and record results POSTed to /result in a run's check
+    Serve {
+        /// Run that receives the result
+        #[arg(long)]
+        run: String,
+        /// Check the result is recorded in
+        #[arg(long, default_value = "a11y-05")]
+        check: String,
+        /// Port on 127.0.0.1 (0 picks a free one)
+        #[arg(long, default_value_t = 4719)]
+        port: u16,
     },
 }
 
@@ -411,6 +432,9 @@ fn main() -> Result<()> {
             Ok(())
         }
         Some(Commands::Doctor) => cmd_doctor(&cwd),
+        Some(Commands::Axe {
+            action: AxeAction::Serve { run, check, port },
+        }) => cmd_axe_serve(&cwd, &run, &check, port),
         Some(Commands::Install { agent, global }) => {
             let kit_root = require_kit_root()?;
             let target = match agent {
@@ -697,6 +721,27 @@ fn cmd_report(cwd: &Path, run_id: Option<&str>, format: ReportFormat, compare: b
         println!("  Resolved findings: {:?}", cmp.resolved_findings);
     }
     Ok(())
+}
+
+fn cmd_axe_serve(cwd: &Path, run_id: &str, check_id: &str, port: u16) -> Result<()> {
+    use std::io::Write;
+    let mut recorder = aqk_core::axe::AxeRecorder::new(cwd, run_id, check_id)?;
+    let listener = std::net::TcpListener::bind(("127.0.0.1", port))
+        .with_context(|| format!("Could not listen on 127.0.0.1:{port}; pick another --port."))?;
+    let port = listener.local_addr()?.port();
+    println!(
+        "axe-core {} on http://127.0.0.1:{port} for run {run_id}, check {check_id} (Ctrl-C to stop)",
+        aqk_core::axe::AXE_VERSION
+    );
+    println!(
+        "Run in the page (e.g. javascript_exec):\n{}",
+        aqk_core::axe::page_snippet(port)
+    );
+    std::io::stdout().flush()?;
+    aqk_core::axe::serve(listener, &mut recorder, None, |line| {
+        println!("{line}");
+        let _ = std::io::stdout().flush();
+    })
 }
 
 fn cmd_doctor(cwd: &Path) -> Result<()> {

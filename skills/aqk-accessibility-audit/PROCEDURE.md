@@ -40,7 +40,7 @@ References: [references/wcag-22-aa-mapping.md](references/wcag-22-aa-mapping.md)
 - **Severity:** Silent success/error of a primary action: `major`; over-announcing: `minor`.
 
 ### a11y-05 Automated axe-core scan
-- **Approach:** Run axe with tags `wcag2a wcag2aa wcag21a wcag21aa wcag22aa best-practice` on each view and state; save raw JSON as evidence.
+- **Approach:** Run axe with tags `wcag2a wcag2aa wcag21a wcag21aa wcag22aa best-practice` on each view and state; save raw JSON as evidence. In an agent session, `aqk axe serve --run <run-id>` serves the bundled axe and records each posted scan in `a11y-05` with its JSON as evidence.
 - **Oracle:** Zero violations; "incomplete" results are reviewed manually and recorded.
 - **Stop:** All views and states in the inventory scanned.
 - **Severity:** Use the axe impact mapping in [references/severity.md](references/severity.md); keep rule id and impact in the finding. Missing tool: `not_checked`.

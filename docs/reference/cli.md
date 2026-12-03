@@ -23,6 +23,7 @@ order: 1
 | `aqk run finding status <run-id> <finding-id> open\|confirmed\|retested_pass\|wont_fix\|duplicate [--evidence PATH]` | set a finding's status, e.g. `retested_pass` after a successful retest |
 | `aqk run validate <run-id>` | validate `run.json` against `run.schema.json` |
 | `aqk run import <run-id> --from <automated-run-id>` | set checks of a run from an automated scenario run, for every assertion that names them in `checks:`; see [Automated runs](../../guides/automated-runs/#results-in-a-workflow-run) |
+| `aqk axe serve --run <run-id> [--check ID] [--port N]` | serve the bundled axe-core to a page the agent drives and record posted results in the check (default `a11y-05`); see [Recording runs](../../guides/recording-runs/#axe-in-an-agent-session) |
 | `aqk run retest <run-id>` | create a `regression` run with the failed checks and open findings of a run, referencing it as `retest_of` |
 | `aqk video create <scenario> [--recording FILE]` | build the tutorial bundle from the latest passing run |
 | `aqk report [<run-id>] [--format md\|html\|json\|all] [--compare]` | write reports for a run (default: the latest) |

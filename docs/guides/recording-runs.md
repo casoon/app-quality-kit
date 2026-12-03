@@ -24,6 +24,23 @@ aqk report <run-id>
 `--check` ties the finding to a check; the finding then takes the check's category.
 Without it the category comes from `--skill`, else `functional`.
 
+## axe in an agent session
+
+When the agent drives the app in its own browser or webview, `aqk axe serve` hands it axe-core
+(4.14.1, bundled in `aqk`) and records the result:
+
+```sh
+aqk axe serve --run <run-id>          # 127.0.0.1:4719; --port, --check (default a11y-05)
+```
+
+It prints a JavaScript snippet. The agent runs it in the page (for example with `javascript_exec`)
+in every view and state; the snippet loads axe from the server, scans with the WCAG 2.0-2.2 A/AA
+rules and posts the result back. Each scan is stored in `.aqk/runs/<run-id>/evidence/` and sets the
+check: `failed` as soon as one scan has a `critical` or `serious` violation, otherwise `passed`.
+The note lists every scan with its violations and the rules axe could not decide. Findings for the
+violations are still added with `aqk run finding add`. If the app's Content Security Policy
+blocks the script, the snippet throws and the check stays as it was.
+
 ## One run per workflow
 
 Decision: a workflow is recorded as **one run**, not one run per skill. The run carries

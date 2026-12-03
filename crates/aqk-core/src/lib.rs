@@ -1,4 +1,5 @@
 pub mod automated;
+pub mod axe;
 pub mod doctor;
 pub mod kit;
 pub mod models;

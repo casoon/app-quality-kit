@@ -117,3 +117,5 @@ Contributor conventions and local checks: [AGENTS.md](AGENTS.md). Security: [SEC
 ## License
 
 Dual-licensed under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option.
+
+`aqk` bundles [axe-core](https://github.com/dequelabs/axe-core) 4.14.1 (Mozilla Public License 2.0, unmodified, see [vendor/axe-core](vendor/axe-core/)).

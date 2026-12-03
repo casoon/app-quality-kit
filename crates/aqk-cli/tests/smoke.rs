@@ -470,6 +470,76 @@ fn run_import_takes_mapped_results_from_an_automated_run() {
     assert!(!out.status.success());
 }
 
+fn http(port: u16, request: &str) -> String {
+    use std::io::{Read, Write};
+    let mut s = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+    s.write_all(request.as_bytes()).unwrap();
+    let mut out = String::new();
+    s.read_to_string(&mut out).unwrap();
+    out
+}
+
+#[test]
+fn axe_serve_hands_out_axe_and_records_posted_result() {
+    use std::io::{BufRead, BufReader};
+    let tmp = tempfile::tempdir().unwrap();
+    init(tmp.path());
+    let id = run_id_from(&aqk_kit(
+        tmp.path(),
+        &["run", "new", "--workflow", "accessibility-review"],
+    ));
+    let mut child = Command::new(env!("CARGO_BIN_EXE_aqk"))
+        .args(["axe", "serve", "--run", &id, "--port", "0"])
+        .current_dir(tmp.path())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
+    let first = lines.next().unwrap().unwrap();
+    let port: u16 = first
+        .split("127.0.0.1:")
+        .nth(1)
+        .and_then(|r| r.split_whitespace().next())
+        .and_then(|p| p.parse().ok())
+        .unwrap_or_else(|| panic!("no port in: {first}"));
+
+    let script = http(port, "GET /axe.min.js HTTP/1.1\r\nHost: x\r\n\r\n");
+    assert!(script.starts_with("HTTP/1.1 200"), "{}", &script[..80]);
+    assert!(script.contains("Access-Control-Allow-Origin: *"));
+    assert!(script.contains("axe v4.14.1"));
+
+    let body =
+        r#"{"url":"http://app/","violations":[{"id":"label","impact":"serious"}],"incomplete":[]}"#;
+    let resp = http(
+        port,
+        &format!(
+            "POST /result HTTP/1.1\r\nHost: x\r\nContent-Length: {}\r\n\r\n{body}",
+            body.len()
+        ),
+    );
+    let bad = http(port, "POST /result HTTP/1.1\r\nContent-Length: 2\r\n\r\n{}");
+    child.kill().unwrap();
+    child.wait().unwrap();
+    assert!(resp.starts_with("HTTP/1.1 200"), "{resp}");
+    assert!(bad.starts_with("HTTP/1.1 400"), "{bad}");
+
+    let run = read_run(tmp.path(), &id);
+    let check = run["checks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["id"] == "a11y-05")
+        .unwrap();
+    assert_eq!(check["outcome"], "failed");
+    assert!(check["note"].as_str().unwrap().contains("label (serious)"));
+    let ev = check["evidence"][0].as_str().unwrap();
+    assert!(
+        ev.starts_with(&format!(".aqk/runs/{id}/evidence/axe-")),
+        "{ev}"
+    );
+    assert!(tmp.path().join(ev).is_file());
+}
+
 /// Runs `aqk` with the disk kit lookup switched off, so only the embedded kit can answer.
 /// The test binary lives in the target directory, possibly inside a checkout, so the
 /// lookup is disabled explicitly instead of relying on the working directory.
