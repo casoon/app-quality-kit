@@ -215,7 +215,6 @@ const locate = (target) => locateAll(target).first();
 // Shared by step `expect` and scenario assertions. Returns {outcome, note, evidence?}.
 
 const NOT_FEASIBLE = {
-  persisted_after_restart: "Needs an app restart; a browser session cannot restart the application under test.",
   command_exit_zero: "Shell commands are not executed by the browser adapter.",
   custom: "Custom expectations have no machine-evaluable definition.",
 };
@@ -237,6 +236,12 @@ async function evaluate(cond) {
   const skip = (note) => ({ outcome: "not_checked", note });
   try {
     switch (type) {
+      case "persisted_after_restart": {
+        if (!restarted) return skip("No restart_app step ran before this check, so persistence was not exercised.");
+        if (cond.target == null) return skip("No `target` given to look for after the restart.");
+        const r = await evaluate({ ...cond, type: v != null ? "text_contains" : "visible" });
+        return { ...r, note: `After restart: ${r.note}` };
+      }
       case "visible":
         await locate(cond.target).waitFor({ state: "visible", timeout });
         return pass("Target is visible.");
@@ -413,14 +418,20 @@ async function runStep(step, i) {
     case "assert":
       if (!step.expect) throw new Error("assert step needs `expect`");
       return;
+    case "restart_app": {
+      // A web app restarts when its page is gone: in-memory state and sessionStorage are lost,
+      // persistent storage (cookies, localStorage, IndexedDB) stays, as after reopening the app.
+      // The same page is reused so a recording stays one video.
+      await page.evaluate(() => { try { sessionStorage.clear(); } catch { /* opaque origin */ } });
+      await page.goto("about:blank");
+      await page.goto(baseUrl);
+      restarted = true;
+      return;
+    }
     default:
       return { unsupported: true };
   }
 }
-
-const UNSUPPORTED_ACTION = {
-  restart_app: "The browser adapter cannot restart the application under test.",
-};
 
 function normalizeExpect(e) {
   if (e == null) return null;
@@ -430,7 +441,8 @@ function normalizeExpect(e) {
 
 const results = [];
 let aborted = null;
-let notPerformed = null; // first step whose action could not be performed (e.g. restart_app)
+let notPerformed = null; // first step whose action could not be performed
+let restarted = false; // a restart_app step ran: persisted_after_restart can be evaluated
 
 // Reachability: never run steps against a dead server.
 try {
@@ -479,7 +491,7 @@ async function execStep(step, i) {
     const r = await runStep(step, i);
     if (r && r.unsupported) {
       notPerformed = i + 1;
-      results.push(stepResult(i, "not_checked", UNSUPPORTED_ACTION[step.action] || `Action "${step.action}" is not supported by the Playwright adapter.`));
+      results.push(stepResult(i, "not_checked", `Action "${step.action}" is not supported by the Playwright adapter.`));
       return;
     }
     if (r && r.evidence) evidence = r.evidence;

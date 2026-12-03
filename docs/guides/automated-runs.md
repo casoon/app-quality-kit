@@ -29,19 +29,22 @@ every check is `not_checked`.
 `select`, `check`, `uncheck`, `press`, `hover`, `scroll`, `wait`, `upload`, `resize_window`,
 `open_navigation` (a click on the navigation entry), `screenshot` (saved under `.aqk/runs/<run-id>/evidence/`) and `assert`. A step's `expect` is
 evaluated right after it; an unmet expectation or a failing action marks the step `failed`, the
-remaining steps `not_checked`. `restart_app` is `not_checked` (not a browser action). `{{fixture.<key>}}`
+remaining steps `not_checked`. `restart_app` unloads the page and opens `application.url` again in
+the same browser profile: in-memory state and `sessionStorage` are gone, cookies, `localStorage` and
+IndexedDB stay, as after reopening a web app. A desktop app's own restart is not covered. `{{fixture.<key>}}`
 is replaced in steps and assertions; relative `upload` paths are relative to the project's `.aqk/`
 directory. A step whose `expect` is a plain string (a manual precondition such as "switch the network
 offline") is `not_checked`. Targets resolve by `test_id`, `selector`, `role` (+ name) or `label`/`text`; a plain string
 tries label, button, link and exact text in that order.
 
 **Assertions** evaluated for real: `visible`, `hidden`, `text_contains`, `text_equals`,
-`count_equals`, `count_gte`, `no_console_errors` (console errors and uncaught exceptions of the whole
+`count_equals`, `count_gte`, `persisted_after_restart` (after a `restart_app` step: `target` is
+visible, or contains `value`), `no_console_errors` (console errors and uncaught exceptions of the whole
 session) and `a11y_no_violations`. Step expectations additionally support `url_contains`, `enabled`,
 `disabled` and `attribute_equals`.
 
-**Stay `not_checked`, with a note:** `persisted_after_restart` (a browser cannot restart the app),
-`command_exit_zero` (the browser adapter runs no
+**Stay `not_checked`, with a note:** `persisted_after_restart` without a preceding `restart_app`
+step, `command_exit_zero` (the browser adapter runs no
 shell commands), `custom` expectations and plain-string assertions (no machine-evaluable definition).
 
 ### Visual baselines

@@ -79,7 +79,7 @@ fn live_run_evaluates_steps_and_assertions() {
     assert_eq!(outcome(&run, "assert-list-has-two"), CheckOutcome::Passed);
     assert_eq!(outcome(&run, "assert-no-errors"), CheckOutcome::Passed);
     assert_eq!(outcome(&run, "assert-a11y"), CheckOutcome::Passed);
-    // Not feasible in a browser: never passed.
+    // No restart_app step ran, so persistence was not exercised: never passed.
     assert_eq!(outcome(&run, "assert-restart"), CheckOutcome::NotChecked);
     // First run: the screenshot becomes the baseline, never a pass.
     assert_eq!(outcome(&run, "assert-baseline"), CheckOutcome::NotChecked);
@@ -90,16 +90,18 @@ fn live_run_evaluates_steps_and_assertions() {
 }
 
 #[test]
-fn live_run_resolves_fixtures_and_skips_steps_after_restart() {
+fn live_run_resolves_fixtures_and_restarts_with_storage_kept() {
     let run = run_fixture("scenario-fixtures.json", false);
     if !runnable(&run) {
         return;
     }
     assert_eq!(outcome(&run, "step-03"), CheckOutcome::Passed);
-    assert_eq!(outcome(&run, "step-04"), CheckOutcome::NotChecked);
-    assert_eq!(outcome(&run, "step-05"), CheckOutcome::NotChecked);
-    // The page never went through the restart, so its state proves nothing.
-    assert_eq!(outcome(&run, "assert-listed"), CheckOutcome::NotChecked);
+    // Restart: the stored record survives, the in-memory status text does not.
+    assert_eq!(outcome(&run, "step-04"), CheckOutcome::Passed);
+    assert_eq!(outcome(&run, "step-05"), CheckOutcome::Passed);
+    assert_eq!(outcome(&run, "step-06"), CheckOutcome::Passed);
+    assert_eq!(outcome(&run, "assert-listed"), CheckOutcome::Passed);
+    assert_eq!(outcome(&run, "assert-persisted"), CheckOutcome::Passed);
 }
 
 #[test]

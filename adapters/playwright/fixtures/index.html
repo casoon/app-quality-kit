@@ -30,12 +30,21 @@
       <p id="status" role="status"></p>
     </main>
     <script>
+      // Added records persist in localStorage, so a restart_app step has something to prove.
+      const KEY = "aqk-fixture-records";
+      const stored = JSON.parse(localStorage.getItem(KEY) || "[]");
+      const addItem = (name) => {
+        const li = document.createElement("li");
+        li.textContent = name;
+        document.getElementById("list").appendChild(li);
+      };
+      stored.forEach(addItem);
       document.getElementById("form").addEventListener("submit", (e) => {
         e.preventDefault();
         const input = document.getElementById("name");
-        const li = document.createElement("li");
-        li.textContent = input.value;
-        document.getElementById("list").appendChild(li);
+        addItem(input.value);
+        stored.push(input.value);
+        localStorage.setItem(KEY, JSON.stringify(stored));
         document.getElementById("status").textContent = "Saved";
         input.value = "";
       });

@@ -14,6 +14,7 @@ schemas and CLI behaviour.
 ### Changed
 
 - **CI:** the release-gate action installs the `aqk` release matching its own tag when `version` is empty (`@v0.3.0` runs `aqk` v0.3.0) instead of the latest release.
+- **Playwright:** `restart_app` restarts a web app (page unloaded, storage kept) instead of stopping the run, and `persisted_after_restart` is evaluated after it. Details: [Automated runs](https://casoon.github.io/app-quality-kit/docs/guides/automated-runs/).
 - **Safety:** masking leaves addresses at reserved example domains (`example.com`, `*.test` …) and placeholders such as `<token>` or `${API_KEY}` readable.
 
 ## [0.3.0] - 2026-12-03
