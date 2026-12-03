@@ -27,6 +27,8 @@ order: 1
 | `aqk run validate <run-id>` | validate `run.json` against `run.schema.json` |
 | `aqk run import <run-id> --from <automated-run-id>` | set checks of a run from an automated scenario run, for every assertion that names them in `checks:`; see [Automated runs](../../guides/automated-runs/#results-in-a-workflow-run) |
 | `aqk axe serve --run <run-id> [--check ID] [--port N]` | serve the bundled axe-core to a page the agent drives and record posted results in the check (default `a11y-05`); see [Recording runs](../../guides/recording-runs/#axe-in-an-agent-session) |
+| `aqk eval list` | list the eval cases of all skills (kit checkout only) |
+| `aqk eval grade <skill>/<case> <run.json>` | grade the run an agent produced for an eval case; exit 1 if a grader fails; see [Agent skills](../../guides/agent-skills/#evals) |
 | `aqk baseline accept <run-id> [--assertion ID]` | copy the run's `visual_baseline` screenshots over the baselines in `.aqk/baselines/` and print what was replaced; see [Automated runs](../../guides/automated-runs/#visual-baselines) |
 | `aqk run retest <run-id>` | create a `regression` run with the failed checks and open findings of a run, referencing it as `retest_of` |
 | `aqk video create <scenario> [--recording FILE]` | build the tutorial bundle from the latest passing run |
@@ -62,6 +64,7 @@ Commands:
   workflow   List or run YAML workflow profiles
   video      Generate tutorial video artifacts from a verified passing scenario run
   axe        axe-core for agent sessions: serve the bundled axe and record the posted result
+  eval       Skill evals: list cases and grade an agent's run.json against one
   baseline   Manage visual baselines of `visual_baseline` assertions
   run        Create, fill in and validate runs (for agents and scripts)
   knowledge  Print the domain hints for a URL or window label (`knowledge` in project.yaml); without an argument, list the entries

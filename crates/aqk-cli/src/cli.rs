@@ -72,6 +72,11 @@ pub(crate) enum Commands {
         #[command(subcommand)]
         action: AxeAction,
     },
+    /// Skill evals: list cases and grade an agent's run.json against one
+    Eval {
+        #[command(subcommand)]
+        action: EvalAction,
+    },
     /// Manage visual baselines of `visual_baseline` assertions
     Baseline {
         #[command(subcommand)]
@@ -109,6 +114,19 @@ pub(crate) enum Commands {
     Issues {
         #[command(subcommand)]
         action: IssuesAction,
+    },
+}
+
+#[derive(Subcommand)]
+pub(crate) enum EvalAction {
+    /// List the eval cases of all skills
+    List,
+    /// Grade a run.json against a case (exit code 1 if a grader fails)
+    Grade {
+        /// Case as <skill>/<case>, e.g. accessibility-audit/defects-page
+        case: String,
+        /// run.json the agent produced
+        run_json: std::path::PathBuf,
     },
 }
 

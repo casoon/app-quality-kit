@@ -1,0 +1,18 @@
+description: Error handling review of the defect fixture (stack trace, lost input, validation message)
+target: adapters/playwright/fixtures/defects.html
+mode: agent
+expected_checks:
+  - err-01
+  - err-02
+  - err-03
+  - err-05
+expected_findings:
+  - category: error_handling
+    severity: [major, critical]
+    keywords_any: ["stack trace", "typeerror", "raw error", "undefined"]
+  - category: error_handling
+    severity: [major, critical]
+    keywords_any: ["input is lost", "cleared", "lost", "erased"]
+  - category: error_handling
+    severity: [major, minor, critical]
+    keywords_any: ["field", "invalid input", "actionable", "guidance"]
