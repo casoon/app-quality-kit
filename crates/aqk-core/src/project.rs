@@ -52,6 +52,7 @@ testing:
   data: fixtures/
   reset_before_run: true
   allow_production_data: false
+  # allowed_hosts: [staging.example.com]  # extra test hosts; local hosts are always allowed
 
 review:
   language: en

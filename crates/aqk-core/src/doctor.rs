@@ -1,3 +1,4 @@
+use crate::network::{host_allowed, host_port};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fs;
@@ -115,7 +116,10 @@ pub fn run_doctor(project_root: &Path) -> DoctorReport {
     items.push(check_project_safety(project_root));
 
     if let Ok(cfg) = crate::project::load_project(project_root) {
-        items.push(check_app_url(cfg.application.url.as_deref()));
+        items.push(check_app_url(
+            cfg.application.url.as_deref(),
+            &cfg.testing.allowed_hosts,
+        ));
         let kit_root = crate::skills::find_kit_root();
         items.extend(check_drivers(&cfg.drivers, kit_root.as_deref()));
     }
@@ -134,8 +138,8 @@ fn item(name: &str, category: &str, status: DiagnosticStatus, detail: String) ->
 }
 
 /// `application.url` must be set for browser scenarios; if it is, the host must accept a TCP
-/// connection. An unreachable app is a warning: it may simply not be started yet.
-pub fn check_app_url(url: Option<&str>) -> DiagnosticItem {
+/// connection and be local or listed in `testing.allowed_hosts`. An unreachable app is a warning: it may simply not be started yet.
+pub fn check_app_url(url: Option<&str>, allowed_hosts: &[String]) -> DiagnosticItem {
     let Some(url) = url else {
         return item(
             "app-url",
@@ -152,6 +156,16 @@ pub fn check_app_url(url: Option<&str>) -> DiagnosticItem {
             format!("application.url '{url}' is not an http(s) URL."),
         );
     };
+    if !host_allowed(url, allowed_hosts) {
+        return item(
+            "app-url",
+            "config",
+            DiagnosticStatus::Error,
+            format!(
+                "application.url host '{host}' is neither local nor listed in testing.allowed_hosts. Automated and agent runs only target local hosts or listed test hosts. If this is a test or staging host, add it under `testing.allowed_hosts` in .aqk/project.yaml; never list a production host."
+            ),
+        );
+    }
     let reachable = std::net::ToSocketAddrs::to_socket_addrs(&(host.as_str(), port))
         .map(|addrs| {
             addrs.into_iter().any(|a| {
@@ -174,29 +188,6 @@ pub fn check_app_url(url: Option<&str>) -> DiagnosticItem {
             DiagnosticStatus::Warning,
             format!("{url} is not reachable; start the app (`application.start`) before a run."),
         )
-    }
-}
-
-fn host_port(url: &str) -> Option<(String, u16)> {
-    let (rest, default_port) = if let Some(r) = url.strip_prefix("http://") {
-        (r, 80)
-    } else {
-        (url.strip_prefix("https://")?, 443)
-    };
-    let authority = rest.split(['/', '?', '#']).next()?;
-    let authority = authority.rsplit('@').next()?;
-    if let Some(v6) = authority.strip_prefix('[') {
-        let (host, after) = v6.split_once(']')?;
-        let port = match after.strip_prefix(':') {
-            Some(p) => p.parse().ok()?,
-            None => default_port,
-        };
-        return Some((host.to_string(), port));
-    }
-    match authority.split_once(':') {
-        Some((host, port)) if !host.is_empty() => Some((host.to_string(), port.parse().ok()?)),
-        None if !authority.is_empty() => Some((authority.to_string(), default_port)),
-        _ => None,
     }
 }
 
@@ -501,33 +492,31 @@ mod tests {
     use crate::models::DriversConfig;
 
     #[test]
-    fn host_port_parses_urls() {
-        assert_eq!(
-            host_port("http://127.0.0.1:1421/x"),
-            Some(("127.0.0.1".into(), 1421))
-        );
-        assert_eq!(
-            host_port("https://example.test"),
-            Some(("example.test".into(), 443))
-        );
-        assert_eq!(host_port("http://[::1]:8080"), Some(("::1".into(), 8080)));
-        assert_eq!(host_port("ftp://x"), None);
-        assert_eq!(host_port("http://:80"), None);
-    }
-
-    #[test]
     fn app_url_missing_or_closed_is_a_warning() {
-        assert_eq!(check_app_url(None).status, DiagnosticStatus::Warning);
+        assert_eq!(check_app_url(None, &[]).status, DiagnosticStatus::Warning);
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
         let url = format!("http://127.0.0.1:{port}");
-        assert_eq!(check_app_url(Some(&url)).status, DiagnosticStatus::Ok);
+        assert_eq!(check_app_url(Some(&url), &[]).status, DiagnosticStatus::Ok);
         drop(listener);
-        assert_eq!(check_app_url(Some(&url)).status, DiagnosticStatus::Warning);
         assert_eq!(
-            check_app_url(Some("localhost:1")).status,
+            check_app_url(Some(&url), &[]).status,
+            DiagnosticStatus::Warning
+        );
+        assert_eq!(
+            check_app_url(Some("localhost:1"), &[]).status,
             DiagnosticStatus::Error
         );
+    }
+
+    #[test]
+    fn app_url_outside_allowed_hosts_is_an_error() {
+        let item = check_app_url(Some("https://example.com"), &[]);
+        assert_eq!(item.status, DiagnosticStatus::Error);
+        assert!(item.detail.contains("testing.allowed_hosts"));
+        assert!(item.detail.contains("never list a production host"));
+        let listed = check_app_url(Some("https://example.com"), &["example.com".to_string()]);
+        assert_ne!(listed.status, DiagnosticStatus::Error);
     }
 
     #[test]

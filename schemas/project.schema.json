@@ -66,7 +66,13 @@
         "data": { "type": "string", "default": "fixtures/" },
         "reset_before_run": { "type": "boolean", "default": true },
         "reset_command": { "type": "string" },
-        "allow_production_data": { "type": "boolean", "default": false }
+        "allow_production_data": { "type": "boolean", "default": false },
+        "allowed_hosts": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "default": [],
+          "description": "Extra hosts (host, host:port, *.host) that automated and agent runs may open. Local hosts are always allowed. Never list production."
+        }
       }
     },
     "review": {

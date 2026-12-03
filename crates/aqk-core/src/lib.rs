@@ -3,6 +3,7 @@ pub mod axe;
 pub mod doctor;
 pub mod kit;
 pub mod models;
+pub mod network;
 pub mod project;
 pub mod runs;
 pub mod schema;

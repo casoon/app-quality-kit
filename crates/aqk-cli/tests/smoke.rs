@@ -591,3 +591,29 @@ fn install_works_from_embedded_kit_without_kit_root() {
         String::from_utf8_lossy(&out.stderr)
     );
 }
+
+#[test]
+fn doctor_rejects_app_url_outside_allowed_hosts() {
+    let tmp = tempfile::tempdir().unwrap();
+    init(tmp.path());
+    let cfg = tmp.path().join(".aqk/project.yaml");
+    let yaml = fs::read_to_string(&cfg).unwrap();
+    fs::write(
+        &cfg,
+        yaml.replacen(
+            "application:\n",
+            "application:\n  url: https://example.com\n",
+            1,
+        ),
+    )
+    .unwrap();
+
+    let out = aqk(tmp.path(), &["doctor"]);
+    let text = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(text.contains("testing.allowed_hosts"), "{text}");
+    assert!(!out.status.success(), "{text}");
+}

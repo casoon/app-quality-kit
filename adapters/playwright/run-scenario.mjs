@@ -36,6 +36,8 @@ const scenario = JSON.parse(raw);
 const category = scenario.category || "functional";
 const adapterDir = dirname(fileURLToPath(import.meta.url));
 const baseUrl = process.env.AQK_APP_URL || "http://localhost:1420";
+const allowedHosts = (process.env.AQK_ALLOWED_HOSTS ??
+  "localhost,127.0.0.1,::1,*.localhost,*.test").split(",").map((h) => h.trim().toLowerCase()).filter(Boolean);
 const dryRun = process.env.AQK_DRY_RUN === "1";
 const record = process.env.AQK_RECORD === "1";
 const stepHoldMs = Number(process.env.AQK_STEP_HOLD_MS ?? 700);
@@ -298,6 +300,34 @@ async function runAxe() {
   return { outcome: "failed", note: `${res.violations.length} violation(s): ${list}.${incomplete}`, evidence: [ev] };
 }
 
+// ---- network bounds ----------------------------------------------------------------------
+
+// Same matching as aqk-core `host_allowed`: `host`, `host:port`, `*.host` (subdomains only).
+function hostAllowed(href) {
+  const u = new URL(href);
+  if (u.protocol !== "http:" && u.protocol !== "https:") return false;
+  const host = u.hostname.replace(/^\[|\]$/g, "").toLowerCase();
+  const port = Number(u.port || (u.protocol === "https:" ? 443 : 80));
+  return allowedHosts.some((entry) => {
+    let pattern = entry;
+    let entryPort = null;
+    const v6 = entry.match(/^\[(.+)\](?::(\d+))?$/);
+    if (v6) {
+      pattern = v6[1];
+      entryPort = v6[2] ? Number(v6[2]) : null;
+    } else if (entry.split(":").length === 2) {
+      const [h, p] = entry.split(":");
+      if (/^\d+$/.test(p)) { pattern = h; entryPort = Number(p); }
+    }
+    if (entryPort !== null && entryPort !== port) return false;
+    if (pattern.startsWith("*.")) {
+      const suffix = pattern.slice(1);
+      return host.length > suffix.length && host.endsWith(suffix);
+    }
+    return pattern === host;
+  });
+}
+
 // ---- step execution ----------------------------------------------------------------------
 
 const T = { timeout: 5000 };
@@ -308,7 +338,11 @@ async function runStep(step, i) {
   switch (step.action) {
     case "navigate": {
       const dest = typeof v === "string" ? v : typeof t === "string" ? t : "";
-      await page.goto(dest ? new URL(dest, baseUrl).href : baseUrl);
+      const href = dest ? new URL(dest, baseUrl).href : baseUrl;
+      if (!hostAllowed(href)) {
+        throw new Error(`Navigation to ${href} blocked: host is neither local nor listed in testing.allowed_hosts.`);
+      }
+      await page.goto(href);
       return;
     }
     case "click": return void (await locate(t).click(T));

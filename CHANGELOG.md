@@ -9,6 +9,7 @@ schemas and CLI behaviour.
 ### Added
 
 - **CI:** a reusable GitHub Action, `integrations/github-actions/release-gate`, downloads a verified `aqk` (checksum and build provenance) and runs `aqk release check` in your project. Details: [CI release gate](https://casoon.github.io/app-quality-kit/docs/guides/ci-release-gate/).
+- **Safety:** `testing.allowed_hosts` limits automated and agent runs to local hosts and the listed test hosts; `aqk doctor` reports an `application.url` outside them as an error, automated runs against it stay `not_checked`, and the Playwright adapter refuses to navigate elsewhere. Details: [Safety](https://casoon.github.io/app-quality-kit/docs/guides/safety/#network-bounds).
 
 ### Changed
 

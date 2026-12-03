@@ -259,6 +259,10 @@ pub struct TestingConfig {
     pub reset_command: Option<String>,
     #[serde(default)]
     pub allow_production_data: bool,
+    /// Extra hosts (`host`, `host:port`, `*.host`) that automated and agent runs may open;
+    /// local hosts are always allowed.
+    #[serde(default)]
+    pub allowed_hosts: Vec<String>,
 }
 
 impl Default for TestingConfig {
@@ -269,6 +273,7 @@ impl Default for TestingConfig {
             reset_before_run: true,
             reset_command: None,
             allow_production_data: false,
+            allowed_hosts: Vec::new(),
         }
     }
 }

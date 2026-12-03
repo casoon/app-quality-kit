@@ -26,6 +26,7 @@ testing:
   data: fixtures/
   reset_before_run: true
   allow_production_data: false
+  allowed_hosts: []
 
 review:
   language: en
@@ -51,6 +52,7 @@ publishing:
 | `drivers` | which adapter is used for what (`tauri-mcp`, `webdriverio`, `playwright`) |
 | `testing.reset_before_run`, `testing.reset_command` | reset fixtures before automated runs; the command runs in the project root |
 | `testing.allow_production_data` | must stay `false`; `aqk` refuses to run otherwise |
+| `testing.allowed_hosts` | extra hosts automated and agent runs may open: `host`, `host:port` or `*.host` (subdomains only). Local hosts (`localhost`, `127.0.0.1`, `::1`, `*.localhost`, `*.test`) are always allowed. Never list production; see [Safety](../guides/safety.md) |
 | `review.language` | language of generated reports, documentation and videos |
 | `review.themes`, `review.window_sizes` | what visual reviews cover |
 | `video` | renderer, resolution, captions and narration for tutorials |

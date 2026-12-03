@@ -1,4 +1,5 @@
 use crate::models::{CheckOutcome, CheckResult, ExecutionMode, ProjectConfig, RunRecord, Scenario};
+use crate::network::{allowed_hosts_env, host_allowed};
 use crate::project::{current_platform, git_commit_short};
 use crate::video::command_exists;
 use anyhow::Result;
@@ -122,7 +123,21 @@ pub fn run_automated_scenario_recorded(
 
     let mut checks = Vec::new();
 
-    if !command_exists("node") {
+    let blocked = if !command_exists("node") {
+        Some("Node.js not installed; automated driver could not execute.".to_string())
+    } else {
+        project
+            .application
+            .url
+            .as_deref()
+            .filter(|url| !host_allowed(url, &project.testing.allowed_hosts))
+            .map(|url| {
+                format!(
+                    "application.url '{url}' is neither local nor listed in testing.allowed_hosts; the adapter was not started. Automated runs only target local or listed test hosts."
+                )
+            })
+    };
+    if let Some(note) = blocked {
         for (idx, step) in scenario.steps.iter().enumerate() {
             checks.push(CheckResult {
                 id: format!("step-{:02}", idx + 1),
@@ -132,9 +147,7 @@ pub fn run_automated_scenario_recorded(
                     .unwrap_or_else(|| "functional".to_string()),
                 title: format!("Step {}: {}", idx + 1, step.action),
                 outcome: CheckOutcome::NotChecked,
-                note: Some(
-                    "Node.js not installed; automated driver could not execute.".to_string(),
-                ),
+                note: Some(note.clone()),
                 evidence: Vec::new(),
             });
         }
@@ -187,6 +200,10 @@ pub fn run_automated_scenario_recorded(
                 if dry_run || !deps_installed { "1" } else { "0" },
             )
             .env("AQK_RUN_ID", &run_id)
+            .env(
+                "AQK_ALLOWED_HOSTS",
+                allowed_hosts_env(&project.testing.allowed_hosts),
+            )
             .current_dir(&adapter_dir);
         if record {
             cmd.env("AQK_RECORD", "1");
