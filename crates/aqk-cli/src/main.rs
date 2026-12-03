@@ -1111,6 +1111,9 @@ fn cmd_scenario_guided(cwd: &Path, kit_root: Option<&Path>, scenario_id: &str) -
                 format!("value={value_str}")
             }
         );
+        if let Some(note) = &step.note {
+            println!("  Note: {note}");
+        }
         if let Some(exp) = &step.expect {
             println!("  Expected: {exp}");
         }

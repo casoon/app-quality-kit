@@ -43,19 +43,11 @@ steps:
       value: "{{fixture.record_name}}"
       description: Record is still present after the restart.
   - action: assert
-    note: Stop the test database (or block its port), then try to save an edit.
-    expect:
-      type: visible
-      target:
-        role: alert
-      description: Connection loss is reported clearly and the user input is not silently discarded.
+    note: Stop the test database (or block its port), then try to save an edit. Checked by hand; an automated run cannot stop the database.
+    expect: Connection loss is reported clearly (an alert) and the user input is not silently discarded.
   - action: assert
-    note: Start the database again and retry.
-    expect:
-      type: visible
-      target:
-        text: Saved
-      description: Retry succeeds after the connection is restored.
+    note: Start the database again and retry. Checked by hand.
+    expect: Retry succeeds after the connection is restored (a "Saved" confirmation).
 assertions:
   - id: record_persisted_after_restart
     type: persisted_after_restart

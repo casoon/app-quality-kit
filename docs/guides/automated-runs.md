@@ -27,10 +27,12 @@ every check is `not_checked`.
 
 **Steps** run as browser actions: `navigate`, `click`, `double_click`, `right_click`, `fill`, `clear`,
 `select`, `check`, `uncheck`, `press`, `hover`, `scroll`, `wait`, `upload`, `resize_window`,
-`screenshot` (saved under `.aqk/runs/<run-id>/evidence/`) and `assert`. A step's `expect` is
+`open_navigation` (a click on the navigation entry), `screenshot` (saved under `.aqk/runs/<run-id>/evidence/`) and `assert`. A step's `expect` is
 evaluated right after it; an unmet expectation or a failing action marks the step `failed`, the
-remaining steps `not_checked`. `open_navigation` and `restart_app` are `not_checked` (not browser
-actions). Targets resolve by `test_id`, `selector`, `role` (+ name) or `label`/`text`; a plain string
+remaining steps `not_checked`. `restart_app` is `not_checked` (not a browser action). `{{fixture.<key>}}`
+is replaced in steps and assertions; relative `upload` paths are relative to the project's `.aqk/`
+directory. A step whose `expect` is a plain string (a manual precondition such as "switch the network
+offline") is `not_checked`. Targets resolve by `test_id`, `selector`, `role` (+ name) or `label`/`text`; a plain string
 tries label, button, link and exact text in that order.
 
 **Assertions** evaluated for real: `visible`, `hidden`, `text_contains`, `text_equals`,

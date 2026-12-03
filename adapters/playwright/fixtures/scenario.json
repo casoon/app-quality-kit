@@ -6,8 +6,7 @@
   "steps": [
     { "action": "navigate", "value": "index.html", "expect": { "type": "visible", "target": { "role": "heading", "text": "Records" } } },
     { "action": "fill", "target": { "label": "Name" }, "value": "Second" },
-    { "action": "click", "target": { "label": "Add" }, "expect": { "type": "text_equals", "target": { "selector": "#status" }, "value": "Saved" } },
-    { "action": "restart_app" }
+    { "action": "click", "target": { "label": "Add" }, "expect": { "type": "text_equals", "target": { "selector": "#status" }, "value": "Saved" } }
   ],
   "assertions": [
     { "id": "list-has-two", "type": "count_equals", "target": { "selector": "#list li" }, "value": 2 },

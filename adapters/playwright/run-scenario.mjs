@@ -23,7 +23,7 @@
  * minor -> improvement.
  */
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join, relative, sep } from "node:path";
+import { dirname, isAbsolute, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const raw = process.env.AQK_SCENARIO_JSON;
@@ -32,7 +32,25 @@ if (!raw) {
   process.exit(1);
 }
 
-const scenario = JSON.parse(raw);
+/** Replaces `{{fixture.<key>}}` in every string of steps and assertions (the CLI hands the scenario over unresolved). */
+function resolveFixtures(node, fixtures) {
+  if (typeof node === "string") {
+    return node.replace(/\{\{fixture\.([^}]+)\}\}/g, (m, k) => (k in fixtures ? String(fixtures[k]) : m));
+  }
+  if (Array.isArray(node)) return node.map((n) => resolveFixtures(n, fixtures));
+  if (node && typeof node === "object") {
+    return Object.fromEntries(Object.entries(node).map(([k, v]) => [k, resolveFixtures(v, fixtures)]));
+  }
+  return node;
+}
+
+const parsed = JSON.parse(raw);
+const fixtureValues = parsed.fixtures ?? {};
+const scenario = {
+  ...parsed,
+  steps: resolveFixtures(parsed.steps ?? [], fixtureValues),
+  assertions: resolveFixtures(parsed.assertions ?? [], fixtureValues),
+};
 const category = scenario.category || "functional";
 const adapterDir = dirname(fileURLToPath(import.meta.url));
 const baseUrl = process.env.AQK_APP_URL || "http://localhost:1420";
@@ -133,6 +151,13 @@ try {
 }
 
 const projectRoot = process.env.AQK_PROJECT_ROOT || process.cwd();
+
+/** Relative upload paths are relative to the project's `.aqk/` directory (where fixtures live), else to the root. */
+function resolveUploadPath(p) {
+  if (isAbsolute(p)) return p;
+  const inAqk = join(projectRoot, ".aqk", p);
+  return existsSync(inAqk) ? inAqk : join(projectRoot, p);
+}
 const runDir = process.env.AQK_RUN_ID ? join(projectRoot, ".aqk", "runs", process.env.AQK_RUN_ID) : null;
 const evidenceDir = runDir
   ? join(runDir, "evidence")
@@ -305,6 +330,7 @@ async function runAxe() {
 // Same matching as aqk-core `host_allowed`: `host`, `host:port`, `*.host` (subdomains only).
 function hostAllowed(href) {
   const u = new URL(href);
+  if (u.protocol === "file:") return true; // a local file is not a network target
   if (u.protocol !== "http:" && u.protocol !== "https:") return false;
   const host = u.hostname.replace(/^\[|\]$/g, "").toLowerCase();
   const port = Number(u.port || (u.protocol === "https:" ? 443 : 80));
@@ -345,6 +371,7 @@ async function runStep(step, i) {
       await page.goto(href);
       return;
     }
+    case "open_navigation": // in a web app a navigation entry is a link or a button
     case "click": return void (await locate(t).click(T));
     case "double_click": return void (await locate(t).dblclick(T));
     case "right_click": return void (await locate(t).click({ button: "right", ...T }));
@@ -364,7 +391,10 @@ async function runStep(step, i) {
       if (typeof v === "number") return void (await page.waitForTimeout(v));
       if (step.expect) return; // the expectation does the waiting
       throw new Error("wait needs a numeric `value` (ms) or an `expect`");
-    case "upload": return void (await locate(t).setInputFiles(Array.isArray(v) ? v.map(String) : String(v), T));
+    case "upload": {
+      const files = Array.isArray(v) ? v.map((f) => resolveUploadPath(String(f))) : resolveUploadPath(String(v));
+      return void (await locate(t).setInputFiles(files, T));
+    }
     case "resize_window": {
       const [w, h] = (Array.isArray(v) ? v : String(v).split(/[x,]/)).map(Number);
       if (!w || !h) throw new Error('resize_window needs a value like "800x600"');
@@ -381,7 +411,6 @@ async function runStep(step, i) {
 }
 
 const UNSUPPORTED_ACTION = {
-  open_navigation: "Opening an app navigation is not a browser action; use `click` on the menu target.",
   restart_app: "The browser adapter cannot restart the application under test.",
 };
 
@@ -393,6 +422,7 @@ function normalizeExpect(e) {
 
 const results = [];
 let aborted = null;
+let notPerformed = null; // first step whose action could not be performed (e.g. restart_app)
 
 // Reachability: never run steps against a dead server.
 try {
@@ -432,10 +462,15 @@ async function execStep(step, i) {
     results.push(stepResult(i, "not_checked", `Skipped: step ${aborted} failed.`));
     return;
   }
+  if (notPerformed) {
+    results.push(stepResult(i, "not_checked", `Skipped: step ${notPerformed} was not performed, so the app is not in the state this step expects.`));
+    return;
+  }
   let evidence = [];
   try {
     const r = await runStep(step, i);
     if (r && r.unsupported) {
+      notPerformed = i + 1;
       results.push(stepResult(i, "not_checked", UNSUPPORTED_ACTION[step.action] || `Action "${step.action}" is not supported by the Playwright adapter.`));
       return;
     }
@@ -464,7 +499,7 @@ async function execStep(step, i) {
 
 for (let i = 0; i < steps.length; i++) {
   const step = steps[i];
-  const skipped = Boolean(aborted);
+  const skipped = Boolean(aborted || notPerformed);
   const startMs = sinceStart();
   const bbox = skipped ? null : await boundingBoxOf(step);
   await execStep(step, i);
@@ -493,6 +528,10 @@ for (let i = 0; i < assertions.length; i++) {
   }
   if (aborted && a.type !== "no_console_errors") {
     results.push(assertionResult(a, i, "not_checked", `Not evaluated: step ${aborted} failed, page state is not the one the scenario describes.`));
+    continue;
+  }
+  if (notPerformed && a.type !== "no_console_errors") {
+    results.push(assertionResult(a, i, "not_checked", `Not evaluated: step ${notPerformed} could not be performed here, page state is not the one the scenario describes.`));
     continue;
   }
   const ev = await evaluate(a);

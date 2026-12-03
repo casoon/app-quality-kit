@@ -16,7 +16,13 @@ schemas and CLI behaviour.
 ### Changed
 
 - **CLI:** `aqk init` takes the package manager, framework (Tauri or web) and start command from the lockfile, `src-tauri/` and the `package.json` scripts (`dev:mock` first) and prints where each value came from; `--framework` and `--start` still override.
+- **CLI:** guided scenario runs show each step's `note`, e.g. a manual setup instruction.
 - **Skills:** `aqk-performance-review` cites primary sources for its thresholds (web.dev, Nielsen Norman Group, Apple, Android vitals, Lighthouse) and marks AQK's own values as heuristics; the DOM size hint and the Lighthouse throttling profile are corrected.
+
+### Fixed
+
+- **Playwright:** `{{fixture.<key>}}` placeholders are resolved in automated runs, relative `upload` paths resolve against `.aqk/`, `open_navigation` is performed as a click, and after a step the adapter cannot perform (such as `restart_app`) the remaining steps and assertions are `not_checked` instead of being evaluated against the wrong page.
+- **Scenarios:** steps that need a manual setup in the auth, persistence and network templates (expired session, database outage, offline network) stay `not_checked` instead of failing against the unchanged page.
 
 ## [0.2.0] - 2026-12-03
 

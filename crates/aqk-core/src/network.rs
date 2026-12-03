@@ -64,6 +64,10 @@ fn entry_matches(entry: &str, host: &str, port: u16) -> bool {
 
 /// Whether `url` targets a local host or one in `allowed_hosts`. Non-http(s) URLs are not allowed.
 pub fn host_allowed(url: &str, allowed_hosts: &[String]) -> bool {
+    // A local file is not a network target.
+    if url.starts_with("file://") {
+        return true;
+    }
     let Some((host, port)) = host_port(url) else {
         return false;
     };
@@ -88,6 +92,11 @@ pub fn allowed_hosts_env(allowed_hosts: &[String]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn local_files_are_allowed() {
+        assert!(host_allowed("file:///tmp/app/index.html", &[]));
+    }
 
     fn hosts(list: &[&str]) -> Vec<String> {
         list.iter().map(|s| s.to_string()).collect()

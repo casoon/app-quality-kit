@@ -80,13 +80,25 @@ fn live_run_evaluates_steps_and_assertions() {
     assert_eq!(outcome(&run, "assert-no-errors"), CheckOutcome::Passed);
     assert_eq!(outcome(&run, "assert-a11y"), CheckOutcome::Passed);
     // Not feasible in a browser: never passed.
-    assert_eq!(outcome(&run, "step-04"), CheckOutcome::NotChecked);
     assert_eq!(outcome(&run, "assert-restart"), CheckOutcome::NotChecked);
     assert_eq!(outcome(&run, "assert-baseline"), CheckOutcome::NotChecked);
     assert_eq!(
         outcome(&run, "assert-plain-string-assertion"),
         CheckOutcome::NotChecked
     );
+}
+
+#[test]
+fn live_run_resolves_fixtures_and_skips_steps_after_restart() {
+    let run = run_fixture("scenario-fixtures.json", false);
+    if !runnable(&run) {
+        return;
+    }
+    assert_eq!(outcome(&run, "step-03"), CheckOutcome::Passed);
+    assert_eq!(outcome(&run, "step-04"), CheckOutcome::NotChecked);
+    assert_eq!(outcome(&run, "step-05"), CheckOutcome::NotChecked);
+    // The page never went through the restart, so its state proves nothing.
+    assert_eq!(outcome(&run, "assert-listed"), CheckOutcome::NotChecked);
 }
 
 #[test]
@@ -122,7 +134,7 @@ fn recorded_run_writes_video_and_monotonic_trace() {
             .unwrap();
     assert_eq!(trace["video"], "recording.webm");
     let events = trace["events"].as_array().unwrap();
-    assert_eq!(events.len(), 4);
+    assert_eq!(events.len(), 3);
     let mut last_end = 0;
     for (i, ev) in events.iter().enumerate() {
         let (start, end) = (
@@ -141,8 +153,6 @@ fn recorded_run_writes_video_and_monotonic_trace() {
     assert_eq!(events[2]["action"], "click");
     assert_eq!(events[2]["outcome"], "passed");
     assert!(events[2]["bbox"]["width"].as_u64().unwrap() > 0);
-    // The unsupported step is recorded as it was: not passed.
-    assert_eq!(events[3]["outcome"], "not_checked");
 }
 
 #[test]

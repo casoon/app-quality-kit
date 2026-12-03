@@ -66,12 +66,8 @@ steps:
       value: /login
       description: Protected page redirects to login after sign-out.
   - action: assert
-    note: Sign in again, let the session expire (shorten the session lifetime or clear the session token), then trigger an action.
-    expect:
-      type: visible
-      target:
-        text: Session expired
-      description: Expired session is explained and offers sign-in without leaving the user in an error state.
+    note: Sign in again, let the session expire (shorten the session lifetime or clear the session token), then trigger an action. The app cannot do this itself, so a person or agent checks the result by hand.
+    expect: An expired session is explained (for example "Session expired") and offers sign-in without leaving the user in an error state.
 assertions:
   - id: no_secrets_in_ui
     type: hidden

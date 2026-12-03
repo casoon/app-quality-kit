@@ -1,0 +1,17 @@
+{
+  "id": "fixture-placeholders",
+  "title": "Fixture placeholders, open_navigation and steps after restart_app",
+  "objective": "The adapter resolves {{fixture.key}}, performs open_navigation as a click and skips steps that follow an action it cannot perform.",
+  "category": "crud",
+  "fixtures": { "record_name": "Placeholder Record" },
+  "steps": [
+    { "action": "navigate", "value": "index.html" },
+    { "action": "fill", "target": { "label": "Name" }, "value": "{{fixture.record_name}}" },
+    { "action": "open_navigation", "target": { "label": "Add" }, "expect": { "type": "text_equals", "target": { "selector": "#status" }, "value": "Saved" } },
+    { "action": "restart_app" },
+    { "action": "assert", "expect": { "type": "text_contains", "target": { "selector": "#list" }, "value": "{{fixture.record_name}}" } }
+  ],
+  "assertions": [
+    { "id": "listed", "type": "text_contains", "target": { "selector": "#list" }, "value": "{{fixture.record_name}}" }
+  ]
+}
