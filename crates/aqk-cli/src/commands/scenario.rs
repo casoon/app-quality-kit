@@ -139,6 +139,7 @@ fn cmd_scenario_guided(cwd: &Path, kit_root: Option<&Path>, scenario_id: &str) -
                 recommendation: None,
                 github_issue: None,
                 created_at: Some(Utc::now()),
+                acceptance: None,
             });
             finding_seq += 1;
             CheckOutcome::Failed

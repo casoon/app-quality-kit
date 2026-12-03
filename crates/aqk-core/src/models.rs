@@ -1,4 +1,4 @@
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -72,12 +72,24 @@ pub enum FindingStatus {
     RetestedPass,
     WontFix,
     Duplicate,
+    /// Not fixed, risk accepted with a reason, an owner and an expiry date
+    /// ([`Finding::acceptance`]); the release gate lets it pass until it expires.
+    AcceptedRisk,
 }
 
 impl FindingStatus {
     pub fn is_open(&self) -> bool {
         matches!(self, Self::Open | Self::Confirmed)
     }
+}
+
+/// Why and until when a finding's risk is accepted.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RiskAcceptance {
+    pub reason: String,
+    pub accepted_by: String,
+    /// Last day the acceptance holds; from the next day the finding blocks again.
+    pub expires: NaiveDate,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -110,6 +122,18 @@ pub struct Finding {
     pub github_issue: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub created_at: Option<DateTime<Utc>>,
+    /// Set together with status `accepted_risk`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub acceptance: Option<RiskAcceptance>,
+}
+
+impl Finding {
+    /// The acceptance, when the status is `accepted_risk` and it has not expired by `today`.
+    pub fn active_acceptance(&self, today: NaiveDate) -> Option<&RiskAcceptance> {
+        self.acceptance
+            .as_ref()
+            .filter(|a| self.status == FindingStatus::AcceptedRisk && a.expires >= today)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

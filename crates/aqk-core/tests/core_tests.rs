@@ -212,6 +212,7 @@ fn video_pipeline_blocks_failing_run_and_generates_bundle_for_passing_run() {
             recommendation: None,
             github_issue: None,
             created_at: Some(Utc::now()),
+            acceptance: None,
         }],
     };
     assert!(create_video_bundle(tmp.path(), &cfg, &scenario, &failing_run, None).is_err());

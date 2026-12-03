@@ -34,13 +34,25 @@ aqk release check --require-all-checked
 
 | Status | When |
 | --- | --- |
-| `BLOCKED` | findings not yet retested (any status except `retested_pass`, so also `open`, `confirmed`, `wont_fix`, `duplicate`) of a severity the workflow blocks on (default `critical` and `major`), or a failed check that no finding is tied to |
+| `BLOCKED` | findings not yet retested (any status except `retested_pass` and a valid `accepted_risk`, so also `open`, `confirmed`, `wont_fix`, `duplicate` and an expired `accepted_risk`) of a severity the workflow blocks on (default `critical` and `major`), or a failed check that no finding is tied to |
 | `INCOMPLETE` | nothing passed; any check is `not_checked` while the workflow sets `require_all_checked` (all bundled workflows do) or `--require-all-checked` is given; or fewer checks are evaluated than the workflow's `min_checked` share |
-| `READY` | every finding of a blocking severity is `retested_pass` and all executed checks passed or tied to a non-blocking finding |
+| `READY` | every finding of a blocking severity is `retested_pass` or a valid `accepted_risk`, and all executed checks passed or tied to a non-blocking finding |
 
 The blocking rule comes from the `release_gate` of the run's workflow (`block_on`, `require_all_checked`, `min_checked`; see [Recording runs](../recording-runs/)). A run without a workflow, or a workflow without `release_gate`, uses the default.
 
 The gate enforces retest for all findings: `wont_fix` and `duplicate` do not clear it, only `retested_pass` does. An accepted `wont_fix` minor still passes under the default rule and blocks only if the workflow blocks on `minor`. The reason names the statuses, e.g. `1 P1 Major finding(s) not retested (wont_fix)`.
+
+A finding that is deliberately not fixed for this release gets a dated risk acceptance:
+
+```sh
+aqk run finding accept-risk <run-id> AQK-0003 --reason "Fix ships in 1.1" --by "QA lead" --until 2027-01-31
+```
+
+The status becomes `accepted_risk` with reason, owner and expiry date in `acceptance`. The gate lets
+the finding pass until the end of that day and says so in its reason (`1 finding(s) pass as accepted
+risk`); the report shows the acceptance with the finding. From the next day it blocks again as
+`accepted_risk expired`. The date must lie in the future, and setting any other status removes the
+acceptance.
 
 The command exits with 1 for `BLOCKED` and `INCOMPLETE`, so it can stop a release script. To
 run it as a GitHub Actions step, see [Release gate in CI](../ci-release-gate/).

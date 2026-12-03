@@ -43,7 +43,7 @@
     },
     "status": {
       "type": "string",
-      "enum": ["open", "confirmed", "retested_pass", "wont_fix", "duplicate"]
+      "enum": ["open", "confirmed", "retested_pass", "wont_fix", "duplicate", "accepted_risk"]
     },
     "title": { "type": "string", "minLength": 1 },
     "scenario": { "type": "string" },
@@ -71,6 +71,19 @@
     },
     "recommendation": { "type": "string" },
     "github_issue": { "type": "string" },
-    "created_at": { "type": "string", "format": "date-time" }
-  }
+    "created_at": { "type": "string", "format": "date-time" },
+    "acceptance": {
+      "type": "object",
+      "description": "Set with status accepted_risk: the release gate lets the finding pass until `expires` (inclusive).",
+      "additionalProperties": false,
+      "required": ["reason", "accepted_by", "expires"],
+      "properties": {
+        "reason": { "type": "string", "minLength": 1 },
+        "accepted_by": { "type": "string", "minLength": 1 },
+        "expires": { "type": "string", "format": "date" }
+      }
+    }
+  },
+  "if": { "properties": { "status": { "const": "accepted_risk" } }, "required": ["status"] },
+  "then": { "required": ["acceptance"] }
 }

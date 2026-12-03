@@ -12,14 +12,14 @@ Decide whether the exact release commit is ready: no open P0/P1 findings, a clea
 ## Checks
 
 ### rel-01 No open critical findings
-- **How:** Read the latest run JSON (`report.json`) and filter severity `critical` and every status except `retested_pass` (`open`, `confirmed`, `wont_fix`, `duplicate` all count; the gate enforces retest).
-- **Expected:** Zero. A `wont_fix` finding stays blocking until retested; accepting the risk needs a written reason and user sign-off.
+- **How:** Read the latest run JSON (`report.json`) and filter severity `critical` and every status except `retested_pass` and `accepted_risk` with an `acceptance.expires` not in the past (`open`, `confirmed`, `wont_fix`, `duplicate` all count; the gate enforces retest).
+- **Expected:** Zero. A `wont_fix` finding stays blocking until retested. Accepting the risk is the user's decision: only after their sign-off, record it with `aqk run finding accept-risk` (reason, owner, expiry date); never set it on your own.
 - **Stop:** One query; any hit means release is blocked, no further judgement needed.
 - **Severity:** Open critical = release blocker.
 
 ### rel-02 No open major findings
-- **How:** Same query for `major` (every status except `retested_pass`).
-- **Expected:** Zero. Triage by the user may downgrade or defer a finding with a recorded reason; the agent never downgrades on its own to pass the gate.
+- **How:** Same query for `major` (every status except `retested_pass` and a valid `accepted_risk`).
+- **Expected:** Zero. Triage by the user may downgrade a finding or defer it with `aqk run finding accept-risk` (reason, owner, expiry date); the agent never downgrades or accepts on its own to pass the gate.
 - **Stop:** One query.
 - **Severity:** Open major = release blocker unless the user explicitly accepts it in writing.
 

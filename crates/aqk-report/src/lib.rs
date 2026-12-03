@@ -49,6 +49,9 @@ pub struct ReleaseEvaluation {
     pub open_minor: usize,
     pub open_improvement: usize,
     pub not_checked_count: usize,
+    /// Findings whose accepted risk is still valid; they do not block.
+    #[serde(default)]
+    pub accepted_risks: usize,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -86,7 +89,8 @@ pub fn evaluate_release(run: &RunRecord, require_all_checked: bool) -> ReleaseEv
 /// (including `wont_fix` and `duplicate`) counts as not retested, and one with a
 /// severity in `block_on` blocks. A failed check blocks unless it is tied
 /// (`finding.check`) to a finding that is still tracked (not `retested_pass`);
-/// such a finding already carries the decision under the gate's rule.
+/// such a finding already carries the decision under the gate's rule. An `accepted_risk`
+/// finding does not block until its acceptance expires; the reason names how many there are.
 pub fn evaluate_release_with_gate(
     run: &RunRecord,
     gate: &WorkflowReleaseGate,
@@ -108,15 +112,26 @@ pub fn evaluate_release_lang(
     let mut open_minor = 0;
     let mut open_improvement = 0;
     let mut statuses: BTreeMap<&'static str, BTreeSet<&'static str>> = BTreeMap::new();
+    let today = chrono::Utc::now().date_naive();
+    let mut accepted_risks = 0;
 
     for f in &run.findings {
         if f.status == FindingStatus::RetestedPass {
             continue;
         }
+        if f.active_acceptance(today).is_some() {
+            accepted_risks += 1;
+            continue;
+        }
+        let label = if f.status == FindingStatus::AcceptedRisk {
+            "accepted_risk expired"
+        } else {
+            status_label(f.status)
+        };
         statuses
             .entry(f.severity.priority_code())
             .or_default()
-            .insert(status_label(f.status));
+            .insert(label);
         match f.severity {
             Severity::Critical => open_critical += 1,
             Severity::Major => open_major += 1,
@@ -163,6 +178,7 @@ pub fn evaluate_release_lang(
         open_minor,
         open_improvement,
         not_checked_count,
+        accepted_risks,
     };
 
     if !reasons.is_empty() {
@@ -197,10 +213,14 @@ pub fn evaluate_release_lang(
     } else if run.failed_checks() > 0 {
         make(
             ReleaseStatus::Ready,
-            lang.reason_ready_with_failed(&labels, run.failed_checks()),
+            lang.reason_ready_with_failed(&labels, run.failed_checks())
+                + &lang.reason_accepted_risks(accepted_risks),
         )
     } else {
-        make(ReleaseStatus::Ready, lang.reason_ready(&labels))
+        make(
+            ReleaseStatus::Ready,
+            lang.reason_ready(&labels) + &lang.reason_accepted_risks(accepted_risks),
+        )
     }
 }
 
@@ -211,6 +231,7 @@ fn status_label(status: FindingStatus) -> &'static str {
         FindingStatus::RetestedPass => "retested_pass",
         FindingStatus::WontFix => "wont_fix",
         FindingStatus::Duplicate => "duplicate",
+        FindingStatus::AcceptedRisk => "accepted_risk",
     }
 }
 
@@ -480,6 +501,14 @@ pub fn render_markdown_lang(
             ));
             if let Some(rec) = &f.recommendation {
                 md.push_str(&format!("- **{}:** {rec}\n", lang.recommendation()));
+            }
+            if let Some(a) = &f.acceptance {
+                md.push_str(&format!(
+                    "- **{}:** {} ({})\n",
+                    lang.accepted_risk(),
+                    a.reason,
+                    lang.accepted_by_until(&a.accepted_by, a.expires)
+                ));
             }
             if !f.evidence.is_empty() {
                 md.push_str(&format!(

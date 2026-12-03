@@ -6,8 +6,8 @@
 
 use std::borrow::Cow;
 use std::cell::Cell;
-use std::sync::{LazyLock, RwLock};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{LazyLock, RwLock};
 
 use crate::models::RunRecord;
 use regex::{Captures, Regex};
@@ -32,15 +32,20 @@ static ALLOW: RwLock<Vec<String>> = RwLock::new(Vec::new());
 /// Sets the project's allow list. [`crate::project::load_project`] calls it, so every command
 /// that works on a project uses that project's list.
 pub fn set_allowlist(entries: &[String]) {
-    let entries = entries.iter().map(|e| e.trim().to_lowercase()).filter(|e| !e.is_empty());
+    let entries = entries
+        .iter()
+        .map(|e| e.trim().to_lowercase())
+        .filter(|e| !e.is_empty());
     *ALLOW.write().unwrap_or_else(|e| e.into_inner()) = entries.collect();
 }
 
 fn allowed(value: &str) -> bool {
     let value = value.to_lowercase();
-    ALLOW.read().unwrap_or_else(|e| e.into_inner()).iter().any(|entry| {
-        *entry == value || (entry.starts_with('@') && value.ends_with(entry.as_str()))
-    })
+    ALLOW
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+        .iter()
+        .any(|entry| *entry == value || (entry.starts_with('@') && value.ends_with(entry.as_str())))
 }
 
 /// Domains reserved for documentation and tests (RFC 2606, RFC 6761).
@@ -64,7 +69,9 @@ fn placeholder(value: &str) -> bool {
         || (v.starts_with("{{") && v.ends_with("}}"))
         || (v.len() > 1
             && v.starts_with('$')
-            && v[1..].chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_'))
+            && v[1..]
+                .chars()
+                .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_'))
         || (v.len() >= 3 && v.chars().all(|c| c == '*'))
         || (v.len() >= 3 && v.chars().all(|c| c == 'x' || c == 'X'))
 }
@@ -122,7 +129,9 @@ pub fn redact(text: &str) -> Cow<'_, str> {
     let count = Cell::new(0);
     let mut out = Cow::Borrowed(text);
     for regex in TOKENS.iter() {
-        out = apply(out, regex, &count, |c| (!allowed(&c[0])).then(|| MASK.to_string()));
+        out = apply(out, regex, &count, |c| {
+            (!allowed(&c[0])).then(|| MASK.to_string())
+        });
     }
     out = apply(out, &BEARER, &count, |c| {
         // A plain word after "bearer" is prose, not a token.
@@ -136,7 +145,10 @@ pub fn redact(text: &str) -> Cow<'_, str> {
             Some(q @ ('"' | '\'')) => (q.to_string(), &value[1..value.len() - 1]),
             _ => (String::new(), value),
         };
-        if inner.is_empty() || inner.starts_with("[redacted") || placeholder(inner) || allowed(inner)
+        if inner.is_empty()
+            || inner.starts_with("[redacted")
+            || placeholder(inner)
+            || allowed(inner)
         {
             return None;
         }

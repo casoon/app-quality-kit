@@ -460,6 +460,80 @@ fn finding_status_completes_retest_and_release_check_takes_run_id() {
 }
 
 #[test]
+fn accept_risk_lets_a_major_finding_pass_with_a_dated_reason() {
+    let tmp = tempfile::tempdir().unwrap();
+    init(tmp.path());
+    let id = run_id_from(&aqk_kit(
+        tmp.path(),
+        &["run", "new", "--workflow", "full-review"],
+    ));
+    let first = read_run(tmp.path(), &id)["checks"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    aqk_kit(tmp.path(), &["run", "check", &id, &first, "failed"]);
+    let second = read_run(tmp.path(), &id)["checks"][1]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    aqk_kit(tmp.path(), &["run", "check", &id, &second, "passed"]);
+    add_finding(tmp.path(), &id, "major", Some(&first));
+    mark_rest_na(tmp.path(), &id);
+    let out = aqk_kit(tmp.path(), &["release", "check", "--run", &id]);
+    assert_eq!(out.status.code(), Some(1), "{}", stdout(&out));
+
+    let accept = |until: &str| {
+        aqk_kit(
+            tmp.path(),
+            &[
+                "run",
+                "finding",
+                "accept-risk",
+                &id,
+                "AQK-0001",
+                "--reason",
+                "Known issue, fixed in 1.1",
+                "--by",
+                "QA lead",
+                "--until",
+                until,
+            ],
+        )
+    };
+    // A date in the past is refused; so is the plain status.
+    assert!(!accept("2000-01-01").status.success());
+    let out = aqk_kit(
+        tmp.path(),
+        &["run", "finding", "status", &id, "AQK-0001", "accepted_risk"],
+    );
+    assert!(!out.status.success());
+
+    let out = accept("2999-12-31");
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let finding = &read_run(tmp.path(), &id)["findings"][0];
+    assert_eq!(finding["status"], "accepted_risk");
+    assert_eq!(finding["acceptance"]["expires"], "2999-12-31");
+    let out = aqk_kit(tmp.path(), &["release", "check", "--run", &id]);
+    assert!(out.status.success(), "{}", stdout(&out));
+    assert!(stdout(&out).contains("accepted risk"), "{}", stdout(&out));
+
+    // Any other status clears the acceptance.
+    aqk_kit(
+        tmp.path(),
+        &["run", "finding", "status", &id, "AQK-0001", "confirmed"],
+    );
+    assert!(
+        read_run(tmp.path(), &id)["findings"][0]
+            .get("acceptance")
+            .is_none()
+    );
+}
+
+#[test]
 fn run_import_takes_mapped_results_from_an_automated_run() {
     let tmp = tempfile::tempdir().unwrap();
     init(tmp.path());

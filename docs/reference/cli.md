@@ -21,6 +21,7 @@ order: 1
 | `aqk run check <run-id> <check-id> passed\|failed\|not_checked\|na [--note T] [--evidence PATH]` | record the outcome of one check |
 | `aqk run finding add <run-id> --severity S --title T --expected E --observed O [--skill SKILL] [--check CHECK-ID] [--evidence PATH] [--recommendation T]` | add an open finding with the next free `AQK-NNNN` id |
 | `aqk run finding status <run-id> <finding-id> open\|confirmed\|retested_pass\|wont_fix\|duplicate [--evidence PATH]` | set a finding's status, e.g. `retested_pass` after a successful retest |
+| `aqk run finding accept-risk <run-id> <finding-id> --reason T --by NAME --until YYYY-MM-DD` | mark a finding `accepted_risk`; the release gate lets it pass until the date; see [Reports and release gate](../../guides/reports-and-release-gate/) |
 | `aqk run validate <run-id>` | validate `run.json` against `run.schema.json` |
 | `aqk run import <run-id> --from <automated-run-id>` | set checks of a run from an automated scenario run, for every assertion that names them in `checks:`; see [Automated runs](../../guides/automated-runs/#results-in-a-workflow-run) |
 | `aqk axe serve --run <run-id> [--check ID] [--port N]` | serve the bundled axe-core to a page the agent drives and record posted results in the check (default `a11y-05`); see [Recording runs](../../guides/recording-runs/#axe-in-an-agent-session) |

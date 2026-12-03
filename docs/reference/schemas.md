@@ -20,7 +20,8 @@ All files AQK reads or writes are validated against the schemas in `schemas/` (J
 - **Check outcome:** `passed`, `failed`, `not_checked`, `na`.
 - **Severity:** `critical`, `major`, `minor`, `improvement` – displayed as P0 to P3. `critical`
   and `major` block a release unless the workflow's `release_gate.block_on` says otherwise.
-- **Finding status:** `open`, `confirmed`, `retested_pass`, `wont_fix`, `duplicate`.
+- **Finding status:** `open`, `confirmed`, `retested_pass`, `wont_fix`, `duplicate`,
+  `accepted_risk` (requires `acceptance` with `reason`, `accepted_by` and `expires`, a date).
 - **Finding ID:** `AQK-` followed by at least four digits.
 - **Execution mode:** `manual`, `guided`, `agent`, `automated`, `hybrid`.
 

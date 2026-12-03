@@ -143,6 +143,18 @@ impl Lang {
     pub fn recommendation(self) -> &'static str {
         self.pick("Recommendation", "Empfehlung")
     }
+    pub fn accepted_risk(self) -> &'static str {
+        self.pick("Accepted risk", "Akzeptiertes Risiko")
+    }
+    pub fn accepted_by_until(self, by: &str, expires: chrono::NaiveDate) -> String {
+        match self {
+            Self::En => format!("accepted by {by}, valid until {expires}"),
+            Self::De => format!(
+                "akzeptiert von {by}, gültig bis {}",
+                expires.format("%d.%m.%Y")
+            ),
+        }
+    }
     pub fn evidence(self) -> &'static str {
         self.pick("Evidence", "Belege")
     }
@@ -186,6 +198,7 @@ impl Lang {
                 FindingStatus::RetestedPass => "Erneut geprüft, bestanden",
                 FindingStatus::WontFix => "Wird nicht behoben",
                 FindingStatus::Duplicate => "Duplikat",
+                FindingStatus::AcceptedRisk => "Akzeptiertes Risiko",
             }
             .to_string(),
         }
@@ -199,6 +212,7 @@ impl Lang {
                 "confirmed" => "bestätigt",
                 "wont_fix" => "wird nicht behoben",
                 "duplicate" => "Duplikat",
+                "accepted_risk expired" => "Risikoakzeptanz abgelaufen",
                 other => other,
             }
             .to_string(),
@@ -269,6 +283,14 @@ impl Lang {
             Self::De => format!(
                 "Release bereit: keine nicht erneut geprüften Befunde ({labels}); {failed} fehlgeschlagene(r) Prüfpunkt(e) hängen an nicht blockierenden Befunden."
             ),
+        }
+    }
+    /// Suffix for a ready gate that lets accepted risks pass; empty when there are none.
+    pub fn reason_accepted_risks(self, n: usize) -> String {
+        match (n, self) {
+            (0, _) => String::new(),
+            (n, Self::En) => format!(" {n} finding(s) pass as accepted risk."),
+            (n, Self::De) => format!(" {n} Befund(e) gelten als akzeptiertes Risiko."),
         }
     }
     pub fn reason_ready(self, labels: &str) -> String {

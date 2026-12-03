@@ -2,8 +2,8 @@
 //! check outcomes, findings and retest runs.
 
 use crate::models::{
-    Backend, CheckOutcome, CheckResult, ExecutionMode, Finding, FindingStatus, RunRecord, Scenario,
-    Severity, Workflow, WorkflowReleaseGate,
+    Backend, CheckOutcome, CheckResult, ExecutionMode, Finding, FindingStatus, RiskAcceptance,
+    RunRecord, Scenario, Severity, Workflow, WorkflowReleaseGate,
 };
 use crate::project::{AQK_DIR, current_platform, git_commit_short, load_project, load_workflow};
 use crate::redact::redact;
@@ -150,24 +150,62 @@ pub fn set_check(
     Ok(())
 }
 
-/// Sets the status of one finding, e.g. `retested_pass` after a successful retest.
+fn finding_mut<'a>(run: &'a mut RunRecord, finding_id: &str) -> Result<&'a mut Finding> {
+    let run_id = run.run_id.clone();
+    run.findings
+        .iter_mut()
+        .find(|f| f.id == finding_id)
+        .with_context(|| format!("Finding '{finding_id}' not found in run '{run_id}'."))
+}
+
+/// Sets the status of one finding, e.g. `retested_pass` after a successful retest. An accepted
+/// risk needs a reason, an owner and an expiry date: use [`accept_risk`].
 pub fn set_finding_status(
     run: &mut RunRecord,
     finding_id: &str,
     status: FindingStatus,
     evidence: Option<String>,
 ) -> Result<()> {
-    let finding = run
-        .findings
-        .iter_mut()
-        .find(|f| f.id == finding_id)
-        .with_context(|| format!("Finding '{finding_id}' not found in run '{}'.", run.run_id))?;
+    if status == FindingStatus::AcceptedRisk {
+        bail!(
+            "Accepting a risk needs a reason, an owner and an expiry date: use `aqk run finding accept-risk`."
+        );
+    }
+    let finding = finding_mut(run, finding_id)?;
     finding.status = status;
+    finding.acceptance = None;
     if let Some(evidence) = evidence
         && !finding.evidence.contains(&evidence)
     {
         finding.evidence.push(evidence);
     }
+    Ok(())
+}
+
+/// Marks a finding `accepted_risk`. The reason and owner must not be empty and the expiry date
+/// must lie in the future, so an acceptance is always a dated decision.
+pub fn accept_risk(
+    run: &mut RunRecord,
+    finding_id: &str,
+    acceptance: RiskAcceptance,
+) -> Result<()> {
+    if acceptance.reason.trim().is_empty() || acceptance.accepted_by.trim().is_empty() {
+        bail!("Accepting a risk needs a non-empty --reason and --by.");
+    }
+    let today = Utc::now().date_naive();
+    if acceptance.expires <= today {
+        bail!(
+            "The expiry date {} is not in the future; an accepted risk must expire after today ({today}).",
+            acceptance.expires
+        );
+    }
+    let finding = finding_mut(run, finding_id)?;
+    finding.status = FindingStatus::AcceptedRisk;
+    finding.acceptance = Some(RiskAcceptance {
+        reason: redact(&acceptance.reason).into_owned(),
+        accepted_by: redact(&acceptance.accepted_by).into_owned(),
+        expires: acceptance.expires,
+    });
     Ok(())
 }
 
@@ -241,6 +279,7 @@ pub fn add_finding(
         recommendation: new.recommendation.map(|r| redact(&r).into_owned()),
         github_issue: None,
         created_at: Some(Utc::now()),
+        acceptance: None,
     });
     Ok(id)
 }

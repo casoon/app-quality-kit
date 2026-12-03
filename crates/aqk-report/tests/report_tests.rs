@@ -100,6 +100,7 @@ fn release_gate_blocks_on_open_critical_or_major_and_allows_minor() {
         recommendation: None,
         github_issue: None,
         created_at: None,
+        acceptance: None,
     };
 
     let pass_check = CheckResult {
@@ -161,6 +162,7 @@ fn renders_markdown_html_json_and_compares_runs() {
             recommendation: None,
             github_issue: None,
             created_at: None,
+            acceptance: None,
         }],
     );
 
@@ -214,6 +216,7 @@ fn github_issue_export_requires_approval_and_confirmed_status() {
         recommendation: None,
         github_issue: None,
         created_at: None,
+        acceptance: None,
     };
 
     assert!(export_finding_to_github_issue(&finding, "casoon/example", false).is_err());
@@ -251,6 +254,7 @@ fn finding_for(check: Option<&str>, severity: Severity, status: FindingStatus) -
         recommendation: None,
         github_issue: None,
         created_at: None,
+        acceptance: None,
     }
 }
 
@@ -340,6 +344,53 @@ fn gate_block_on_decides_which_findings_block() {
         evaluate_release_with_gate(&major, &lenient, false).status,
         ReleaseStatus::Ready
     );
+}
+
+#[test]
+fn accepted_risk_passes_until_it_expires() {
+    use aqk_core::models::RiskAcceptance;
+    let pass = vec![check("kbd-01", CheckOutcome::Passed)];
+    let accepted = |expires: &str| {
+        let mut f = finding_for(None, Severity::Critical, FindingStatus::AcceptedRisk);
+        f.acceptance = Some(RiskAcceptance {
+            reason: "Fix ships with the next release".into(),
+            accepted_by: "QA lead".into(),
+            expires: expires.parse().unwrap(),
+        });
+        sample_run("r1", pass.clone(), vec![f])
+    };
+
+    let valid = evaluate_release(&accepted("2999-12-31"), false);
+    assert_eq!(valid.status, ReleaseStatus::Ready, "{}", valid.reason);
+    assert_eq!(valid.accepted_risks, 1);
+    assert_eq!(valid.open_critical, 0);
+    assert!(valid.reason.contains("1 finding(s) pass as accepted risk"));
+
+    let expired = evaluate_release(&accepted("2000-01-01"), false);
+    assert_eq!(expired.status, ReleaseStatus::Blocked);
+    assert!(
+        expired.reason.contains("(accepted_risk expired)"),
+        "{}",
+        expired.reason
+    );
+
+    // Without an acceptance record the status alone never passes.
+    let bare = sample_run(
+        "r2",
+        pass.clone(),
+        vec![finding_for(
+            None,
+            Severity::Major,
+            FindingStatus::AcceptedRisk,
+        )],
+    );
+    assert_eq!(
+        evaluate_release(&bare, false).status,
+        ReleaseStatus::Blocked
+    );
+
+    let md = render_markdown(&accepted("2999-12-31"), false);
+    assert!(md.contains("Accepted risk:** Fix ships with the next release (accepted by QA lead, valid until 2999-12-31)"), "{md}");
 }
 
 #[test]

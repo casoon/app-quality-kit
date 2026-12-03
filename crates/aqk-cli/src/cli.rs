@@ -337,6 +337,20 @@ pub(crate) enum RunFindingAction {
         #[arg(long)]
         evidence: Option<String>,
     },
+    /// Accept a finding's risk until a date; the release gate lets it pass until then
+    AcceptRisk {
+        run_id: String,
+        finding_id: String,
+        /// Why the finding is not fixed for this release
+        #[arg(long)]
+        reason: String,
+        /// Who accepted the risk
+        #[arg(long)]
+        by: String,
+        /// Last day the acceptance holds (YYYY-MM-DD); from the next day the finding blocks again
+        #[arg(long)]
+        until: chrono::NaiveDate,
+    },
 }
 
 #[derive(Subcommand)]

@@ -4,10 +4,10 @@ use crate::commands::workflow::create_workflow_run;
 use anyhow::Context;
 use anyhow::Result;
 use aqk_core::kit::resolve_kit_root;
-use aqk_core::models::{CheckOutcome, FindingStatus};
+use aqk_core::models::{CheckOutcome, FindingStatus, RiskAcceptance};
 use aqk_core::project::{git_commit_short, load_scenario, load_workflow, save_run};
 use aqk_core::runs::{
-    NewFinding, add_finding, build_retest_run, import_automated, load_run, set_check,
+    NewFinding, accept_risk, add_finding, build_retest_run, import_automated, load_run, set_check,
     set_finding_status,
 };
 use std::path::Path;
@@ -90,6 +90,33 @@ pub(crate) fn cmd_run(cwd: &Path, action: RunAction) -> Result<()> {
                 "{}: {finding_id} -> {}",
                 run.run_id,
                 serde_json::to_value(status)?.as_str().unwrap_or_default()
+            );
+            Ok(())
+        }
+        RunAction::Finding {
+            action:
+                RunFindingAction::AcceptRisk {
+                    run_id,
+                    finding_id,
+                    reason,
+                    by,
+                    until,
+                },
+        } => {
+            let (_, mut run) = load_run(cwd, &run_id)?;
+            accept_risk(
+                &mut run,
+                &finding_id,
+                RiskAcceptance {
+                    reason,
+                    accepted_by: by,
+                    expires: until,
+                },
+            )?;
+            save_run(cwd, &run)?;
+            println!(
+                "{}: {finding_id} -> accepted_risk until {until}",
+                run.run_id
             );
             Ok(())
         }

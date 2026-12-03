@@ -127,6 +127,7 @@ pub(crate) fn cmd_review_manual(kit_root: &Path, cwd: &Path, skill_query: &str) 
                 },
                 github_issue: None,
                 created_at: Some(Utc::now()),
+                acceptance: None,
             });
             finding_seq += 1;
         }
