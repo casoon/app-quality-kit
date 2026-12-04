@@ -221,8 +221,24 @@ Steps: `navigate` (needs a `value`; the app is already loaded), `click`, `double
 `attribute_equals`, `no_console_errors`, `a11y_no_violations` (axe-core injected into the webview),
 `visual_baseline` (viewport screenshot; compared by `aqk`).
 
-Also supported: `restart_app` and `persisted_after_restart` (see above). Stays `not_checked`:
-`upload`, `command_exit_zero`, `custom`. Differences to Playwright: `no_console_errors` only sees errors after the adapter's hook
+Also supported: `restart_app` and `persisted_after_restart` (see above).
+
+Elements are driven with raw W3C commands on element ids, not through WebdriverIO's `$(ref)` and
+`el.click()`: against the embedded driver those cost 5-70 s per call, the raw commands 5-100 ms.
+Clicks use pointer actions (the driver's own element click takes about 5 s whenever it changes the
+DOM). Before a pointer action the adapter waits, up to 2 s, until the element is visible, enabled, has the same position in two consecutive probes and is the element at its click point (`elementFromPoint`); otherwise the step fails and names what covers it. A typical step takes well under 100 ms; polling starts at 10 ms and backs off to 100 ms.
+`select` verifies `select.value` afterwards and, because the embedded driver's option click does not
+change it, sets the option in the page and dispatches bubbling `input` and `change` events; the step
+fails if the value is still not applied or the option does not exist. `check` and `uncheck` verify
+the state the same way. A command the driver aborts (`This operation was aborted`) is retried once
+for page scripts; if the session or app is gone, the check that hit it and everything after it is
+`not_checked` with `session ended: <error>`.
+
+The whole session may take 60 minutes by default; set `AQK_SESSION_TIMEOUT_MS` (milliseconds) in the
+environment of `aqk` to change it. When it runs out, the remaining checks are `not_checked` with
+`session ended: timeout after <duration>`.
+
+Stays `not_checked`: `upload`, `command_exit_zero`, `custom`. Differences to Playwright: `no_console_errors` only sees errors after the adapter's hook
 was installed (session start or last `navigate`); `visual_baseline` captures the viewport, not the
 full page; `--record` is not available.
 

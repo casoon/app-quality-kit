@@ -25,6 +25,12 @@ schemas and CLI behaviour.
 
 - **Release gate:** the GitHub Action writes the gate output to the job summary also when the gate is not `READY`; the step used to stop at the failing check. Details: [Release gate action](https://github.com/casoon/app-quality-kit/tree/main/integrations/github-actions/release-gate).
 
+### Fixed
+
+- **Adapters:** the WebdriverIO adapter drives elements with raw W3C commands and pointer actions instead of WebdriverIO's element path, which took 5-70 s per step against the embedded Tauri driver; steps now take milliseconds ([#20](https://github.com/casoon/app-quality-kit/issues/20)). Details: [Automated runs](https://casoon.github.io/app-quality-kit/docs/guides/automated-runs/#webdriverio-tauri-desktop-preview).
+- **Adapters:** the WebdriverIO `select` step verifies the value, applies it in the page with `input` and `change` events when the driver does not, and fails if it still is not applied ([#21](https://github.com/casoon/app-quality-kit/issues/21)); `check` and `uncheck` verify their state.
+- **Adapters:** the WebdriverIO session limit is 60 minutes and set with `AQK_SESSION_TIMEOUT_MS`; when the session ends or times out, the remaining checks are `not_checked` with the reason instead of a misleading error.
+
 ## [0.4.0] - 2026-12-04
 
 ### Breaking

@@ -312,8 +312,142 @@ export function installErrorHook() {
     }
     return orig.apply(this, args);
   };
-  window.addEventListener("error", (e) => window.__aqkErrors.push(`Uncaught: ${e.message}`));
-  window.addEventListener("unhandledrejection", (e) =>
-    window.__aqkErrors.push(`Uncaught: ${(e.reason && e.reason.message) || e.reason}`),
+  // The WebDriver's own helper scripts throw "stale element reference" when the adapter touches an
+  // element the app just removed; that is no app error.
+  const driverNoise = (m) => /^(Error: )?stale element reference$/.test(String(m));
+  window.addEventListener("error", (e) => {
+    if (!driverNoise(e.message)) window.__aqkErrors.push(`Uncaught: ${e.message}`);
+  });
+  window.addEventListener("unhandledrejection", (e) => {
+    const msg = (e.reason && e.reason.message) || e.reason;
+    if (!driverNoise(msg)) window.__aqkErrors.push(`Uncaught: ${msg}`);
+  });
+}
+
+// ---- raw W3C element handling, session lifecycle -------------------------------------------
+
+/** W3C web element identifier key (what `browser.execute` returns for DOM nodes). */
+export const ELEMENT_KEY = "element-6066-11e4-a52e-4f735466cecf";
+
+/** Element reference object (as returned by execute) -> W3C element id string, or null. */
+export function elementId(ref) {
+  if (typeof ref === "string") return ref;
+  return (ref && (ref[ELEMENT_KEY] || ref.ELEMENT)) || null;
+}
+
+export const elementRef = (id) => ({ [ELEMENT_KEY]: id });
+
+export const DEFAULT_SESSION_TIMEOUT_MS = 60 * 60 * 1000;
+
+/** `AQK_SESSION_TIMEOUT_MS` (milliseconds, positive integer) or the 60 minute default. */
+export function parseSessionTimeout(raw) {
+  const n = Number(raw);
+  return raw != null && raw !== "" && Number.isFinite(n) && n > 0 ? Math.round(n) : DEFAULT_SESSION_TIMEOUT_MS;
+}
+
+export function formatDuration(ms) {
+  if (ms % 60000 === 0) return `${ms / 60000} min`;
+  return ms >= 60000 ? `${(ms / 60000).toFixed(1)} min` : `${Math.round(ms / 1000)} s`;
+}
+
+/** Delay before poll attempt `n` (0-based): short at first, capped, so the driver is not hammered. */
+export function pollDelay(n) {
+  return Math.min(10 * 2 ** n, 100);
+}
+
+/** The embedded driver aborted a command (`This operation was aborted`): usually transient. */
+export function isAbortError(e) {
+  return /operation was aborted/i.test(String(e && e.message ? e.message : e));
+}
+
+/** The WebDriver session or the app behind it is gone; further commands cannot work. */
+export function isSessionDead(e) {
+  return /sessionId is required|invalid session id|no such window|session (?:not created|deleted)|ECONNREFUSED|ECONNRESET|socket hang up|operation was aborted/i.test(
+    String(e && e.message ? e.message : e),
   );
+}
+
+/** Steps/assertions after the first `done` results, all `not_checked` with `reason`. */
+export function remainingNotChecked(scenario, done, reason) {
+  const steps = scenario.steps || [];
+  const assertions = scenario.assertions || [];
+  const out = [];
+  for (let k = done; k < steps.length + assertions.length; k++) {
+    out.push(
+      k < steps.length
+        ? stepResult(scenario, k, "not_checked", reason)
+        : assertionResult(scenario, assertions[k - steps.length], k - steps.length, "not_checked", reason),
+    );
+  }
+  return out;
+}
+
+/**
+ * Page-side `<select>` helper, run via `browser.execute(selectInPage, ref, wanted, mutate)`.
+ * Matches options by value or visible text. With `mutate` it selects them and dispatches bubbling
+ * `input` and `change` events. Returns what is selected afterwards, so the caller can verify.
+ * Self-contained (it is serialized).
+ */
+export function selectInPage(el, wanted, mutate) {
+  const opts = Array.from(el.options || []);
+  const hit = wanted.map((w) => opts.find((o) => o.value === w) || opts.find((o) => (o.textContent || "").trim() === w));
+  const missing = wanted.filter((_, i) => !hit[i]);
+  if (mutate && !missing.length) {
+    if (el.multiple) opts.forEach((o) => (o.selected = hit.includes(o)));
+    else hit[hit.length - 1].selected = true;
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+    el.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+  const values = opts.filter((o) => o.selected).map((o) => o.value);
+  const applied = !missing.length && (el.multiple ? hit.every((o) => o.selected) : hit[hit.length - 1].selected);
+  return { missing, values, applied };
+}
+
+/** The element was removed from the DOM after it was located. */
+export function isStaleError(e) {
+  return /no longer attached|stale element/i.test(String(e && e.message ? e.message : e));
+}
+
+/**
+ * Page-side actionability probe, run via `browser.execute(actionabilityInPage, ref)`. Scrolls the
+ * element into view if needed and reports its rect plus the first failing condition (`reason`):
+ * detached, not visible, disabled, or another element on top at the click point. Self-contained.
+ */
+export function actionabilityInPage(el) {
+  const describe = (n) =>
+    n ? `<${n.tagName.toLowerCase()}${n.id ? `#${n.id}` : ""}${typeof n.className === "string" && n.className.trim() ? `.${n.className.trim().split(/\s+/).join(".")}` : ""}>` : "nothing";
+  if (!el.isConnected) return { reason: "element is detached from the DOM" };
+  let r = el.getBoundingClientRect();
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  if (r.width > 0 && r.height > 0 && (r.bottom < 0 || r.right < 0 || r.top > vh || r.left > vw)) {
+    el.scrollIntoView({ block: "center", inline: "center" });
+    r = el.getBoundingClientRect();
+  }
+  const cs = getComputedStyle(el);
+  if (r.width === 0 || r.height === 0 || cs.visibility === "hidden" || cs.display === "none") {
+    return { reason: "element is not visible" };
+  }
+  if (el.disabled || el.getAttribute("aria-disabled") === "true") return { reason: "element is disabled" };
+  // Click point: center of the part of the element inside the viewport.
+  const x = (Math.max(r.left, 0) + Math.min(r.right, vw)) / 2;
+  const y = (Math.max(r.top, 0) + Math.min(r.bottom, vh)) / 2;
+  const top = document.elementFromPoint(x, y);
+  if (!top || !(top === el || el.contains(top))) {
+    const tr = top ? top.getBoundingClientRect() : null;
+    const box = (q) => `${Math.round(q.x)},${Math.round(q.y)} ${Math.round(q.width)}x${Math.round(q.height)}`;
+    return { reason: `${describe(top)}${tr ? ` (${box(tr)})` : ""} covers the click point ${Math.round(x)},${Math.round(y)} of the element (${box(r)})`, rect: [r.x, r.y, r.width, r.height], blocked: true };
+  }
+  return { reason: null, rect: [r.x, r.y, r.width, r.height] };
+}
+
+/** Rects equal within sub-pixel noise. */
+export function rectsEqual(a, b) {
+  return !!a && !!b && a.every((v, i) => Math.abs(v - b[i]) < 0.5);
+}
+
+/** One actionability poll step: `ready` once two consecutive probes agree on a stable, clear rect. */
+export function actionabilityStep(prev, cur) {
+  if (cur.reason) return { ready: false, prev: null };
+  return { ready: rectsEqual(prev, cur.rect), prev: cur.rect };
 }

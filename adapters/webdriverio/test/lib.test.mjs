@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  actionabilityInPage,
+  actionabilityStep,
+  rectsEqual,
   allNotChecked,
   countMatches,
   evaluatePersisted,
@@ -10,7 +13,17 @@ import {
   parseAllowedHosts,
   parseSize,
   prepareScenario,
+  ELEMENT_KEY,
+  elementId,
+  formatDuration,
+  isAbortError,
+  isSessionDead,
+  isStaleError,
+  parseSessionTimeout,
+  pollDelay,
+  remainingNotChecked,
   restartApp,
+  selectInPage,
   textMatches,
   visualEvidenceName,
 } from "../lib.mjs";
@@ -194,4 +207,117 @@ test("findAllInPage returns serializable CSS paths, never DOM nodes", () => {
   } finally {
     globalThis.document = prev;
   }
+});
+
+test("element ids come from W3C references", () => {
+  assert.equal(elementId({ [ELEMENT_KEY]: "abc" }), "abc");
+  assert.equal(elementId({ ELEMENT: "old" }), "old");
+  assert.equal(elementId("x"), "x");
+  assert.equal(elementId(null), null);
+});
+
+test("session timeout: env value or 60 min default", () => {
+  assert.equal(parseSessionTimeout(undefined), 3600000);
+  assert.equal(parseSessionTimeout(""), 3600000);
+  assert.equal(parseSessionTimeout("nope"), 3600000);
+  assert.equal(parseSessionTimeout("-5"), 3600000);
+  assert.equal(parseSessionTimeout("90000"), 90000);
+  assert.equal(formatDuration(3600000), "60 min");
+  assert.equal(formatDuration(90000), "1.5 min");
+  assert.equal(formatDuration(30000), "30 s");
+});
+
+test("poll delay is short, grows and is capped", () => {
+  assert.deepEqual([0, 1, 2, 3, 4, 20].map(pollDelay), [10, 20, 40, 80, 100, 100]);
+});
+
+test("abort and dead-session errors are recognised", () => {
+  const abort = new Error('This operation was aborted when running "execute/sync"');
+  assert.ok(isAbortError(abort) && isSessionDead(abort));
+  assert.ok(isSessionDead(new Error("A sessionId is required for this command")));
+  assert.ok(!isSessionDead(new Error("Target not found")));
+  assert.ok(!isAbortError(new Error("Target not found")));
+  assert.ok(isStaleError(new Error("WebDriverError: Element is no longer attached to the DOM")));
+  assert.ok(!isStaleError(new Error("Target not found")));
+});
+
+test("remainingNotChecked covers what was not done yet with the reason", () => {
+  const s = { steps: [{ action: "click" }, { action: "fill" }], assertions: [{ id: "a", type: "visible" }] };
+  const r = remainingNotChecked(s, 1, "session ended: timeout after 1 min");
+  assert.deepEqual(r.map((c) => c.id), ["step-02", "assert-a"]);
+  assert.ok(r.every((c) => c.outcome === "not_checked" && c.note === "session ended: timeout after 1 min"));
+  assert.equal(remainingNotChecked(s, 3, "x").length, 0);
+});
+
+function fakeSelect(multiple = false) {
+  const events = [];
+  const options = [
+    { value: "a", textContent: " Alpha ", selected: true },
+    { value: "b", textContent: "Beta", selected: false },
+  ];
+  return { options, multiple, events, dispatchEvent: (e) => events.push([e.type, e.bubbles]) };
+}
+
+test("selectInPage reads without mutating, selects by value or text and fires input+change", () => {
+  const el = fakeSelect();
+  assert.deepEqual(selectInPage(el, ["b"], false), { missing: [], values: ["a"], applied: false });
+  assert.equal(el.events.length, 0);
+  const r = selectInPage(el, ["Beta"], true);
+  assert.equal(r.applied, true);
+  assert.deepEqual(r.values, ["a", "b"].filter((_, i) => el.options[i].selected));
+  assert.deepEqual(el.events, [["input", true], ["change", true]]);
+});
+
+test("selectInPage reports unknown options and changes nothing", () => {
+  const el = fakeSelect();
+  const r = selectInPage(el, ["zzz"], true);
+  assert.deepEqual(r, { missing: ["zzz"], values: ["a"], applied: false });
+  assert.equal(el.events.length, 0);
+});
+
+test("selectInPage handles multiple selects", () => {
+  const el = fakeSelect(true);
+  const r = selectInPage(el, ["b"], true);
+  assert.deepEqual(r.values, ["b"]);
+  assert.ok(r.applied);
+});
+
+function fakeEl({ rect = { left: 10, top: 10, right: 110, bottom: 50, width: 100, height: 40, x: 10, y: 10 }, connected = true, disabled = false, visibility = "visible", topNode } = {}) {
+  const el = { tagName: "BUTTON", isConnected: connected, disabled, getAttribute: () => null, getBoundingClientRect: () => rect, scrolled: false, scrollIntoView() { this.scrolled = true; }, contains: (n) => n === el.child };
+  el.child = { tagName: "SPAN" };
+  globalThis.window = { innerWidth: 800, innerHeight: 600 };
+  globalThis.getComputedStyle = () => ({ visibility, display: "block" });
+  globalThis.document = { elementFromPoint: () => (topNode === undefined ? el : topNode) };
+  if (topNode) topNode.getBoundingClientRect = () => ({ x: 0, y: 0, width: 5, height: 5 });
+  return el;
+}
+
+test("actionability: clear element, descendant on top, and blockers", () => {
+  assert.equal(actionabilityInPage(fakeEl()).reason, null);
+  const el = fakeEl();
+  globalThis.document.elementFromPoint = () => el.child;
+  assert.equal(actionabilityInPage(el).reason, null);
+  assert.match(actionabilityInPage(fakeEl({ topNode: { tagName: "DIV", id: "", className: "pane x" } })).reason, /<div\.pane\.x> .*covers/);
+  assert.match(actionabilityInPage(fakeEl({ connected: false })).reason, /detached/);
+  assert.match(actionabilityInPage(fakeEl({ disabled: true })).reason, /disabled/);
+  assert.match(actionabilityInPage(fakeEl({ visibility: "hidden" })).reason, /not visible/);
+  assert.match(actionabilityInPage(fakeEl({ rect: { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0, x: 0, y: 0 } })).reason, /not visible/);
+});
+
+test("actionability scrolls an off-screen element into view", () => {
+  const el = fakeEl({ rect: { left: 10, top: 900, right: 110, bottom: 940, width: 100, height: 40, x: 10, y: 900 } });
+  actionabilityInPage(el);
+  assert.ok(el.scrolled);
+});
+
+test("actionability needs two consecutive equal rects", () => {
+  const a = { reason: null, rect: [10, 10, 100, 40] };
+  let st = actionabilityStep(null, a);
+  assert.equal(st.ready, false);
+  st = actionabilityStep(st.prev, { reason: null, rect: [10, 30, 100, 40] }); // moved
+  assert.equal(st.ready, false);
+  st = actionabilityStep(st.prev, { reason: null, rect: [10.2, 30, 100, 40] });
+  assert.equal(st.ready, true);
+  assert.deepEqual(actionabilityStep([1, 1, 1, 1], { reason: "covered" }), { ready: false, prev: null });
+  assert.ok(!rectsEqual(null, [1, 1, 1, 1]));
 });

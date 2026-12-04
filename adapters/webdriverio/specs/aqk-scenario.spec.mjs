@@ -11,18 +11,30 @@ import {
   IMPACT_TO_SEVERITY,
   NOT_FEASIBLE,
   UNSUPPORTED_ACTION,
+  actionabilityInPage,
+  actionabilityStep,
   assertionResult,
   countMatches,
+  elementId,
+  elementRef,
   evaluatePersisted,
+  formatDuration,
   findAllInPage,
   firstLine,
   hostAllowed,
   installErrorHook,
+  isAbortError,
+  isSessionDead,
+  isStaleError,
   normalizeExpect,
   parseAllowedHosts,
+  parseSessionTimeout,
   parseSize,
+  pollDelay,
   prepareScenario,
+  remainingNotChecked,
   restartApp,
+  selectInPage,
   stepId,
   stepResult,
   textMatches,
@@ -56,10 +68,37 @@ function writeEvidence(name, content) {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function poll(deadline, check) {
-  for (;;) {
+  for (let n = 0; ; n++) {
     const r = await check();
     if (r.done || Date.now() > deadline) return r;
-    await sleep(100);
+    await sleep(pollDelay(n));
+  }
+}
+
+// Elements are handled as W3C element ids and driven with raw protocol commands. WebdriverIO's
+// `$(ref)` / `el.click()` path costs 5-70 s per call against the embedded Tauri driver, the raw
+// commands 5-100 ms. Clicks go through pointer actions: the driver's own element click takes
+// ~5 s whenever the click changes the DOM, pointer actions ~20 ms (see docs/guides/automated-runs.md).
+const TIMEOUT_MS = parseSessionTimeout(process.env.AQK_SESSION_TIMEOUT_MS);
+
+/** Element gone between locate and use (the app re-rendered): `fallback` instead of an error. */
+async function unlessStale(fn, fallback) {
+  try {
+    return await fn();
+  } catch (e) {
+    if (isStaleError(e)) return fallback;
+    throw e;
+  }
+}
+
+/** `browser.execute` with one retry when the embedded driver aborts the command. */
+async function exec(fn, ...args) {
+  try {
+    return await browser.execute(fn, ...args);
+  } catch (e) {
+    if (!isAbortError(e)) throw e;
+    await sleep(200);
+    return await browser.execute(fn, ...args);
   }
 }
 
@@ -67,8 +106,22 @@ async function poll(deadline, check) {
 
 async function locateAll(target) {
   if (target == null) throw new Error("target required");
-  const paths = await browser.execute(findAllInPage, target);
-  return Promise.all((paths || []).map((p) => $(p)));
+  const paths = (await exec(findAllInPage, target)) || [];
+  const ids = [];
+  for (const p of paths) {
+    if (typeof p === "string") {
+      try {
+        const id = elementId(await browser.findElement("css selector", p));
+        if (id) ids.push(id);
+      } catch {
+        // element disappeared between execute and findElement
+      }
+    } else {
+      const id = elementId(p);
+      if (id) ids.push(id);
+    }
+  }
+  return ids;
 }
 
 async function locate(target, timeout = 5000) {
@@ -108,7 +161,7 @@ async function evaluate(cond) {
         const want = type === "visible";
         const r = await poll(Date.now() + timeout, async () => {
           const els = await locateAll(cond.target);
-          const shown = els.length > 0 && (await els[0].isDisplayed());
+          const shown = els.length > 0 && (await unlessStale(() => browser.isElementDisplayed(els[0]), false));
           return { done: shown === want };
         });
         return r.done ? pass(want ? "Target is visible." : "Target is hidden or absent.") : fail(want ? "Target is not visible." : "Target is still visible.");
@@ -119,7 +172,7 @@ async function evaluate(cond) {
         const want = String(v);
         const r = await poll(Date.now() + timeout, async () => {
           const els = await locateAll(cond.target);
-          const got = els.length ? ((await els[0].getText()) ?? "").trim() : "";
+          const got = els.length ? ((await unlessStale(() => browser.getElementText(els[0]), "")) ?? "").trim() : "";
           return { done: els.length > 0 && textMatches(type, got, want), got };
         });
         const rel = type === "text_equals" ? "equal to" : "containing";
@@ -149,19 +202,19 @@ async function evaluate(cond) {
       case "enabled":
       case "disabled": {
         const el = await locate(cond.target, timeout);
-        const en = await el.isEnabled();
+        const en = await browser.isElementEnabled(el);
         return (type === "enabled") === en ? pass(`Target is ${type}.`) : fail(`Target is ${en ? "enabled" : "disabled"}.`);
       }
       case "attribute_equals": {
         if (!cond.attribute) return skip("No `attribute` given.");
         const el = await locate(cond.target, timeout);
-        const got = await el.getAttribute(cond.attribute);
+        const got = await browser.getElementAttribute(el, cond.attribute);
         return got === String(v)
           ? pass(`Attribute ${cond.attribute} equals "${v}".`)
           : fail(`Attribute ${cond.attribute} is ${got == null ? "absent" : `"${got}"`}, expected "${v}".`);
       }
       case "no_console_errors": {
-        const errs = (await browser.execute(() => window.__aqkErrors || [])) || [];
+        const errs = (await exec(() => window.__aqkErrors || [])) || [];
         return errs.length === 0
           ? pass("No console errors or uncaught exceptions observed since the error hook was installed (start of the session or last page load).")
           : fail(`${errs.length} console error(s): ${errs.slice(0, 3).join(" | ").slice(0, 300)}`);
@@ -172,7 +225,7 @@ async function evaluate(cond) {
         // Only captures; `aqk` compares against .aqk/baselines/ after the run. The webview
         // viewport (not the full scroll height) is captured: WebDriver has no full-page shot.
         const p = evidencePath(visualEvidenceName(cond.id));
-        if (cond.target) await (await locate(cond.target, timeout)).saveScreenshot(p.abs);
+        if (cond.target) writeFileSync(p.abs, Buffer.from(await browser.takeElementScreenshot(await locate(cond.target, timeout)), "base64"));
         else await browser.saveScreenshot(p.abs);
         return { outcome: "not_checked", note: "pending baseline comparison", evidence: [p.rel] };
       }
@@ -180,8 +233,13 @@ async function evaluate(cond) {
         return skip(NOT_FEASIBLE[type] || `Unsupported type "${type}".`);
     }
   } catch (e) {
+    if (isSessionDead(e)) return { outcome: "not_checked", note: `session ended: ${describeDead(e)}`, dead: true };
     return fail(`Could not evaluate: ${firstLine(e)}`);
   }
+}
+
+function describeDead(e) {
+  return isAbortError(e) ? `the WebDriver aborted a command (${firstLine(e)})` : firstLine(e);
 }
 
 async function runAxe() {
@@ -191,7 +249,7 @@ async function runAxe() {
   } catch {
     return { outcome: "not_checked", note: "axe-core is not installed (run `npm install` in adapters/webdriverio)." };
   }
-  await browser.execute(axe.source);
+  await exec(axe.source);
   const res = await browser.executeAsync((tags, done) => {
     window.axe
       .run(document, { runOnly: { type: "tag", values: tags } })
@@ -217,6 +275,48 @@ async function runAxe() {
 
 // ---- steps ---------------------------------------------------------------------------------
 
+/**
+ * Playwright-style actionability before a pointer action: visible, enabled, rect unchanged across
+ * two consecutive probes (not animating or re-rendering) and receiving events at its click point.
+ * Short polls with early exit, bounded; fails naming the condition that never held.
+ */
+async function waitActionable(el, timeout = 2000) {
+  const deadline = Date.now() + timeout;
+  let prev = null;
+  let cur;
+  for (let n = 0; ; n++) {
+    cur = await exec(actionabilityInPage, elementRef(el));
+    const st = actionabilityStep(prev, cur);
+    if (st.ready) return;
+    prev = st.prev;
+    if (Date.now() > deadline) break;
+    await sleep(pollDelay(n));
+  }
+  throw new Error(`Element is not actionable after ${timeout} ms: ${cur.reason || "its position keeps changing"}`);
+}
+
+/** Pointer actions on an element: `clicks` presses of `button` (null: only move over it). */
+async function pointerClicks(el, button, clicks) {
+  await waitActionable(el);
+  const actions = [{ type: "pointerMove", origin: elementRef(el), x: 0, y: 0 }];
+  for (let k = 0; k < clicks; k++) actions.push({ type: "pointerDown", button }, { type: "pointerUp", button });
+  await browser.performActions([{ type: "pointer", id: "mouse", parameters: { pointerType: "mouse" }, actions }]);
+  await browser.releaseActions();
+}
+
+/**
+ * Selects options of a native <select>. The embedded driver's option click leaves select.value
+ * unchanged, so the result is verified and, if needed, applied in the page with input/change events.
+ */
+async function selectOptions(el, wanted) {
+  const check = (mutate) => exec(selectInPage, elementRef(el), wanted, mutate);
+  let r = await check(false);
+  if (r.missing.length) throw new Error(`select: no option ${r.missing.map((m) => `"${m}"`).join(", ")}`);
+  if (r.applied) return;
+  r = await check(true);
+  if (!r.applied) throw new Error(`select had no effect: selected value is "${r.values.join(", ")}", expected ${wanted.map((w) => `"${w}"`).join(", ")}`);
+}
+
 async function runStep(step, i) {
   const t = step.target;
   const v = step.value;
@@ -229,39 +329,38 @@ async function runStep(step, i) {
         throw new Error(`Navigation to ${href} blocked: host is neither local nor listed in testing.allowed_hosts.`);
       }
       await browser.url(href);
-      await browser.execute(installErrorHook);
+      await exec(installErrorHook);
       return;
     }
     case "open_navigation": // in a desktop webview a navigation entry is a link or a button
-    case "click": return void (await (await locate(t)).click());
-    case "double_click": return void (await (await locate(t)).doubleClick());
-    case "right_click": return void (await (await locate(t)).click({ button: "right" }));
-    case "fill": return void (await (await locate(t)).setValue(String(v ?? "")));
-    case "clear": return void (await (await locate(t)).clearValue());
-    case "select": {
+    case "click": return void (await pointerClicks(await locate(t), 0, 1));
+    case "double_click": return void (await pointerClicks(await locate(t), 0, 2));
+    case "right_click": return void (await pointerClicks(await locate(t), 2, 1));
+    case "fill": {
       const el = await locate(t);
-      for (const o of Array.isArray(v) ? v : [v]) {
-        try {
-          await el.selectByAttribute("value", String(o));
-        } catch {
-          await el.selectByVisibleText(String(o));
-        }
-      }
-      return;
+      await browser.elementClear(el);
+      return void (await browser.elementSendKeys(el, String(v ?? "")));
     }
+    case "clear": return void (await browser.elementClear(await locate(t)));
+    case "select": return void (await selectOptions(await locate(t), (Array.isArray(v) ? v : [v]).map(String)));
     case "check":
     case "uncheck": {
       const el = await locate(t);
-      if ((await el.isSelected()) !== (step.action === "check")) await el.click();
+      const want = step.action === "check";
+      if ((await browser.isElementSelected(el)) === want) return;
+      await pointerClicks(el, 0, 1);
+      if ((await browser.isElementSelected(el)) === want) return;
+      await exec((e) => e.click(), elementRef(el)); // the driver click did not toggle it
+      if ((await browser.isElementSelected(el)) !== want) throw new Error(`${step.action} had no effect: the element is still ${want ? "unchecked" : "checked"}`);
       return;
     }
     case "press":
-      if (t != null) await (await locate(t)).click();
+      if (t != null) await pointerClicks(await locate(t), 0, 1);
       return void (await browser.keys(String(v)));
-    case "hover": return void (await (await locate(t)).moveTo());
+    case "hover": return void (await pointerClicks(await locate(t), null, 0));
     case "scroll":
-      if (t != null) return void (await (await locate(t)).scrollIntoView());
-      return void (await browser.execute((dy) => window.scrollBy(0, dy), typeof v === "number" ? v : 400));
+      if (t != null) return void (await exec((e) => e.scrollIntoView({ block: "center" }), elementRef(await locate(t))));
+      return void (await exec((dy) => window.scrollBy(0, dy), typeof v === "number" ? v : 400));
     case "wait":
       if (typeof v === "number") return void (await sleep(v));
       if (step.expect) return; // the expectation does the waiting
@@ -302,40 +401,67 @@ let aborted = null;
 let notPerformed = null;
 const restartState = { child: null }; // app process respawned by restart_app, stopped in after()
 let restarted = false; // a restart_app step was confirmed: persisted_after_restart can be evaluated
+let ended = null; // reason once the session is gone or the time is up; nothing is recorded after
+
+function record(r) {
+  if (!ended) results.push(r);
+}
 
 async function execStep(step, i) {
-  if (aborted) return void results.push(stepResult(scenario, i, "not_checked", `Skipped: step ${aborted} failed.`));
+  if (ended) return;
+  const t0 = Date.now();
+  try {
+    return await execStepInner(step, i);
+  } finally {
+    if (process.env.AQK_WDIO_TIMING === "1") console.error(`[aqk-wdio] ${stepId(i)} ${step.action}: ${Date.now() - t0} ms`);
+  }
+}
+
+async function execStepInner(step, i) {
+  if (aborted) return void record(stepResult(scenario, i, "not_checked", `Skipped: step ${aborted} failed.`));
   if (notPerformed) {
-    return void results.push(stepResult(scenario, i, "not_checked", `Skipped: step ${notPerformed} was not performed, so the app is not in the state this step expects.`));
+    return void record(stepResult(scenario, i, "not_checked", `Skipped: step ${notPerformed} was not performed, so the app is not in the state this step expects.`));
   }
   let evidence = [];
   try {
     const r = await runStep(step, i);
     if (r && r.unsupported) {
       notPerformed = i + 1;
-      return void results.push(stepResult(scenario, i, "not_checked", r.note || UNSUPPORTED_ACTION[step.action] || `Action "${step.action}" is not supported by the WebdriverIO adapter.`));
+      return void record(stepResult(scenario, i, "not_checked", r.note || UNSUPPORTED_ACTION[step.action] || `Action "${step.action}" is not supported by the WebdriverIO adapter.`));
     }
     if (r && r.evidence) evidence = r.evidence;
   } catch (e) {
+    if (isSessionDead(e)) {
+      ended = `session ended: ${describeDead(e)}`;
+      return;
+    }
     aborted = i + 1;
-    return void results.push(stepResult(scenario, i, "failed", `Action failed: ${firstLine(e)}`));
+    return void record(stepResult(scenario, i, "failed", `Action failed: ${firstLine(e)}`));
   }
   const exp = normalizeExpect(step.expect);
-  if (!exp) return void results.push(stepResult(scenario, i, "passed", "Action executed.", evidence));
+  if (!exp) return void record(stepResult(scenario, i, "passed", "Action executed.", evidence));
   const ev = await evaluate(exp);
+  if (ev.dead) {
+    ended = ev.note;
+    return;
+  }
   if (ev.outcome === "failed") {
     aborted = i + 1;
-    results.push(stepResult(scenario, i, "failed", `Action executed; expectation failed: ${ev.note}`, evidence));
+    record(stepResult(scenario, i, "failed", `Action executed; expectation failed: ${ev.note}`, evidence));
   } else if (ev.outcome === "passed") {
-    results.push(stepResult(scenario, i, "passed", `Action executed; expectation met: ${ev.note}`, [...evidence, ...(ev.evidence || [])]));
+    record(stepResult(scenario, i, "passed", `Action executed; expectation met: ${ev.note}`, [...evidence, ...(ev.evidence || [])]));
   } else {
-    results.push(stepResult(scenario, i, "not_checked", `Action executed; expectation not evaluated: ${ev.note}`, evidence));
+    record(stepResult(scenario, i, "not_checked", `Action executed; expectation not evaluated: ${ev.note}`, evidence));
   }
 }
 
-function persist() {
+// Whatever was not done when the session ended or mocha timed out is `not_checked` with the reason.
+function persist(reason) {
+  if (!ended && results.length < steps.length + assertions.length) ended = reason;
+  if (ended) results.push(...remainingNotChecked(scenario, results.length, ended));
   writeFileSync(process.env.AQK_RESULTS_FILE, JSON.stringify(results, null, 2));
 }
+let persisted = false;
 
 // The service only knows the original app PID, so the respawned process is stopped here.
 process.on("exit", () => {
@@ -352,27 +478,44 @@ describe("AQK scenario", () => {
     if (!r.ok) console.error(`AQK: ${r.note}`);
   });
 
-  it(`runs ${scenario.id || "scenario"}`, async () => {
-    await browser.execute(installErrorHook);
-    for (let i = 0; i < steps.length; i++) await execStep(steps[i], i);
-
-    for (let i = 0; i < assertions.length; i++) {
-      const a = assertions[i];
-      if (typeof a === "string") {
-        results.push(assertionResult(scenario, a, i, "not_checked", "Assertion has no `type`; nothing machine-evaluable."));
-        continue;
-      }
-      if (aborted && a.type !== "no_console_errors") {
-        results.push(assertionResult(scenario, a, i, "not_checked", `Not evaluated: step ${aborted} failed, app state is not the one the scenario describes.`));
-        continue;
-      }
-      if (notPerformed && a.type !== "no_console_errors") {
-        results.push(assertionResult(scenario, a, i, "not_checked", `Not evaluated: step ${notPerformed} could not be performed here, app state is not the one the scenario describes.`));
-        continue;
-      }
-      const ev = await evaluate(a);
-      results.push(assertionResult(scenario, a, i, ev.outcome, ev.note, ev.evidence || []));
+  afterEach(() => {
+    // Reached without the test body finishing: mocha's timeout fired (the body may still run).
+    if (!persisted) {
+      persisted = true;
+      persist(`session ended: timeout after ${formatDuration(TIMEOUT_MS)} (AQK_SESSION_TIMEOUT_MS)`);
     }
-    persist();
+  });
+
+  it(`runs ${scenario.id || "scenario"}`, async () => {
+    try {
+      await exec(installErrorHook);
+      for (let i = 0; i < steps.length; i++) await execStep(steps[i], i);
+
+      for (let i = 0; i < assertions.length && !ended; i++) {
+        const a = assertions[i];
+        if (typeof a === "string") {
+          record(assertionResult(scenario, a, i, "not_checked", "Assertion has no `type`; nothing machine-evaluable."));
+          continue;
+        }
+        if (aborted && a.type !== "no_console_errors") {
+          record(assertionResult(scenario, a, i, "not_checked", `Not evaluated: step ${aborted} failed, app state is not the one the scenario describes.`));
+          continue;
+        }
+        if (notPerformed && a.type !== "no_console_errors") {
+          record(assertionResult(scenario, a, i, "not_checked", `Not evaluated: step ${notPerformed} could not be performed here, app state is not the one the scenario describes.`));
+          continue;
+        }
+        const ev = await evaluate(a);
+        if (ev.dead) ended = ev.note;
+        else record(assertionResult(scenario, a, i, ev.outcome, ev.note, ev.evidence || []));
+      }
+    } catch (e) {
+      ended = ended || `session ended: ${describeDead(e)}`;
+    } finally {
+      if (!persisted) {
+        persisted = true;
+        persist("session ended before this check ran");
+      }
+    }
   });
 });
