@@ -62,7 +62,7 @@ jobs:
       - name: Assert the gate blocked
         env:
           GATE_OUTCOME: ${{ steps.gate.outcome }}
-          GATE_VERDICT: ${{ steps.gate.outputs.verdict }}
+          GATE_VERDICT: ${{ env.AQK_GATE_VERDICT }}
         run: |
           if [ "$GATE_OUTCOME" != "failure" ] || [ "$GATE_VERDICT" != "BLOCKED" ]; then
             echo "::error::Expected the gate to fail with verdict BLOCKED, got outcome '${GATE_OUTCOME}' and verdict '${GATE_VERDICT}'."

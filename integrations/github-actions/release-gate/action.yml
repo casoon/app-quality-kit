@@ -26,7 +26,7 @@ inputs:
 
 outputs:
   verdict:
-    description: "Gate status printed by `aqk release check`: READY, BLOCKED or INCOMPLETE. Empty when the gate did not run (for example, aqk could not be installed or no run was found)."
+    description: "Gate status printed by `aqk release check`: READY, BLOCKED or INCOMPLETE. Empty when the gate did not run (for example, aqk could not be installed or no run was found). Set only when the action succeeds; the verdict is also exported as AQK_GATE_VERDICT for later steps."
     value: ${{ steps.gate.outputs.verdict }}
 
 runs:
@@ -103,6 +103,8 @@ runs:
         status=${PIPESTATUS[0]}
         verdict="$(sed -n 's/^Release Gate \[\([A-Z_]*\)\].*/\1/p' "$out" | head -n 1)"
         echo "verdict=${verdict}" >> "$GITHUB_OUTPUT"
+        # Composite outputs are not passed on when the action fails; the env variable is.
+        echo "AQK_GATE_VERDICT=${verdict}" >> "$GITHUB_ENV"
 
         {
           echo "### AQK release gate"
