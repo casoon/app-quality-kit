@@ -6,6 +6,10 @@ schemas and CLI behaviour.
 
 ## [Unreleased]
 
+### Added
+
+- **Skills:** eval cases for `aqk-edge-case-testing`, `aqk-data-integrity-testing`, `aqk-performance-review`, `aqk-first-time-user-testing`, `aqk-exploratory-testing`, `aqk-regression-testing` and `aqk-release-validation`; the defect fixture gained two edge-case and two performance defects and a `release-candidate` fixture. Details: [Agent skills](https://casoon.github.io/app-quality-kit/docs/guides/agent-skills/#evals).
+
 ## [0.4.0] - 2026-12-04
 
 ### Breaking

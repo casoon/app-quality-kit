@@ -1,0 +1,14 @@
+description: Regression run of the failing fixture scenario (failing assertions are findings, run metadata)
+target: adapters/playwright/fixtures/scenario-failing.json
+mode: agent
+expected_checks:
+  - reg-01
+  - reg-02
+  - reg-05
+expected_findings:
+  - category: functional
+    severity: [major, critical]
+    keywords_any: ["wrong-heading", "heading", "nope", "text_equals", "assertion"]
+  - category: accessibility
+    severity: [major, critical, minor]
+    keywords_any: ["alt", "image", "a11y", "axe"]

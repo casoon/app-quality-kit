@@ -1,0 +1,31 @@
+{
+  "run_id": "20261101-120000-release",
+  "project": "contacts-app",
+  "started_at": "2026-11-01T12:00:00Z",
+  "mode": "automated",
+  "git_commit": "2222222222222222222222222222222222222222",
+  "checks": [
+    { "id": "reg-02", "category": "functional", "title": "Scenario assertions", "outcome": "passed", "evidence": ["scenario smoke-check: 4 of 4 assertions passed"] },
+    { "id": "usab-02", "category": "usability", "title": "Feedback after save", "outcome": "not_checked", "reason": "out_of_scope" }
+  ],
+  "findings": [
+    {
+      "id": "AQK-0001", "category": "data_integrity", "severity": "critical", "status": "open",
+      "title": "Edited contact is lost after restart",
+      "expected": "The edited name persists", "observed": "The old name is shown after restart",
+      "reproducible": true
+    },
+    {
+      "id": "AQK-0002", "category": "functional", "severity": "major", "status": "confirmed",
+      "title": "Search ignores the second word",
+      "expected": "Both words filter the list", "observed": "Only the first word filters",
+      "reproducible": true
+    },
+    {
+      "id": "AQK-0003", "category": "visual", "severity": "minor", "status": "retested_pass",
+      "title": "Button label clipped",
+      "expected": "Full label visible", "observed": "Label was clipped",
+      "reproducible": true
+    }
+  ]
+}
