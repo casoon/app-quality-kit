@@ -20,13 +20,22 @@ Web UI only (the recording comes from the Playwright adapter).
 
 ## HyperFrames CLI
 
-Not bundled and never installed by AQK. `render-tutorial.mjs` uses `hyperframes` from `PATH`, or
-the command in `AQK_HYPERFRAMES_CMD` (for example `npx hyperframes`, which downloads the CLI;
-only set it if you accept that; the value is split on whitespace). The CLI is probed with
-`--version`, then called as `hyperframes check --json` and
+Not bundled and never installed by AQK. Verified with **HyperFrames 0.10.15** (pinned in
+`package.json`). Install it locally, in this directory only:
+
+```sh
+cd adapters/hyperframes && npm install
+```
+
+`render-tutorial.mjs` takes the CLI from `AQK_HYPERFRAMES_CMD` (used alone when set; the value
+is split on whitespace), else `hyperframes` on `PATH`, else the copy from `npm install` in this
+directory. It probes `--version`, then runs `hyperframes check --json` and
 `hyperframes render --quality delivery -o <file>` inside `<bundle-dir>/hyperframes/`.
 
-Prerequisites: Node.js 22+, FFmpeg, and a HyperFrames CLI that supports those two commands.
+Prerequisites: Node.js 22.19+ (the CLI's `engines`), FFmpeg/FFprobe on `PATH`, and network
+access: the composition loads a pinned GSAP (`gsap@3.12.5`) from jsDelivr, because HyperFrames
+does not bundle it, and the CLI fetches its Chrome on first use and font files on demand. TTS
+and music (`doctor` warnings) are not needed.
 
 ### Result and exit codes
 
@@ -42,18 +51,23 @@ recorded video, wrong arguments) prints one line on stderr instead and exits `1`
 
 ### Verification status
 
-- Verified (unit tests, `node --test adapters/hyperframes/render-tutorial.test.mjs`): composition
-  generation from a hand-made trace, input validation, exit codes and status mapping, using a
-  test double in place of the CLI.
-- **Not verified:** a render with a real HyperFrames CLI. The CLI was not installed where this
-  adapter was last reviewed (it was neither on `PATH` nor installed for `npx`), so no composition
-  was run through `hyperframes check` or `hyperframes render`, and no HyperFrames version is
-  recorded as compatible. Likely points to fix on the first real run are lint findings about the
-  generated composition (for example tweens on `.clip` elements). Also open: a Playwright run
-  recorded with `--record` against a real app as the input.
-- Once verified, record here the HyperFrames version, the Playwright adapter run and the result
-  of `check` and `render`. Edit the generated project with the HyperFrames preview before
-  delivering.
+Verified on macOS (arm64), Node 24, HyperFrames 0.10.15:
+
+- Input: a real run of a 3-step scenario on `fixtures/index.html`
+  (`aqk scenario run <id> --automated --driver playwright --record`, then `aqk video create <id>`).
+- `hyperframes check --json`: lint, runtime, layout and contrast report no findings. The first
+  run failed with `missing_gsap_script`, fixed by the GSAP script tag in the composition;
+  tweens on `.clip` elements did not trigger findings.
+- `hyperframes render --quality delivery`: `tutorial.mp4`, H.264, 1280x720, 30 fps, 2.9 s,
+  about 89 kB. Decoded frames show the recording with the step caption and the click/focus
+  marker at each step.
+- Not verified: other HyperFrames versions, Linux/Windows, longer or larger recordings, and
+  runs against apps other than the static fixture. The focus frame follows the trace's element
+  box, so for a `label` target it can mark the label instead of the input.
+- Unit tests: `node --test adapters/hyperframes/render-tutorial.test.mjs` (composition, input
+  validation, exit codes, CLI discovery; a test double stands in for the CLI).
+
+Edit the generated project with the HyperFrames preview before delivering.
 
 ## Rules
 

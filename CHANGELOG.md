@@ -16,7 +16,7 @@ schemas and CLI behaviour.
 
 ### Changed
 
-- **Videos:** `render-tutorial.mjs` validates the trace and bundle first and exits non-zero unless a video was rendered (`2` when HyperFrames is not available); rendering with a real HyperFrames CLI is still unverified. Details: [Tutorial videos](https://casoon.github.io/app-quality-kit/docs/guides/tutorial-videos/#composition-with-hyperframes).
+- **Videos:** `render-tutorial.mjs` validates the trace and bundle first and exits non-zero unless a video was rendered (`2` when HyperFrames is not available); rendering is verified with HyperFrames 0.10.15 (`npm install` in `adapters/hyperframes`), and the composition now loads GSAP. Details: [Tutorial videos](https://casoon.github.io/app-quality-kit/docs/guides/tutorial-videos/#composition-with-hyperframes).
 - **Contributors:** the `release-gate-smoke` workflow runs the release-gate action against a `READY` and a `BLOCKED` fixture run and checks the `verdict` of each. Details: [Release gate action](https://github.com/casoon/app-quality-kit/tree/main/integrations/github-actions/release-gate).
 
 ## [0.4.0] - 2026-12-04

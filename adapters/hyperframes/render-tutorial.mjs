@@ -11,8 +11,9 @@
  *
  * The composition is always written (plain files, no tool needed). Rendering needs the
  * HyperFrames CLI; without it the result says `not_available` and no video is produced.
- * Nothing is installed or downloaded: the CLI is taken from PATH, or from AQK_HYPERFRAMES_CMD
- * (for example "npx hyperframes" if you accept that npx fetches it).
+ * Nothing is installed or downloaded by this script: the CLI is taken from AQK_HYPERFRAMES_CMD,
+ * else from PATH, else from `npm install` in this directory (see README). The composition loads
+ * GSAP from a CDN, so rendering needs network access.
  *
  * Prints one JSON object on stdout: {status, ...}. Exit codes: 0 only for `rendered`;
  * 1 for bad input, `check_failed` and `render_failed`; 2 for `not_available` (no CLI, nothing
@@ -20,12 +21,14 @@
  */
 import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const CLICK_ACTIONS = new Set(["click", "double_click", "right_click", "check", "uncheck", "select"]);
 const FOCUS_ACTIONS = new Set(["fill", "clear", "press", "hover", "upload"]);
 const MARKER_MS = 1000;
+// HyperFrames does not bundle GSAP; the composition must load it (lint `missing_gsap_script`).
+const GSAP_URL = "https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js";
 
 const esc = (s) =>
   String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -100,6 +103,7 @@ export function buildComposition(trace, videoFile) {
 ${markers.join("\n")}
 ${captions.join("\n")}
   </div>
+  <script src="${GSAP_URL}"></script>
   <script>
     const tl = gsap.timeline({ paused: true });
     ${tweens.join("\n    ")}
@@ -148,13 +152,22 @@ export function validateTrace(trace) {
   });
 }
 
-/** The HyperFrames CLI command as [cmd, ...args], or null when it is not available. */
-export function findCli(env = process.env) {
+const LOCAL_BIN = join(dirname(fileURLToPath(import.meta.url)), "node_modules", ".bin", "hyperframes");
+
+/**
+ * The HyperFrames CLI command as [cmd, ...args], or null when it is not available. Order:
+ * AQK_HYPERFRAMES_CMD (alone, when set), `hyperframes` on PATH, the copy installed by
+ * `npm install` in this directory. Exported for tests.
+ */
+export function findCli(env = process.env, localBin = LOCAL_BIN) {
   const override = env.AQK_HYPERFRAMES_CMD;
-  const candidate = override ? override.split(/\s+/).filter(Boolean) : ["hyperframes"];
-  if (candidate.length === 0) return null;
-  const probe = spawnSync(candidate[0], [...candidate.slice(1), "--version"], { encoding: "utf8", timeout: 120_000, env });
-  return probe.error || probe.status !== 0 ? null : candidate;
+  const candidates = override ? [override.split(/\s+/).filter(Boolean)] : [["hyperframes"], ...(existsSync(localBin) ? [[localBin]] : [])];
+  for (const candidate of candidates) {
+    if (candidate.length === 0) continue;
+    const probe = spawnSync(candidate[0], [...candidate.slice(1), "--version"], { encoding: "utf8", timeout: 120_000, env });
+    if (!probe.error && probe.status === 0) return candidate;
+  }
+  return null;
 }
 
 const tail = (r, n = 2000) => `${r.error ? `${r.error.message}\n` : ""}${r.stderr || r.stdout || ""}`.slice(-n);
