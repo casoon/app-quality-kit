@@ -103,7 +103,9 @@ runs:
         status=${PIPESTATUS[0]}
         verdict="$(sed -n 's/^Release Gate \[\([A-Z_]*\)\].*/\1/p' "$out" | head -n 1)"
         echo "verdict=${verdict}" >> "$GITHUB_OUTPUT"
-        # Composite outputs are not passed on when the action fails; the env variable is.
+        echo "status=${status}" >> "$GITHUB_OUTPUT"
+        # This step always succeeds so GitHub applies the output and env files; a failing step
+        # drops them. The next step fails the action unless the gate is READY.
         echo "AQK_GATE_VERDICT=${verdict}" >> "$GITHUB_ENV"
 
         {
@@ -113,4 +115,9 @@ runs:
           cat "$out"
           echo '```'
         } >> "$GITHUB_STEP_SUMMARY"
-        exit "$status"
+
+    - name: Fail unless the gate is READY
+      shell: bash
+      env:
+        AQK_GATE_STATUS: ${{ steps.gate.outputs.status }}
+      run: exit "${AQK_GATE_STATUS:-1}"
