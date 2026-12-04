@@ -21,6 +21,11 @@ Live execution is the default. Setup once:
 cd adapters/playwright && npm install && npx playwright install chromium
 ```
 
+Without a checkout (standalone `aqk` binary, no `AQK_HOME`) the adapters are extracted from the
+binary to the cache directory. Run `aqk doctor` in the project: it reports where the adapters
+resolve from (kit directory or embedded copy) and the exact directory to run `npm install` in
+instead of `adapters/playwright`. See [Installation](../../getting-started/installation/#kit-directory-and-adapters).
+
 Start your dev server and set `application.url` in `.aqk/project.yaml` (e.g. `http://localhost:1420`);
 the adapter opens it in Chromium and does not start the server itself. If the URL is not reachable,
 every check is `not_checked`.
@@ -178,7 +183,8 @@ evidence, `failed` when the value is missing.
      binary: src-tauri/target/debug/my-app
    ```
 
-4. Install the adapter once: `cd adapters/webdriverio && npm install`, then
+4. Install the adapter once: `cd adapters/webdriverio && npm install` (with the standalone binary, in
+   the adapter directory `aqk doctor` prints), then
    `aqk scenario run <id> --automated --driver webdriverio`.
 
 The bridge opens the app to remote control, so it must exist only in debug/test builds. `aqk doctor`
