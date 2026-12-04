@@ -123,7 +123,7 @@ pub(crate) enum EvalAction {
     List,
     /// Grade a run.json against a case (exit code 1 if a grader fails)
     Grade {
-        /// Case as <skill>/<case>, e.g. accessibility-audit/defects-page
+        /// Case as `<skill>/<case>`, e.g. `accessibility-audit/defects-page`
         case: String,
         /// run.json the agent produced
         run_json: std::path::PathBuf,
