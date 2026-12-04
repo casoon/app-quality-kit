@@ -174,7 +174,8 @@ pub fn run_automated_scenario_recorded(
 
     let _reset_note = run_fixture_reset(project_root, project)?;
 
-    let adapter_dir = kit_root.join("adapters").join(driver.as_str());
+    let (adapter_dir, adapter_source) =
+        crate::kit::resolve_adapter_dir(Some(kit_root), driver.as_str())?;
     let runner_script = adapter_dir.join("run-scenario.mjs");
     if !runner_script.is_file() {
         checks.push(CheckResult {
@@ -197,6 +198,14 @@ pub fn run_automated_scenario_recorded(
             .iter()
             .fold(adapter_dir.join("node_modules"), |p, part| p.join(part))
             .is_dir();
+        if !deps_installed && !dry_run {
+            eprintln!(
+                "aqk: {} dependencies are not installed ({}); every check will be not_checked. Run `npm install` in {} (see `aqk doctor`).",
+                driver.as_str(),
+                adapter_source.describe(),
+                adapter_dir.display()
+            );
+        }
         let mut cmd = Command::new("node");
         cmd.arg(&runner_script)
             .env("AQK_SCENARIO_JSON", scenario_json)

@@ -6,6 +6,10 @@ schemas and CLI behaviour.
 
 ## [Unreleased]
 
+### Added
+
+- **Adapters:** the Playwright and WebdriverIO adapter scripts are embedded in the `aqk` binary and extracted to the cache directory, so `aqk scenario run --automated` works without a checkout or `AQK_HOME`; `aqk doctor` reports where the adapters resolve from and which directory needs `npm install`. A kit directory (`AQK_HOME`) still takes precedence. Details: [Installation](https://casoon.github.io/app-quality-kit/docs/getting-started/installation/#kit-directory-and-adapters), [Automated runs](https://casoon.github.io/app-quality-kit/docs/guides/automated-runs/).
+
 ## [0.4.0] - 2026-12-04
 
 ### Breaking

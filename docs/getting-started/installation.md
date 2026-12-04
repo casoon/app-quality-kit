@@ -60,7 +60,7 @@ aqk install --agent claude   # .claude/skills/aqk-*
 aqk install --agent codex    # .agents/skills/aqk-*
 ```
 
-## Kit directory and what still needs the repository
+## Kit directory and adapters
 
 The embedded kit is written once to a cache directory (`$XDG_CACHE_HOME/aqk`, else
 `~/.cache/aqk`, on Windows `%LOCALAPPDATA%\aqk`) when a command needs files on disk.
@@ -75,9 +75,21 @@ Without `AQK_HOME`, `aqk` also looks for a directory with `skills/` and `schemas
 current directory and above the binary. Set `AQK_EMBEDDED_ONLY=1` to ignore all of these and use
 the embedded kit only.
 
-Not embedded: `adapters/` (Node code with its own `node_modules`). Automated scenario runs
-(`aqk scenario run --automated`) need a checkout of the
-repository, pointed to by `AQK_HOME`.
+The Playwright and WebdriverIO adapter scripts (`adapters/playwright/`, `adapters/webdriverio/`) are
+embedded too and extracted to the same cache directory, so `aqk scenario run --automated` works
+with the standalone binary. Their npm dependencies are not bundled: install them once in the
+extracted adapter directory, which `aqk doctor` prints (set the driver in `drivers` of
+`.aqk/project.yaml` first), for example:
+
+```sh
+cd ~/.cache/aqk/kit-<version>-<hash>/adapters/playwright
+npm install && npx playwright install chromium
+```
+
+With `AQK_HOME` (or a checkout above the current directory) the adapters come from that
+directory instead, and the dependencies are installed there (`cd $AQK_HOME/adapters/playwright`).
+The extracted directory is per aqk version; after an upgrade `aqk doctor` points to the new one.
+Until the dependencies are installed, automated runs record every check as `not_checked`.
 
 Check the setup in any project:
 
