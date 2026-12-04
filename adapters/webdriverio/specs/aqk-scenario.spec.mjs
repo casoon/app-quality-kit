@@ -65,8 +65,8 @@ async function poll(deadline, check) {
 
 async function locateAll(target) {
   if (target == null) throw new Error("target required");
-  const refs = await browser.execute(findAllInPage, target);
-  return Promise.all((refs || []).map((r) => (typeof r.click === "function" ? r : $(r))));
+  const paths = await browser.execute(findAllInPage, target);
+  return Promise.all((paths || []).map((p) => $(p)));
 }
 
 async function locate(target, timeout = 5000) {

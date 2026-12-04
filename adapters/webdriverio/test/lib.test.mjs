@@ -4,6 +4,7 @@ import {
   allNotChecked,
   countMatches,
   evaluatePersisted,
+  findAllInPage,
   hostAllowed,
   normalizeExpect,
   parseAllowedHosts,
@@ -165,4 +166,32 @@ test("persisted_after_restart: without a confirmed restart or target it is not_c
   const b = await evaluatePersisted({}, persistedDeps());
   assert.equal(b.outcome, "not_checked");
   assert.match(b.note, /No `target`/);
+});
+
+test("findAllInPage returns serializable CSS paths, never DOM nodes", () => {
+  // Minimal DOM: html > body > (button, button, span)
+  const mk = (tagName, parentElement, text = "") => ({ tagName, nodeType: 1, parentElement, children: [], textContent: text, childNodes: [], getAttribute: () => null });
+  const html = mk("HTML", null);
+  const body = mk("BODY", html);
+  html.children.push(body);
+  const b1 = mk("BUTTON", body, "Save");
+  const b2 = mk("BUTTON", body, "Cancel");
+  const span = mk("SPAN", body, "x");
+  body.children.push(b1, b2, span);
+  const nodes = { button: [b1, b2] };
+  const prev = globalThis.document;
+  globalThis.document = {
+    documentElement: html,
+    querySelectorAll: (sel) => (sel === "button" ? nodes.button : []),
+  };
+  try {
+    assert.deepEqual(findAllInPage({ selector: "button" }), [
+      "html > body:nth-of-type(1) > button:nth-of-type(1)",
+      "html > body:nth-of-type(1) > button:nth-of-type(2)",
+    ]);
+    assert.deepEqual(findAllInPage({ selector: "nope" }), []);
+    assert.deepEqual(findAllInPage(null), []);
+  } finally {
+    globalThis.document = prev;
+  }
 });
