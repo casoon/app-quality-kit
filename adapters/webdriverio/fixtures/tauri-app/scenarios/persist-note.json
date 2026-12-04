@@ -1,0 +1,16 @@
+{
+  "id": "persist-note",
+  "title": "Note survives an app restart",
+  "objective": "Save a note, restart the app, and find the note again.",
+  "category": "database",
+  "steps": [
+    { "action": "fill", "target": { "label": "Note" }, "value": "hello-restart" },
+    { "action": "click", "target": { "label": "Save" }, "expect": { "type": "text_equals", "target": { "test_id": "stored" }, "value": "hello-restart" } },
+    { "action": "screenshot" },
+    { "action": "restart_app" }
+  ],
+  "assertions": [
+    { "id": "note-persisted", "type": "persisted_after_restart", "target": { "test_id": "stored" }, "value": "hello-restart" },
+    { "id": "no-errors", "type": "no_console_errors" }
+  ]
+}
