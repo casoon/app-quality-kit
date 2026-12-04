@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AQK Notes Fixture</title>
+  </head>
+  <body>
+    <main>
+      <h1>AQK notes fixture</h1>
+      <label for="note">Note</label>
+      <input id="note" type="text" />
+      <button id="save" type="button">Save</button>
+      <p>Stored note: <span id="stored" data-testid="stored"></span></p>
+    </main>
+    <script>
+      const KEY = "aqk-note";
+      const stored = document.getElementById("stored");
+      stored.textContent = localStorage.getItem(KEY) ?? "";
+      document.getElementById("save").addEventListener("click", () => {
+        localStorage.setItem(KEY, document.getElementById("note").value);
+        stored.textContent = localStorage.getItem(KEY);
+      });
+    </script>
+  </body>
+</html>

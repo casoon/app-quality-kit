@@ -201,7 +201,8 @@ export function visualEvidenceName(id) {
 }
 
 /**
- * Page-side target resolver, executed in the webview via `browser.execute(findAllInPage, target)`.
+ * Page-side target resolver, executed in the webview via `browser.execute(findAllInPage, target)`;
+ * returns one unique CSS path per match.
  * Self-contained (it is serialized). Mirrors the Playwright locators: string = label, button,
  * link or exact text; object = test_id | selector | role(+label/text) | label | text.
  */
@@ -266,14 +267,31 @@ export function findAllInPage(target) {
     if (r.length) return r;
     return byText(s, true);
   };
-  if (target == null) return [];
-  if (typeof target === "string") return byLabelOrText(target);
-  if (target.test_id) return all(`[data-testid="${String(target.test_id).replace(/"/g, '\\"')}"]`);
-  if (target.selector) return all(target.selector);
-  if (target.role) return byRole(target.role, target.label || target.text);
-  if (target.label) return byLabelOrText(target.label);
-  if (target.text) return byText(target.text, false);
-  return [];
+  // The embedded WebDriver provider returns null for DOM elements handed back from a script, so the
+  // matches leave the page as unique CSS paths that the runner resolves with `$(path)`.
+  const cssPath = (el) => {
+    const parts = [];
+    for (let n = el; n && n.nodeType === 1; n = n.parentElement) {
+      if (n === document.documentElement) {
+        parts.unshift("html");
+        break;
+      }
+      const same = Array.from(n.parentElement.children).filter((c) => c.tagName === n.tagName);
+      parts.unshift(`${n.tagName.toLowerCase()}:nth-of-type(${same.indexOf(n) + 1})`);
+    }
+    return parts.join(" > ");
+  };
+  const find = () => {
+    if (target == null) return [];
+    if (typeof target === "string") return byLabelOrText(target);
+    if (target.test_id) return all(`[data-testid="${String(target.test_id).replace(/"/g, '\\"')}"]`);
+    if (target.selector) return all(target.selector);
+    if (target.role) return byRole(target.role, target.label || target.text);
+    if (target.label) return byLabelOrText(target.label);
+    if (target.text) return byText(target.text, false);
+    return [];
+  };
+  return find().map(cssPath);
 }
 
 /** Page-side hook collecting console errors and uncaught exceptions. */

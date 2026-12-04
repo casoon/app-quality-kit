@@ -133,16 +133,22 @@ The adapter launches your Tauri app and runs the same scenario semantics as the 
 secrets) through `@wdio/tauri-service` with the **embedded** WebDriver provider: a W3C server runs
 inside the app, so no external `tauri-driver` is needed, also on macOS.
 
-**Status: preview.** The runner is implemented and its pure parts are unit-tested (driver mocked),
-but it has not yet been run against a real Tauri v2 app, so the adapter stays labeled preview.
-`restart_app` and `persisted_after_restart` are implemented, but live verification against a real
-Tauri v2 app is still open. Anything it cannot do or cannot start is `not_checked`, never `passed`.
+**Status: preview.** Verified live against a real Tauri v2 debug app (fixture
+`adapters/webdriverio/fixtures/tauri-app/`; macOS 27.3 on Apple silicon, Tauri 2.11.6,
+`@wdio/tauri-service` 1.5.1 with `tauri-plugin-wdio` and `tauri-plugin-wdio-webdriver` 1.5.1,
+WebdriverIO 9.33.1): launching the app, `fill`, `click`, `screenshot`, step `expect`,
+`no_console_errors` and a schema-valid `run.json` with evidence. **Not verified, and the reason it
+stays preview:** `restart_app`. `@wdio/tauri-service` starts the embedded app once per run and
+offers no restart; `browser.reloadSession()` only opens a new WebDriver session on the same running
+process, so the in-memory marker survives and the step is reported `not_checked`, together with
+`persisted_after_restart`. Windows and Linux have not been run at all. Anything the adapter cannot do
+or cannot start is `not_checked`, never `passed`.
 
-`restart_app` ends the WebDriver session and starts a new one (`browser.reloadSession()`, which
-makes `@wdio/tauri-service` open the app again). The app data directory is not touched, so
-persistent storage stays. The restart only counts when an in-memory marker set in the page before
-it is gone afterwards; if the restart fails or cannot be confirmed, the step and everything after
-it are `not_checked` with the reason. `persisted_after_restart` then looks for its `target` (with
+`restart_app` sets an in-memory marker in the page, starts a new WebDriver session
+(`browser.reloadSession()`) and only counts as a restart when the marker is gone afterwards. With
+`@wdio/tauri-service` 1.5.1 it never is (see the status above), so the step and everything after it are
+`not_checked` with that reason; the check would start working if a service version relaunches the app
+on a new session. `persisted_after_restart` then looks for its `target` (with
 `value`: containing that text) in the restarted app and is `passed` only with a screenshot as
 evidence, `failed` when the value is missing.
 
@@ -170,12 +176,15 @@ evidence, `failed` when the value is missing.
        .plugin(tauri_plugin_wdio_webdriver::init());
    ```
 
-   `tauri-plugin-wdio` also needs the permission `wdio:allow-execute` in a capability file; see the
+   `tauri-plugin-wdio` also needs permissions (`wdio:default`, `wdio-webdriver:default`). They must not
+   sit in `capabilities/*.json`, which Tauri loads in every build and which fails when the plugins
+   are absent; grant them only for the e2e build, for example with `--config tauri.e2e.conf.json`
+   (inline capability), as the fixture does. See the
    [plugin setup of @wdio/tauri-service](https://github.com/webdriverio/desktop-mobile/blob/main/packages/tauri-service/docs/plugin-setup.md).
 3. Build a test binary and point the project at it (relative paths are relative to the project root):
 
    ```sh
-   cargo tauri build --debug --features e2e --no-bundle    # or: cargo build --features e2e
+   cargo tauri build --debug --features e2e --no-bundle --config tauri.e2e.conf.json
    ```
 
    ```yaml
@@ -210,4 +219,5 @@ full page; `--record` is not available.
 
 The adapters stay in TypeScript and JavaScript; they are not reimplemented in Rust. Their configuration
 is in `adapters/webdriverio/wdio.conf.ts` and `adapters/playwright/playwright.config.ts`. A static
-example page and scenarios used by the tests live in `adapters/playwright/fixtures/`.
+example page and scenarios used by the tests live in `adapters/playwright/fixtures/`; the Tauri
+fixture app is in `adapters/webdriverio/fixtures/tauri-app/`.
