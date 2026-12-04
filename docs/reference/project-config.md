@@ -51,13 +51,13 @@ publishing:
 | Field | Meaning |
 | --- | --- |
 | `application.start` | command that starts the app in test mode |
-| `application.binary` | built debug/test binary of a Tauri app, used by the WebdriverIO adapter (relative to the project root); see [Automated runs](../guides/automated-runs.md#webdriverio-tauri-desktop-preview) |
+| `application.binary` | built debug/test binary of a Tauri app, used by the WebdriverIO adapter (relative to the project root); see [Automated runs](../../guides/automated-runs/#webdriverio-tauri-desktop-preview) |
 | `drivers` | which adapter is used for what (`tauri-mcp`, `webdriverio`, `playwright`) |
 | `testing.reset_before_run`, `testing.reset_command` | reset fixtures before automated runs; the command runs in the project root |
 | `testing.allow_production_data` | must stay `false`; `aqk` refuses to run otherwise |
-| `testing.allowed_hosts` | extra hosts automated and agent runs may open: `host`, `host:port` or `*.host` (subdomains only). Local hosts (`localhost`, `127.0.0.1`, `::1`, `*.localhost`, `*.test`) are always allowed. Never list production; see [Safety](../guides/safety.md) |
+| `testing.allowed_hosts` | extra hosts automated and agent runs may open: `host`, `host:port` or `*.host` (subdomains only). Local hosts (`localhost`, `127.0.0.1`, `::1`, `*.localhost`, `*.test`) are always allowed. Never list production; see [Safety](../../guides/safety/) |
 | `testing.backend` | `real` (default) or `mock`. With `mock`, workflow runs start the checklist items marked `real-backend` as `not_checked` with the reason; `aqk init` sets it when the start command contains `mock` |
-| `testing.redaction_allow` | values masking leaves readable, e.g. demo accounts; `@domain` allows a whole e-mail domain. Never list real secrets; see [Safety](../guides/safety.md#masking-of-secrets) |
+| `testing.redaction_allow` | values masking leaves readable, e.g. demo accounts; `@domain` allows a whole e-mail domain. Never list real secrets; see [Safety](../../guides/safety/#masking-of-secrets) |
 | `review.language` | language of generated reports, documentation and videos |
 | `review.themes`, `review.window_sizes` | what visual reviews cover |
 | `video` | renderer, resolution, captions and narration for tutorials |

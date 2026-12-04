@@ -27,9 +27,14 @@ aqk doctor
 aqk review usability --manual
 aqk report latest
 aqk release check`;
+
+const alternates = [
+  { lang: 'en' as const, href: url() },
+  { lang: 'de' as const, href: url('de/') },
+];
 ---
 
-<Base>
+<Base lang="en" alternates={alternates}>
   <Hero
     title="One quality standard for people and agents."
     lead="App Quality Kit gives you review procedures, checklists and agent skills for functional testing, usability, visual quality, accessibility and tutorial videos – plus a CLI that stores every run as validated JSON and refuses to count what nobody checked."
