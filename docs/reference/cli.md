@@ -12,7 +12,7 @@ order: 1
 | `aqk init [--name N] [--framework F] [--start CMD]` | create `.aqk/` with `project.yaml` and a sample scenario (defaults: directory name; without flags the package manager comes from the lockfile, the framework is `tauri` if `src-tauri/` or a Tauri package exists, else `web`, and the start command is `<pm> run <script>` for the first `package.json` script among `dev:mock`, `tauri` (Tauri only, as `tauri dev`) and `dev`; the sources are printed) |
 | `aqk doctor` | check tools, project config, `application.url`, the configured drivers and the Tauri MCP guard; fails on errors |
 | `aqk knowledge [<url-or-window-label>]` | print the domain hints of all matching `knowledge` entries (secrets masked); without an argument list the entries and flag missing files; see [Project config](../project-config/#domain-hints-knowledge) |
-| `aqk install --agent codex\|claude [--global]` | copy the `aqk-*` skills into the project or home directory |
+| `aqk install --agent codex\|claude\|cursor\|gemini\|agents [--global]` | copy the `aqk-*` skills into the project or home directory |
 | `aqk skills list` | list skills with their descriptions |
 | `aqk review <skill> [--manual\|--agent]` | guided checklist (default) or the hand-over for an agent |
 | `aqk scenario run <id> [--guided\|--automated] [--driver webdriverio\|playwright] [--dry-run]` | guided (default) or automated run; Playwright executes live, `--dry-run` records everything as `not_checked` |
@@ -59,7 +59,7 @@ Usage: aqk [COMMAND]
 Commands:
   init       Initialize .aqk/ in the current project
   doctor     Check required tools, environment safety, and Tauri MCP production guards
-  install    Install AQK skills into .agents/skills/ (codex) or .claude/skills/ (claude)
+  install    Install AQK skills into .agents/skills/ (codex, agents), .claude/skills/ (claude), .cursor/skills/ (cursor) or .gemini/skills/ (gemini)
   skills     Manage and inspect AQK skills
   review     Run a skill review (manual checklist or agent-assisted)
   scenario   Run a scenario guided, or automated (Playwright live, WebdriverIO preview)

@@ -9,6 +9,9 @@ pub(crate) fn cmd_install(cwd: &Path, agent: AgentArg, global: bool) -> Result<(
     let target = match agent {
         AgentArg::Codex => AgentTarget::Codex,
         AgentArg::Claude => AgentTarget::Claude,
+        AgentArg::Cursor => AgentTarget::Cursor,
+        AgentArg::Gemini => AgentTarget::Gemini,
+        AgentArg::Agents => AgentTarget::Agents,
     };
     let scope = if global {
         InstallScope::Global

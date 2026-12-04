@@ -6,6 +6,10 @@ schemas and CLI behaviour.
 
 ## [Unreleased]
 
+### Added
+
+- **CLI:** `aqk install --agent cursor|gemini|agents [--global]` installs the skills into `.cursor/skills/`, `.gemini/skills/` or `.agents/skills/` (project or home directory). Details: [Agent skills](https://casoon.github.io/app-quality-kit/docs/guides/agent-skills/#install).
+
 ## [0.4.0] - 2026-12-04
 
 ### Breaking
