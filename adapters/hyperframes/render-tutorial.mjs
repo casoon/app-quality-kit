@@ -14,11 +14,14 @@
  * Nothing is installed or downloaded: the CLI is taken from PATH, or from AQK_HYPERFRAMES_CMD
  * (for example "npx hyperframes" if you accept that npx fetches it).
  *
- * Prints one JSON object on stdout: {status, ...}.
+ * Prints one JSON object on stdout: {status, ...}. Exit codes: 0 only for `rendered`;
+ * 1 for bad input, `check_failed` and `render_failed`; 2 for `not_available` (no CLI, nothing
+ * rendered). Usage and input errors go to stderr as a single line, without a JSON object.
  */
-import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { basename, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const CLICK_ACTIONS = new Set(["click", "double_click", "right_click", "check", "uncheck", "select"]);
 const FOCUS_ACTIONS = new Set(["fill", "clear", "press", "hover", "upload"]);
@@ -93,7 +96,7 @@ export function buildComposition(trace, videoFile) {
 </head>
 <body>
   <div id="root" data-composition-id="main" data-start="0" data-duration="${sec(durationMs)}" data-width="${width}" data-height="${height}">
-    <video id="rec" class="clip" src="assets/${esc(videoFile)}" data-start="0" data-duration="${sec(durationMs)}" data-track-index="1" muted playsinline></video>
+    <video id="rec" class="clip" src="assets/${esc(encodeURI(videoFile))}" data-start="0" data-duration="${sec(durationMs)}" data-track-index="1" muted playsinline></video>
 ${markers.join("\n")}
 ${captions.join("\n")}
   </div>
@@ -107,67 +110,133 @@ ${captions.join("\n")}
 `;
 }
 
+/** Pure: throws an Error naming the first problem in a parsed interaction trace. Exported for tests. */
+export function validateTrace(trace) {
+  const bad = (msg) => {
+    throw new Error(`Invalid interaction trace: ${msg}`);
+  };
+  if (!trace || typeof trace !== "object" || Array.isArray(trace)) bad("expected a JSON object");
+  if (typeof trace.scenario_id !== "string" || !trace.scenario_id) bad("`scenario_id` must be a non-empty string");
+  if (typeof trace.video !== "string" || !trace.video) {
+    bad("`video` is missing: the run has no recording. Run `aqk scenario run <id> --automated --driver playwright --record` first");
+  }
+  if (basename(trace.video) !== trace.video || trace.video === "." || trace.video === "..") {
+    bad("`video` must be a plain file name inside the bundle directory");
+  }
+  if (trace.viewport !== undefined && trace.viewport !== null) {
+    const { width, height } = trace.viewport;
+    if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
+      bad("`viewport` needs a positive `width` and `height`");
+    }
+  }
+  if (trace.duration_ms !== undefined && trace.duration_ms !== null && !(Number.isFinite(trace.duration_ms) && trace.duration_ms >= 0)) {
+    bad("`duration_ms` must be a non-negative number");
+  }
+  if (!Array.isArray(trace.events) || trace.events.length === 0) bad("`events` must be a non-empty array");
+  trace.events.forEach((e, i) => {
+    const at = `events[${i}]`;
+    if (!e || typeof e !== "object") bad(`${at} must be an object`);
+    if (!Number.isInteger(e.step)) bad(`${at}.step must be an integer`);
+    if (!Number.isFinite(e.timestamp_ms) || e.timestamp_ms < 0) bad(`${at}.timestamp_ms must be a non-negative number`);
+    if (!Number.isFinite(e.duration_ms) || e.duration_ms < 0) bad(`${at}.duration_ms must be a non-negative number`);
+    if (typeof e.action !== "string" || !e.action) bad(`${at}.action must be a non-empty string`);
+    if (e.bbox != null) {
+      for (const k of ["x", "y", "width", "height"]) {
+        if (!Number.isFinite(e.bbox[k])) bad(`${at}.bbox.${k} must be a number`);
+      }
+    }
+  });
+}
+
 /** The HyperFrames CLI command as [cmd, ...args], or null when it is not available. */
-function findCli() {
-  const override = process.env.AQK_HYPERFRAMES_CMD;
+export function findCli(env = process.env) {
+  const override = env.AQK_HYPERFRAMES_CMD;
   const candidate = override ? override.split(/\s+/).filter(Boolean) : ["hyperframes"];
-  const probe = spawnSync(candidate[0], [...candidate.slice(1), "--version"], { encoding: "utf8" });
+  if (candidate.length === 0) return null;
+  const probe = spawnSync(candidate[0], [...candidate.slice(1), "--version"], { encoding: "utf8", timeout: 120_000, env });
   return probe.error || probe.status !== 0 ? null : candidate;
 }
 
-function main() {
-  const bundleDir = process.argv[2];
-  if (!bundleDir) {
-    console.error("Usage: node render-tutorial.mjs <video-bundle-dir>");
-    process.exit(1);
+const tail = (r, n = 2000) => `${r.error ? `${r.error.message}\n` : ""}${r.stderr || r.stdout || ""}`.slice(-n);
+
+/**
+ * Builds the composition in `<bundleDir>/hyperframes/` and renders it. Returns
+ * `{code, result}` (exit code and the JSON object to print); throws an Error for bad input.
+ * Exported for tests.
+ */
+export function run(bundleDir, env = process.env) {
+  if (!existsSync(bundleDir) || !statSync(bundleDir).isDirectory()) {
+    throw new Error(`Not a directory: ${bundleDir}`);
   }
   const tracePath = join(bundleDir, "interaction-trace.json");
   if (!existsSync(tracePath)) {
-    console.error(`Missing interaction trace: ${tracePath}`);
-    process.exit(1);
+    throw new Error(`Missing interaction trace: ${tracePath}. Run \`aqk video create <scenario>\` first.`);
   }
-  const trace = JSON.parse(readFileSync(tracePath, "utf8"));
-  if (!trace.video || !existsSync(join(bundleDir, trace.video))) {
-    console.error(`The trace names no recorded video in ${bundleDir} (video: ${trace.video ?? "none"}). Run \`aqk scenario run <id> --automated --driver playwright --record\` first.`);
-    process.exit(1);
+  let trace;
+  try {
+    trace = JSON.parse(readFileSync(tracePath, "utf8"));
+  } catch (e) {
+    throw new Error(`Cannot parse ${tracePath}: ${e.message}`);
+  }
+  validateTrace(trace);
+  const videoFile = trace.video;
+  if (!existsSync(join(bundleDir, videoFile))) {
+    throw new Error(
+      `The recorded video ${videoFile} named by the trace is missing in ${bundleDir}. Run \`aqk scenario run <id> --automated --driver playwright --record\` and \`aqk video create <id>\` again.`,
+    );
   }
 
   const projectDir = join(bundleDir, "hyperframes");
   mkdirSync(join(projectDir, "assets"), { recursive: true });
-  const videoFile = basename(trace.video);
-  copyFileSync(join(bundleDir, trace.video), join(projectDir, "assets", videoFile));
+  copyFileSync(join(bundleDir, videoFile), join(projectDir, "assets", videoFile));
   writeFileSync(join(projectDir, "index.html"), buildComposition(trace, videoFile));
   const base = { scenario: trace.scenario_id, steps: trace.events.length, composition: join(projectDir, "index.html") };
 
-  const cli = findCli();
+  const cli = findCli(env);
   if (!cli) {
-    console.log(
-      JSON.stringify({
+    return {
+      code: 2,
+      result: {
         status: "not_available",
-        reason: "HyperFrames CLI not found (PATH or AQK_HYPERFRAMES_CMD); composition written, nothing rendered.",
+        reason: "HyperFrames CLI not found or not working (PATH or AQK_HYPERFRAMES_CMD, probed with `--version`); composition written, nothing rendered.",
         ...base,
-      }),
-    );
-    return;
+      },
+    };
   }
 
-  const run = (args) => spawnSync(cli[0], [...cli.slice(1), ...args], { cwd: projectDir, encoding: "utf8" });
-  const check = run(["check", "--json"]);
+  const exec = (args) => spawnSync(cli[0], [...cli.slice(1), ...args], { cwd: projectDir, encoding: "utf8", env, maxBuffer: 64 * 1024 * 1024 });
+  const check = exec(["check", "--json"]);
   if (check.status !== 0) {
-    console.log(JSON.stringify({ status: "check_failed", detail: (check.stdout || check.stderr || "").slice(0, 2000), ...base }));
-    process.exit(1);
+    return { code: 1, result: { status: "check_failed", detail: tail(check), ...base } };
   }
   const out = join(projectDir, "render.mp4");
-  const render = run(["render", "--quality", "delivery", "-o", out]);
-  if (render.status !== 0 || !existsSync(out)) {
-    console.log(JSON.stringify({ status: "render_failed", detail: (render.stderr || render.stdout || "").slice(-2000), ...base }));
-    process.exit(1);
+  rmSync(out, { force: true });
+  const render = exec(["render", "--quality", "delivery", "-o", out]);
+  if (render.status !== 0 || !existsSync(out) || statSync(out).size === 0) {
+    return { code: 1, result: { status: "render_failed", detail: tail(render), ...base } };
   }
   const final = join(bundleDir, "tutorial.mp4");
-  if (existsSync(final)) renameSync(final, join(bundleDir, "tutorial-plain.mp4"));
+  const plain = join(bundleDir, "tutorial-plain.mp4");
+  if (existsSync(final) && !existsSync(plain)) renameSync(final, plain);
   renameSync(out, final);
-  console.log(JSON.stringify({ status: "rendered", video: final, ...base }));
+  return { code: 0, result: { status: "rendered", video: final, ...base } };
 }
 
-import { fileURLToPath } from "node:url";
+function main() {
+  const [bundleDir, ...extra] = process.argv.slice(2);
+  if (!bundleDir || extra.length > 0) {
+    console.error("Usage: node render-tutorial.mjs <video-bundle-dir>");
+    process.exit(1);
+  }
+  let outcome;
+  try {
+    outcome = run(bundleDir);
+  } catch (e) {
+    console.error(e.message);
+    process.exit(1);
+  }
+  console.log(JSON.stringify(outcome.result));
+  process.exit(outcome.code);
+}
+
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) main();

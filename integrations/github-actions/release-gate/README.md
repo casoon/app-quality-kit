@@ -109,3 +109,11 @@ jobs:
       - uses: casoon/app-quality-kit/integrations/github-actions/release-gate@v0.4.0
         with:
           run-id: run-20260115-100000-a1b2c3
+
+## Smoke test in this repository
+
+`.github/workflows/release-gate-smoke.yml` runs this action on two fixture runs under
+`fixtures/`: `ready` must pass, `blocked` (an open major finding) must fail, and the workflow
+asserts that failure. It runs on pull requests and pushes to `main` that touch the action, and
+on demand. It installs the latest published `aqk` release, so it checks the action together with
+that binary.
