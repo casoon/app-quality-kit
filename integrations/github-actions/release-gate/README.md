@@ -25,9 +25,8 @@ summary.
 |---|---|
 | `verdict` | Gate status from `aqk release check`: `READY`, `BLOCKED` or `INCOMPLETE`. Empty when the gate did not run, for example because `aqk` could not be installed or no run was found. |
 
-The action also exports the status as the environment variable `AQK_GATE_VERDICT` for the
-following steps of the job. To react to a blocked gate without failing the job, use
-`continue-on-error: true` and read `env.AQK_GATE_VERDICT`.
+To react to a blocked gate without failing the job, give the step an `id`, set
+`continue-on-error: true` and read `steps.<id>.outputs.verdict`.
 
 ## Runners
 
@@ -125,6 +124,6 @@ jobs:
 
 `.github/workflows/release-gate-smoke.yml` runs this action on two fixture runs under
 `fixtures/`: `ready` must pass with verdict `READY`, `blocked` (an open major finding) must fail
-with `AQK_GATE_VERDICT` set to `BLOCKED`, so an install failure does not count as a blocked gate. It runs on pull requests and pushes to `main` that touch the action, and
+with verdict `BLOCKED`, so an install failure does not count as a blocked gate. It runs on pull requests and pushes to `main` that touch the action, and
 on demand. It installs the latest published `aqk` release, so it checks the action together with
 that binary.
