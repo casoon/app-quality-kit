@@ -156,6 +156,9 @@ test("relaunch: no listener, foreign process or unidentifiable process is left u
   const f = await run(foreign);
   assert.match(f.note, /not the app binary/);
   assert.equal(foreign.signals.length, 0);
+  const sibling = world({ command: `${BIN}-other --flag` });
+  assert.match((await run(sibling)).note, /not the app binary/);
+  assert.equal(sibling.signals.length, 0);
   const ps = world({ psError: true });
   assert.match((await run(ps)).note, /could not be identified \(ps failed\)/);
   assert.equal(ps.signals.length, 0);

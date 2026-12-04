@@ -131,7 +131,7 @@ export function createRelaunch({ binary, port, provider = "embedded", appArgs = 
     if (!pid) return { ok: false, note: `no process listens on the embedded WebDriver port ${port}, so the app to restart was not found.` };
     try {
       const cmd = await deps.processCommand(pid);
-      if (!cmd.startsWith(binary)) {
+      if (cmd !== binary && !cmd.startsWith(`${binary} `)) {
         return { ok: false, note: `the process on port ${port} (PID ${pid}) is not the app binary, so it was left untouched.` };
       }
     } catch (e) {
