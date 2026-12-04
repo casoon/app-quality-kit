@@ -27,12 +27,17 @@ aqk doctor
 aqk review usability --manual
 aqk report latest
 aqk release check`;
+
+const alternates = [
+  { lang: 'en' as const, href: url() },
+  { lang: 'de' as const, href: url('de/') },
+];
 ---
 
-<Base>
+<Base lang="en" alternates={alternates}>
   <Hero
-    title="One quality standard for people and agents."
-    lead="App Quality Kit gives you review procedures, checklists and agent skills for functional testing, usability, visual quality, accessibility and tutorial videos – plus a CLI that stores every run as validated JSON and refuses to count what nobody checked."
+    title="Review checklists, agent skills and a release gate for Tauri and web apps."
+    lead="aqk is a Rust CLI. It takes you or an agent through 19 review checklists (usability, accessibility, visual UI, error handling, data integrity and more), stores every answer in a run.json, writes reports from it and exits with 1 when the release should wait."
   >
     <Install
       commands={[
@@ -64,29 +69,29 @@ aqk release check`;
     items={[
       {
         label: 'Manual',
-        title: 'Checklists for reviewers',
-        body: 'Guided reviews in the terminal: pass, fail, N/A or not checked per item, findings with severity and evidence.',
+        title: 'Checklists in the terminal',
+        body: 'aqk review usability --manual asks for OK, Fail, N/A or Not Checked per item. A failure needs a severity, the observed behaviour and evidence.',
         href: url('docs/guides/manual-reviews/'),
         tone: 'accent',
       },
       {
         label: 'Agents',
         title: '19 aqk-* skills',
-        body: 'The same procedures as skills for Codex and Claude Code, installed per project or globally.',
+        body: 'aqk install --agent claude (or codex, cursor, gemini) copies the skills into the project. The agent checks the same items and writes the same run.json.',
         href: url('docs/guides/agent-skills/'),
         tone: 'accent',
       },
       {
         label: 'Reports',
         title: 'Reports and release gate',
-        body: 'Markdown, HTML and JSON reports, run comparison and a gate that blocks on open P0/P1 findings.',
+        body: 'report.md, report.html and report.json per run. --compare lists the findings that are new or closed since the previous run.',
         href: url('docs/guides/reports-and-release-gate/'),
         tone: 'brand',
       },
       {
         label: 'Video',
-        title: 'Tutorials from verified runs',
-        body: 'Captions, chapters, documentation and YouTube metadata – only when every step passed.',
+        title: 'Tutorial material from a recorded run',
+        body: 'Captions, chapters and a written guide from a Playwright recording in which every check passed. aqk uploads nothing.',
         href: url('docs/guides/tutorial-videos/'),
         tone: 'brand',
       },
@@ -94,29 +99,29 @@ aqk release check`;
   />
 
   <Compare
-    title="Why not just ask an AI to test it?"
-    lead="AI is great at handling volume and repetitive checks, but free-form prompting is hard to trust for releases. **AQK keeps testing on fixed, repeatable rails** – so agents assist within a structure you control."
-    columns={['Ad-hoc AI prompting', 'With App Quality Kit']}
+    title="Asking an agent to test vs. giving it an aqk skill"
+    lead="With a free prompt, the result is a chat answer. With a skill, the agent works through a fixed checklist and hands back a file that aqk can validate, report on and gate."
+    columns={['Free prompt', 'aqk skill']}
     rows={[
       {
-        topic: 'Scope',
-        other: 'Depends on the prompt; every session checks slightly different things.',
-        own: '**Fixed checklists and scenarios** versioned in the repo, with stable IDs.',
+        topic: 'What gets checked',
+        other: 'Whatever the prompt and the session lead to.',
+        own: 'The items in the skill’s CHECKLIST.md, each with a stable ID.',
       },
       {
-        topic: 'Skipped checks',
-        other: 'Easy to miss in a prose summary or quietly treated as fine.',
-        own: 'Explicitly recorded as `not_checked` and never counted as passed.',
+        topic: 'Items nobody checked',
+        other: 'Usually missing from the summary.',
+        own: 'Stored as `not_checked` with a reason and left out of the pass rate.',
       },
       {
-        topic: 'Across releases',
-        other: 'Hard to compare one chat log against the last release.',
-        own: 'Schema-validated `run.json` files, diffable reports and a **release gate**.',
+        topic: 'Result',
+        other: 'Text in the chat.',
+        own: '`run.json`, validated against the kit’s JSON Schema.',
       },
       {
-        topic: 'Control',
-        other: 'All-or-nothing delegation to an agent.',
-        own: 'Same procedures for **agents and human reviewers** – works without AI too.',
+        topic: 'Next release',
+        other: 'Compare two chat logs by reading them.',
+        own: '`aqk report --compare` lists new and closed findings.',
       },
     ]}
   />
@@ -124,49 +129,49 @@ aqk release check`;
   <Features
     items={[
       {
-        title: 'Defined once, used by everyone',
-        body: 'Each skill keeps its procedure in PROCEDURE.md and its checklist in CHECKLIST.md. A reviewer in the terminal and an agent in your editor check the same items with the same IDs.',
+        title: 'One procedure per skill',
+        body: 'Each skill has a PROCEDURE.md (how to test) and a CHECKLIST.md (what to check). The manual review and the agent read the same two files.',
       },
       {
-        title: 'Not checked is not passed',
-        body: 'A missing tool, a skipped item or a driver that could not run is recorded as not_checked. Pass rates count executed checks only, and the release gate never turns that into READY.',
+        title: 'not_checked is its own outcome',
+        body: 'A missing tool, a skipped item or a driver that did not start ends up as not_checked. The pass rate is passed / (passed + failed), and a run in which nothing passed gets INCOMPLETE from the gate.',
       },
       {
-        title: 'Safe by default',
-        body: 'Production data is refused, Tauri MCP bridges outside dev builds stop aqk doctor, and GitHub Issues or video publishing need an explicit approval.',
+        title: 'Safety rules in the CLI',
+        body: 'aqk refuses a project with allow_production_data: true, runs open only local hosts and testing.allowed_hosts, and aqk doctor fails when a Tauri MCP bridge is a regular dependency. Issue export needs --approve.',
       },
       {
-        title: 'Plain files in your repository',
-        body: 'Project config, scenarios and workflows are YAML, runs are JSON – all validated against the JSON Schemas in the kit.',
+        title: 'YAML and JSON in your repository',
+        body: 'Project config, scenarios and workflows are YAML in .aqk/, runs are JSON. The kit ships 12 sample scenarios and 10 workflow profiles.',
       },
     ]}
   />
 
   <Flow
-    eyebrow="From review to release"
-    title="Every run leaves evidence."
-    lead="A review produces a run; **reports, the release gate and tutorial videos are made from runs, never from claims.**"
+    eyebrow="Four commands"
+    title="What a review run looks like"
+    lead="Each command writes a file into `.aqk/`, and the next command reads it."
     stages={[
-      { label: 'Set up', artifact: '.aqk/project.yaml', title: 'Initialize', body: 'aqk init writes the project config and a sample scenario; aqk doctor checks tools and safety.' },
-      { label: 'Review', artifact: 'run.json', title: 'Check', body: 'A manual checklist, a guided scenario or an agent with an aqk-* skill records each check and finding.' },
-      { label: 'Report', artifact: 'report.html', title: 'Report', body: 'Pass rates per category, findings by severity, comparison with the previous run.' },
-      { label: 'Release', artifact: 'READY', title: 'Gate', body: 'aqk release check exits non-zero while P0/P1 findings are open or nothing was executed.' },
+      { label: 'Set up', artifact: '.aqk/project.yaml', title: 'aqk init', body: 'Reads package manager, framework and start command from the repo and writes them to `project.yaml`. `aqk doctor` then lists missing tools as `NOT CHECKED` and fails on a Tauri MCP bridge in production dependencies.' },
+      { label: 'Review', artifact: 'run.json', title: 'aqk review', body: 'Walks through a skill checklist item by item: OK, Fail, N/A or Not Checked. A failure asks for severity, observed behaviour and evidence. An agent with the `aqk-*` skill writes the same `run.json`.' },
+      { label: 'Report', artifact: 'report.html', title: 'aqk report', body: 'Markdown, HTML and JSON next to the run. The pass rate is passed / (passed + failed); unchecked items are listed by reason and not counted.' },
+      { label: 'Gate', artifact: 'exit 0 / 1', title: 'aqk release check', body: 'Prints `READY`, `BLOCKED` or `INCOMPLETE`. Exits 1 while a critical or major finding is not retested or nothing passed, so a release script or CI step stops there.' },
     ]}
   />
 
   <Tradeoffs
     title="What AQK does not do yet"
     items={[
-      '**Desktop automation is a preview.** Playwright runs scenarios live in the browser; the WebdriverIO adapter for Tauri desktop builds (embedded WebDriver) is implemented but not yet verified against a real app.',
-      '**Automated runs need a checkout.** The binary embeds skills, schemas, workflows and scenarios, but the Node adapters for automated runs stay in the repository (AQK_HOME).',
-      '**Agent reviews run in your agent.** aqk review --agent prints the skill, procedure and schemas to hand over; the agent writes the run.',
+      'The WebdriverIO adapter for Tauri desktop builds is a preview: implemented, but not yet run against a real Tauri app. Playwright runs web scenarios live, and only web runs can be recorded for videos.',
+      'Automated runs need a checkout. The binary embeds skills, schemas, workflows and scenarios; the Node adapters in adapters/ stay in the repository and are found through AQK_HOME.',
+      'aqk does not call a model. aqk review --agent prints the skill, procedure and schemas for your agent, and the agent writes the run.',
     ]}
   />
 
   <Quickstart
-    lead="Download the binary, install the skills, then run these in the app you want to review."
+    lead="Install the binary and the skills, then run these in the app you want to review."
     steps={[
-      'Download <code>aqk</code> from the latest GitHub release (or build it with <code>cargo install --path crates/aqk-cli</code>).',
+      'Download <code>aqk</code> from the latest GitHub release, or build it with <code>cargo install --path crates/aqk-cli</code>.',
       'Install the skills with <code>aqk install --agent claude</code> or <code>--agent codex</code>.',
       'In your app: initialize, check the environment, review, report, gate.',
     ]}
@@ -178,25 +183,25 @@ aqk release check`;
     items={[
       {
         q: 'Do I need an AI agent?',
-        a: 'No. Every skill has a manual checklist, and the CLI runs it as a guided review. Agents are one way to execute the same procedures.',
+        a: 'No. Every skill has a manual checklist, and aqk review --manual runs it in the terminal.',
       },
       {
         q: 'Is it only for Tauri?',
-        a: 'Tauri v2 is the primary target (Tauri MCP, WebdriverIO with @wdio/tauri-service, the doctor’s bridge check). Checklists, scenarios, reports and the release gate work for any web or desktop app.',
+        a: 'Tauri v2 gets extra support: the Tauri MCP driver, the WebdriverIO adapter and the bridge check in aqk doctor. Checklists, scenarios, reports and the release gate work for any web or desktop app.',
       },
       {
         q: 'Where do results go?',
-        a: 'Into .aqk/runs/<run-id>/ in your project, as run.json plus reports. aqk init adds a .gitignore so runs stay local unless you decide otherwise.',
+        a: 'Into .aqk/runs/<run-id>/ in your project, as run.json plus reports. aqk init adds a .gitignore that keeps runs/ out of Git.',
       },
       {
         q: 'Does AQK publish anything on its own?',
-        a: 'No. Issue export needs --approve, and video bundles only prepare metadata; uploading stays with you.',
+        a: 'No. Issue export needs --approve, and video bundles only prepare files and metadata; uploading stays with you.',
       },
     ]}
   />
 
   <CallToAction
-    title="Your first review in a few minutes."
+    title="Quickstart: init, doctor, review, report, release check."
     href={url('docs/getting-started/quickstart/')}
     label="Read the quickstart"
   />

@@ -6,6 +6,14 @@ schemas and CLI behaviour.
 
 ## [Unreleased]
 
+### Added
+
+- **Site:** the project page has a German start page at [/de/](https://casoon.github.io/app-quality-kit/de/), with a language switch in the header; the documentation stays in English.
+
+### Changed
+
+- **Site:** the project site uses the current shared theme (0.23.0).
+
 ## [0.4.0] - 2026-12-04
 
 ### Breaking
