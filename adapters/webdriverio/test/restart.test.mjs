@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { restartApp } from "../lib.mjs";
-import { buildLaunch, cleanupRespawned, createRelaunch } from "../restart.mjs";
+import { buildLaunch, cleanupRespawned, createRelaunch, isAppProcess } from "../restart.mjs";
 
 const BIN = "/apps/fixture/aqk-tauri-fixture";
 const FAST = { term: 30, kill: 30, portFree: 60, ready: 80 };
@@ -142,9 +142,9 @@ test("relaunch: readiness timeout is a failure and the respawned child stays tra
 });
 
 test("relaunch: unsupported platform or provider is not_checked material", async () => {
-  const win = world({ platform: "win32" });
-  assert.deepEqual(await run(win), { ok: false, note: "adapter-managed restart not supported on win32/embedded." });
-  assert.equal(win.signals.length, 0);
+  const bsd = world({ platform: "freebsd" });
+  assert.deepEqual(await run(bsd), { ok: false, note: "adapter-managed restart not supported on freebsd/embedded." });
+  assert.equal(bsd.signals.length, 0);
   const ext = await run(world(), { child: null }, { provider: "external" });
   assert.equal(ext.note, "adapter-managed restart not supported on darwin/external.");
 });
@@ -162,6 +162,28 @@ test("relaunch: no listener, foreign process or unidentifiable process is left u
   const ps = world({ psError: true });
   assert.match((await run(ps)).note, /could not be identified \(ps failed\)/);
   assert.equal(ps.signals.length, 0);
+});
+
+test("isAppProcess: POSIX matches the command line, Windows the executable path", () => {
+  assert.equal(isAppProcess(`${BIN} --flag`, BIN, "linux"), true);
+  assert.equal(isAppProcess(`${BIN}-other`, BIN, "linux"), false);
+  const winBin = "C:\\apps\\fixture\\aqk-tauri-fixture.exe";
+  assert.equal(isAppProcess("C:\\Apps\\Fixture\\AQK-TAURI-FIXTURE.EXE", winBin, "win32"), true);
+  assert.equal(isAppProcess(winBin, "C:/apps/fixture/aqk-tauri-fixture", "win32"), true);
+  assert.equal(isAppProcess("C:\\apps\\fixture\\aqk-tauri-fixture-other.exe", winBin, "win32"), false);
+  assert.equal(isAppProcess(`${winBin} --flag`, winBin, "win32"), false);
+});
+
+test("relaunch on win32: verifies the executable path, terminates and respawns", async () => {
+  const winBin = "C:\\apps\\fixture\\aqk-tauri-fixture.exe";
+  const w = world({ platform: "win32", command: "c:\\apps\\fixture\\aqk-tauri-fixture.exe" });
+  const state = { child: null };
+  assert.deepEqual(await createRelaunch({ binary: winBin, port: 4445, state, deps: w.deps, timeouts: FAST })(), { ok: true });
+  assert.deepEqual(w.signals, [[100, "SIGTERM"]]);
+  assert.equal(w.spawned[0].command, winBin);
+  const foreign = world({ platform: "win32", command: "C:\\Windows\\System32\\svchost.exe" });
+  assert.match((await createRelaunch({ binary: winBin, port: 4445, state: { child: null }, deps: foreign.deps, timeouts: FAST })()).note, /not the app binary/);
+  assert.equal(foreign.signals.length, 0);
 });
 
 test("cleanup: stops the respawned process (SIGTERM, then SIGKILL) and clears the state", async () => {
