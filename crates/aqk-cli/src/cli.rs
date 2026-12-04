@@ -52,7 +52,7 @@ pub(crate) enum Commands {
         #[arg(long)]
         agent: bool,
     },
-    /// Run a scenario guided, or automated (Playwright live, WebdriverIO preview)
+    /// Run a scenario guided, or automated (Playwright live, WebdriverIO preview, restart_app implemented but not yet verified live)
     Scenario {
         #[command(subcommand)]
         action: ScenarioAction,

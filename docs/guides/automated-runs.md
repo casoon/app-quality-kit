@@ -128,9 +128,18 @@ The adapter launches your Tauri app and runs the same scenario semantics as the 
 secrets) through `@wdio/tauri-service` with the **embedded** WebDriver provider: a W3C server runs
 inside the app, so no external `tauri-driver` is needed, also on macOS.
 
-**Status: preview.** The runner is implemented and its pure parts are unit-tested, but it has not
-yet been run against a real Tauri app, so the adapter stays labeled preview. Anything it cannot do
-or cannot start is `not_checked`, never `passed`.
+**Status: preview.** The runner is implemented and its pure parts are unit-tested (driver mocked),
+but it has not yet been run against a real Tauri v2 app, so the adapter stays labeled preview.
+`restart_app` and `persisted_after_restart` are implemented, but live verification against a real
+Tauri v2 app is still open. Anything it cannot do or cannot start is `not_checked`, never `passed`.
+
+`restart_app` ends the WebDriver session and starts a new one (`browser.reloadSession()`, which
+makes `@wdio/tauri-service` open the app again). The app data directory is not touched, so
+persistent storage stays. The restart only counts when an in-memory marker set in the page before
+it is gone afterwards; if the restart fails or cannot be confirmed, the step and everything after
+it are `not_checked` with the reason. `persisted_after_restart` then looks for its `target` (with
+`value`: containing that text) in the restarted app and is `passed` only with a screenshot as
+evidence, `failed` when the value is missing.
 
 ### Setup in your Tauri app
 
@@ -188,8 +197,8 @@ Steps: `navigate` (needs a `value`; the app is already loaded), `click`, `double
 `attribute_equals`, `no_console_errors`, `a11y_no_violations` (axe-core injected into the webview),
 `visual_baseline` (viewport screenshot; compared by `aqk`).
 
-Stays `not_checked`: `upload`, `restart_app`, `persisted_after_restart`, `command_exit_zero`,
-`custom`. Differences to Playwright: `no_console_errors` only sees errors after the adapter's hook
+Also supported: `restart_app` and `persisted_after_restart` (see above). Stays `not_checked`:
+`upload`, `command_exit_zero`, `custom`. Differences to Playwright: `no_console_errors` only sees errors after the adapter's hook
 was installed (session start or last `navigate`); `visual_baseline` captures the viewport, not the
 full page; `--record` is not available.
 
