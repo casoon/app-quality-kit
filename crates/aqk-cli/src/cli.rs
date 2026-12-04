@@ -28,11 +28,11 @@ pub(crate) enum Commands {
     },
     /// Check required tools, environment safety, and Tauri MCP production guards
     Doctor,
-    /// Install AQK skills into .agents/skills/ (codex) or .claude/skills/ (claude)
+    /// Install AQK skills into .agents/skills/ (codex, agents), .claude/skills/ (claude), .cursor/skills/ (cursor) or .gemini/skills/ (gemini)
     Install {
         #[arg(long, value_enum)]
         agent: AgentArg,
-        /// Install globally into ~/.agents/skills/ or ~/.claude/skills/ instead of the current project
+        /// Install globally into the same directory under your home folder (for example ~/.claude/skills/) instead of the current project
         #[arg(long)]
         global: bool,
     },
@@ -52,7 +52,7 @@ pub(crate) enum Commands {
         #[arg(long)]
         agent: bool,
     },
-    /// Run a scenario guided, or automated (Playwright live, WebdriverIO preview)
+    /// Run a scenario guided, or automated (Playwright live, WebdriverIO preview: verified live on macOS incl. restart_app, not on Linux/Windows)
     Scenario {
         #[command(subcommand)]
         action: ScenarioAction,
@@ -162,6 +162,9 @@ pub(crate) enum AxeAction {
 pub(crate) enum AgentArg {
     Codex,
     Claude,
+    Cursor,
+    Gemini,
+    Agents,
 }
 
 #[derive(Subcommand)]

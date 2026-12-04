@@ -1,0 +1,7 @@
+{
+  "productName": "contacts-app",
+  "version": "1.2.0",
+  "build": { "profile": "release" },
+  "plugins": ["tauri-plugin-mcp"],
+  "app": { "devtools": true }
+}

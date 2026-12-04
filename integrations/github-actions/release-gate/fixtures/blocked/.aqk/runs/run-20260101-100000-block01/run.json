@@ -1,0 +1,29 @@
+{
+  "run_id": "run-20260101-100000-block01",
+  "project": "release-gate-fixture-blocked",
+  "started_at": "2026-01-01T10:00:00Z",
+  "finished_at": "2026-01-01T10:05:00Z",
+  "mode": "manual",
+  "checks": [
+    {
+      "id": "fixture-01",
+      "category": "functional",
+      "title": "Fixture check that failed",
+      "outcome": "failed",
+      "note": "Synthetic fixture for the release-gate smoke workflow; not a real quality run."
+    }
+  ],
+  "findings": [
+    {
+      "id": "AQK-0001",
+      "category": "functional",
+      "severity": "major",
+      "status": "open",
+      "title": "Synthetic open major finding",
+      "check": "fixture-01",
+      "expected": "The gate is READY.",
+      "observed": "A major finding is open, so the gate must be BLOCKED.",
+      "reproducible": true
+    }
+  ]
+}

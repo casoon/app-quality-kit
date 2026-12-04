@@ -21,6 +21,11 @@ Live execution is the default. Setup once:
 cd adapters/playwright && npm install && npx playwright install chromium
 ```
 
+Without a checkout (standalone `aqk` binary, no `AQK_HOME`) the adapters are extracted from the
+binary to the cache directory. Run `aqk doctor` in the project: it reports where the adapters
+resolve from (kit directory or embedded copy) and the exact directory to run `npm install` in
+instead of `adapters/playwright`. See [Installation](../../getting-started/installation/#kit-directory-and-adapters).
+
 Start your dev server and set `application.url` in `.aqk/project.yaml` (e.g. `http://localhost:1420`);
 the adapter opens it in Chromium and does not start the server itself. If the URL is not reachable,
 every check is `not_checked`.
@@ -128,9 +133,33 @@ The adapter launches your Tauri app and runs the same scenario semantics as the 
 secrets) through `@wdio/tauri-service` with the **embedded** WebDriver provider: a W3C server runs
 inside the app, so no external `tauri-driver` is needed, also on macOS.
 
-**Status: preview.** The runner is implemented and its pure parts are unit-tested, but it has not
-yet been run against a real Tauri app, so the adapter stays labeled preview. Anything it cannot do
-or cannot start is `not_checked`, never `passed`.
+**Status: preview, verified on macOS only.** Verified live against a real Tauri v2 debug app (fixture
+`adapters/webdriverio/fixtures/tauri-app/`; macOS 27.3 on Apple silicon, Tauri 2.11.6,
+`@wdio/tauri-service` 1.5.1 with `tauri-plugin-wdio` and `tauri-plugin-wdio-webdriver` 1.5.1,
+WebdriverIO 9.33.1): launching the app, `fill`, `click`, `screenshot`, step `expect`,
+`no_console_errors`, `restart_app` with `persisted_after_restart` (the app process had a new PID
+afterwards and the saved note was still there) and a schema-valid `run.json` with evidence. The label
+stays preview because Linux and Windows have not been run: the Linux path (same code, `lsof`/`ps`)
+is untested and Windows is not supported for `restart_app`. Anything the adapter cannot do or cannot
+start is `not_checked`, never `passed`.
+
+`restart_app` is managed by the adapter (`adapters/webdriverio/restart.mjs`), because
+`@wdio/tauri-service` starts the embedded app once per run and has no restart API (and
+`browser.reloadSession()` alone keeps the process). The adapter sets an in-memory marker in the page,
+looks up the app process that listens on the embedded WebDriver port (`lsof`) and checks that it is
+your binary, terminates it (SIGTERM, SIGKILL after 5 s), waits for the port to be free, starts the
+same binary again with the service's launch environment (`TAURI_WEBDRIVER_PORT`,
+`WDIO_EMBEDDED_SERVER=true`), waits until the WebDriver server answers, and opens a new session. It
+only counts as a restart when the marker is gone afterwards. The restarted process is stopped at the
+end of the run. The app data directory is never touched, so persistent storage stays.
+
+If any stage fails (process not found, not terminable, port not freed, app not starting or not ready,
+marker still there) the step and everything after it are `not_checked` with the precise reason.
+`restart_app` is `not_checked` with "adapter-managed restart not supported" on Windows and other
+platforms. Limitation: the launch mirrors the internals of `@wdio/tauri-service` 1.5.1 (isolated in
+`buildLaunch`); re-check it when the service is updated. `persisted_after_restart` then looks for its
+`target` (with `value`: containing that text) in the restarted app and is `passed` only with a
+screenshot as evidence, `failed` when the value is missing.
 
 ### Setup in your Tauri app
 
@@ -156,12 +185,15 @@ or cannot start is `not_checked`, never `passed`.
        .plugin(tauri_plugin_wdio_webdriver::init());
    ```
 
-   `tauri-plugin-wdio` also needs the permission `wdio:allow-execute` in a capability file; see the
+   `tauri-plugin-wdio` also needs permissions (`wdio:default`, `wdio-webdriver:default`). They must not
+   sit in `capabilities/*.json`, which Tauri loads in every build and which fails when the plugins
+   are absent; grant them only for the e2e build, for example with `--config tauri.e2e.conf.json`
+   (inline capability), as the fixture does. See the
    [plugin setup of @wdio/tauri-service](https://github.com/webdriverio/desktop-mobile/blob/main/packages/tauri-service/docs/plugin-setup.md).
 3. Build a test binary and point the project at it (relative paths are relative to the project root):
 
    ```sh
-   cargo tauri build --debug --features e2e --no-bundle    # or: cargo build --features e2e
+   cargo tauri build --debug --features e2e --no-bundle --config tauri.e2e.conf.json
    ```
 
    ```yaml
@@ -169,7 +201,8 @@ or cannot start is `not_checked`, never `passed`.
      binary: src-tauri/target/debug/my-app
    ```
 
-4. Install the adapter once: `cd adapters/webdriverio && npm install`, then
+4. Install the adapter once: `cd adapters/webdriverio && npm install` (with the standalone binary, in
+   the adapter directory `aqk doctor` prints), then
    `aqk scenario run <id> --automated --driver webdriverio`.
 
 The bridge opens the app to remote control, so it must exist only in debug/test builds. `aqk doctor`
@@ -188,11 +221,12 @@ Steps: `navigate` (needs a `value`; the app is already loaded), `click`, `double
 `attribute_equals`, `no_console_errors`, `a11y_no_violations` (axe-core injected into the webview),
 `visual_baseline` (viewport screenshot; compared by `aqk`).
 
-Stays `not_checked`: `upload`, `restart_app`, `persisted_after_restart`, `command_exit_zero`,
-`custom`. Differences to Playwright: `no_console_errors` only sees errors after the adapter's hook
+Also supported: `restart_app` and `persisted_after_restart` (see above). Stays `not_checked`:
+`upload`, `command_exit_zero`, `custom`. Differences to Playwright: `no_console_errors` only sees errors after the adapter's hook
 was installed (session start or last `navigate`); `visual_baseline` captures the viewport, not the
 full page; `--record` is not available.
 
 The adapters stay in TypeScript and JavaScript; they are not reimplemented in Rust. Their configuration
 is in `adapters/webdriverio/wdio.conf.ts` and `adapters/playwright/playwright.config.ts`. A static
-example page and scenarios used by the tests live in `adapters/playwright/fixtures/`.
+example page and scenarios used by the tests live in `adapters/playwright/fixtures/`; the Tauri
+fixture app is in `adapters/webdriverio/fixtures/tauri-app/`.

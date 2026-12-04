@@ -3,7 +3,9 @@
 //! A kit directory on disk (`AQK_HOME`, a checkout above the current directory or the binary)
 //! always wins, so changes in a checkout take effect immediately. Without one, the embedded copy
 //! is written once to a versioned cache directory and used from there.
-//! `adapters/` is not embedded: it is Node code with its own `node_modules`.
+//! The Playwright and WebdriverIO adapter scripts are embedded as an explicit file list (not a
+//! directory), so a local `node_modules` is never compiled in. Their npm dependencies are not
+//! bundled: `aqk doctor` tells where the adapters resolve from and which `npm install` to run.
 
 use anyhow::{Context, Result};
 use include_dir::{Dir, DirEntry, include_dir};
@@ -14,6 +16,97 @@ static SKILLS: Dir<'static> = include_dir!("$CARGO_MANIFEST_DIR/../../skills");
 static SCHEMAS: Dir<'static> = include_dir!("$CARGO_MANIFEST_DIR/../../schemas");
 static WORKFLOWS: Dir<'static> = include_dir!("$CARGO_MANIFEST_DIR/../../workflows");
 static SCENARIOS: Dir<'static> = include_dir!("$CARGO_MANIFEST_DIR/../../scenarios");
+
+/// Adapter scripts embedded under `adapters/<driver>/`; tests, fixtures and lockfiles are left out.
+/// `embedded_adapters_match_the_checkout` fails when this list and `adapters/` drift apart.
+const ADAPTER_FILES: &[(&str, &[u8])] = &[
+    (
+        "playwright/package.json",
+        include_bytes!("../../../adapters/playwright/package.json"),
+    ),
+    (
+        "playwright/playwright.config.ts",
+        include_bytes!("../../../adapters/playwright/playwright.config.ts"),
+    ),
+    (
+        "playwright/run-scenario.mjs",
+        include_bytes!("../../../adapters/playwright/run-scenario.mjs"),
+    ),
+    (
+        "playwright/step-cache.mjs",
+        include_bytes!("../../../adapters/playwright/step-cache.mjs"),
+    ),
+    (
+        "webdriverio/lib.mjs",
+        include_bytes!("../../../adapters/webdriverio/lib.mjs"),
+    ),
+    (
+        "webdriverio/package.json",
+        include_bytes!("../../../adapters/webdriverio/package.json"),
+    ),
+    (
+        "webdriverio/restart.mjs",
+        include_bytes!("../../../adapters/webdriverio/restart.mjs"),
+    ),
+    (
+        "webdriverio/run-scenario.mjs",
+        include_bytes!("../../../adapters/webdriverio/run-scenario.mjs"),
+    ),
+    (
+        "webdriverio/specs/aqk-scenario.spec.mjs",
+        include_bytes!("../../../adapters/webdriverio/specs/aqk-scenario.spec.mjs"),
+    ),
+    (
+        "webdriverio/wdio.conf.mjs",
+        include_bytes!("../../../adapters/webdriverio/wdio.conf.mjs"),
+    ),
+];
+
+/// Where an adapter directory was found.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AdapterSource {
+    /// A kit directory on disk (`AQK_HOME` or a checkout).
+    Kit,
+    /// The copy embedded in the binary, extracted to the cache directory.
+    Embedded,
+}
+
+impl AdapterSource {
+    pub fn describe(self) -> &'static str {
+        match self {
+            Self::Kit => "kit directory (AQK_HOME or checkout)",
+            Self::Embedded => "copy embedded in the aqk binary",
+        }
+    }
+}
+
+/// Resolves `adapters/<adapter>`: the kit directory wins when it has the adapter, otherwise the
+/// embedded copy is extracted (once) and used.
+pub fn resolve_adapter_dir(
+    kit_root: Option<&Path>,
+    adapter: &str,
+) -> Result<(PathBuf, AdapterSource)> {
+    resolve_adapter_dir_with(kit_root, adapter, &embedded_kit_root)
+}
+
+fn resolve_adapter_dir_with(
+    kit_root: Option<&Path>,
+    adapter: &str,
+    embedded: &dyn Fn() -> Result<PathBuf>,
+) -> Result<(PathBuf, AdapterSource)> {
+    let has_adapter = |dir: &Path| dir.join("package.json").is_file();
+    if let Some(dir) = kit_root.map(|k| k.join("adapters").join(adapter))
+        && has_adapter(&dir)
+    {
+        return Ok((dir, AdapterSource::Kit));
+    }
+    let dir = embedded()?.join("adapters").join(adapter);
+    if has_adapter(&dir) {
+        Ok((dir, AdapterSource::Embedded))
+    } else {
+        anyhow::bail!("No adapter named '{adapter}' in the AQK kit")
+    }
+}
 
 fn parts() -> [(&'static str, &'static Dir<'static>); 4] {
     [
@@ -65,6 +158,10 @@ fn content_hash() -> u64 {
         fnv(&mut hash, name.as_bytes());
         hash_dir(dir, &mut hash);
     }
+    for (path, contents) in ADAPTER_FILES {
+        fnv(&mut hash, path.as_bytes());
+        fnv(&mut hash, contents);
+    }
     hash
 }
 
@@ -84,19 +181,27 @@ fn cache_base() -> PathBuf {
 
 /// Extracts the embedded kit (once per version and content) and returns its root.
 pub fn embedded_kit_root() -> Result<PathBuf> {
-    let base = cache_base();
+    embedded_kit_root_in(&cache_base())
+}
+
+fn embedded_kit_root_in(base: &Path) -> Result<PathBuf> {
     let name = format!("kit-{}-{:016x}", env!("CARGO_PKG_VERSION"), content_hash());
     let root = base.join(&name);
     if root.join(".complete").is_file() {
         return Ok(root);
     }
-    fs::create_dir_all(&base)
+    fs::create_dir_all(base)
         .with_context(|| format!("Could not create cache directory {}", base.display()))?;
     // Extract next to the target and rename, so parallel runs never see a half-written kit.
     let tmp = base.join(format!("{name}.tmp-{}", std::process::id()));
     let _ = fs::remove_dir_all(&tmp);
     for (part, dir) in parts() {
         extract(dir, &tmp.join(part))?;
+    }
+    for (path, contents) in ADAPTER_FILES {
+        let target = tmp.join("adapters").join(path);
+        fs::create_dir_all(target.parent().context("adapter path without parent")?)?;
+        fs::write(&target, contents)?;
     }
     fs::write(tmp.join(".complete"), b"")?;
     if fs::rename(&tmp, &root).is_err() {
@@ -135,6 +240,81 @@ mod tests {
             assert!(!dir.entries().is_empty(), "{name} is empty");
         }
         assert!(SKILLS.dirs().count() >= 19);
+    }
+
+    #[test]
+    fn embedded_adapters_match_the_checkout() {
+        fn walk(dir: &Path, base: &Path, out: &mut Vec<String>) {
+            for entry in fs::read_dir(dir).unwrap() {
+                let path = entry.unwrap().path();
+                let name = path.file_name().unwrap().to_string_lossy().into_owned();
+                if path.is_dir() {
+                    if !matches!(name.as_str(), "node_modules" | "test" | "fixtures") {
+                        walk(&path, base, out);
+                    }
+                } else if !name.ends_with(".test.mjs")
+                    && !name.ends_with(".md")
+                    && (name == "package.json" || !name.ends_with(".json"))
+                {
+                    out.push(
+                        path.strip_prefix(base)
+                            .unwrap()
+                            .to_string_lossy()
+                            .replace('\\', "/"),
+                    );
+                }
+            }
+        }
+        let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../adapters");
+        let mut on_disk = Vec::new();
+        for adapter in ["playwright", "webdriverio"] {
+            walk(&base.join(adapter), &base, &mut on_disk);
+        }
+        on_disk.sort();
+        let mut embedded: Vec<String> = ADAPTER_FILES.iter().map(|(p, _)| p.to_string()).collect();
+        embedded.sort();
+        assert_eq!(on_disk, embedded);
+    }
+
+    #[test]
+    fn embedded_kit_contains_the_adapters() {
+        let base = tempfile::tempdir().unwrap();
+        let root = embedded_kit_root_in(base.path()).unwrap();
+        for adapter in ["playwright", "webdriverio"] {
+            let dir = root.join("adapters").join(adapter);
+            assert!(dir.join("run-scenario.mjs").is_file());
+            assert!(dir.join("package.json").is_file());
+        }
+    }
+
+    #[test]
+    fn kit_dir_wins_over_embedded_adapters() {
+        let kit = tempfile::tempdir().unwrap();
+        let dir = kit.path().join("adapters/playwright");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("package.json"), "{}").unwrap();
+        let cache = tempfile::tempdir().unwrap();
+        let embedded = || embedded_kit_root_in(cache.path());
+        let (found, source) =
+            resolve_adapter_dir_with(Some(kit.path()), "playwright", &embedded).unwrap();
+        assert_eq!((found, source), (dir, AdapterSource::Kit));
+        // Nothing was extracted when the kit directory had the adapter.
+        assert_eq!(fs::read_dir(cache.path()).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn embedded_adapters_are_used_without_a_kit_dir() {
+        let cache = tempfile::tempdir().unwrap();
+        let embedded = || embedded_kit_root_in(cache.path());
+        for kit in [None, Some(tempfile::tempdir().unwrap())] {
+            let (found, source) =
+                resolve_adapter_dir_with(kit.as_ref().map(|k| k.path()), "webdriverio", &embedded)
+                    .unwrap();
+            assert_eq!(source, AdapterSource::Embedded);
+            assert!(found.starts_with(cache.path()));
+            assert!(found.join("run-scenario.mjs").is_file());
+        }
+        assert!(resolve_adapter_dir_with(None, "nope", &embedded).is_err());
     }
 
     #[test]

@@ -1,0 +1,20 @@
+# Standalone fixture crate: deliberately NOT part of the root workspace.
+[workspace]
+
+[package]
+name = "aqk-tauri-fixture"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+# E2E bridge: optional, only compiled with `--features e2e` (never ship that build).
+tauri-plugin-wdio = { version = "1", optional = true }
+tauri-plugin-wdio-webdriver = { version = "1", optional = true }
+
+[features]
+e2e = ["dep:tauri-plugin-wdio", "dep:tauri-plugin-wdio-webdriver"]

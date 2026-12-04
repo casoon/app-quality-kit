@@ -1,0 +1,14 @@
+description: Data integrity review of the defect fixture (lost input on save, count after delete)
+target: adapters/playwright/fixtures/defects.html
+mode: agent
+expected_checks:
+  - data-01
+  - data-02
+  - data-03
+expected_findings:
+  - category: data_integrity
+    severity: [critical, major]
+    keywords_any: ["input is lost", "cleared", "lost", "erased", "not saved", "save fails"]
+  - category: data_integrity
+    severity: [major, minor]
+    keywords_any: ["count", "removed", "summary", "counter", "inconsistent"]

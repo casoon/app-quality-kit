@@ -753,6 +753,55 @@ fn install_works_from_embedded_kit_without_kit_root() {
 }
 
 #[test]
+fn install_targets_use_their_own_directories_per_project_and_global() {
+    for (agent, dir) in [
+        ("codex", ".agents/skills"),
+        ("agents", ".agents/skills"),
+        ("claude", ".claude/skills"),
+        ("cursor", ".cursor/skills"),
+        ("gemini", ".gemini/skills"),
+    ] {
+        let project = tempfile::tempdir().unwrap();
+        let home = tempfile::tempdir().unwrap();
+
+        let out = aqk_embedded(project.path(), home.path(), &["install", "--agent", agent]);
+        assert!(
+            out.status.success(),
+            "{agent}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert!(
+            project
+                .path()
+                .join(dir)
+                .join("aqk-usability-review/SKILL.md")
+                .is_file(),
+            "{agent} project"
+        );
+        assert!(!home.path().join(dir).exists(), "{agent} leaked to HOME");
+
+        let out = aqk_embedded(
+            project.path(),
+            home.path(),
+            &["install", "--agent", agent, "--global"],
+        );
+        assert!(
+            out.status.success(),
+            "{agent}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert!(String::from_utf8_lossy(&out.stdout).contains("Installed 19 AQK skills"));
+        assert!(
+            home.path()
+                .join(dir)
+                .join("aqk-usability-review/SKILL.md")
+                .is_file(),
+            "{agent} global"
+        );
+    }
+}
+
+#[test]
 fn doctor_rejects_app_url_outside_allowed_hosts() {
     let tmp = tempfile::tempdir().unwrap();
     init(tmp.path());

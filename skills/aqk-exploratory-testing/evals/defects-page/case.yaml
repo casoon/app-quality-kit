@@ -1,0 +1,18 @@
+description: Exploratory session on the defect fixture (repeated save, dialog escape, count label, errors)
+target: adapters/playwright/fixtures/defects.html
+mode: agent
+expected_checks:
+  - exp-01
+  - exp-03
+  - exp-04
+  - exp-05
+expected_findings:
+  - category: functional
+    severity: [major, minor]
+    keywords_any: ["escape", "dialog", "focus", "settings"]
+  - category: functional
+    severity: [major, minor]
+    keywords_any: ["count", "removed", "label"]
+  - category: functional
+    severity: [major, critical, minor]
+    keywords_any: ["stack trace", "typeerror", "raw error", "unhandled", "undefined"]

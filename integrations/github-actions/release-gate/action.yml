@@ -24,6 +24,11 @@ inputs:
     required: false
     default: "true"
 
+outputs:
+  verdict:
+    description: "Gate status printed by `aqk release check`: READY, BLOCKED or INCOMPLETE. Empty when the gate did not run (for example, aqk could not be installed or no run was found)."
+    value: ${{ steps.gate.outputs.verdict }}
+
 runs:
   using: composite
   steps:
@@ -80,6 +85,7 @@ runs:
         echo "${dir}/aqk-${tag}-${target}" >> "$GITHUB_PATH"
 
     - name: Run aqk release check
+      id: gate
       shell: bash
       working-directory: ${{ inputs.working-directory }}
       env:
@@ -93,8 +99,13 @@ runs:
         if [ "$AQK_REQUIRE_ALL" = "true" ]; then args+=(--require-all-checked); fi
 
         out="$(mktemp)"
-        aqk release check ${args[@]+"${args[@]}"} 2>&1 | tee "$out"
-        status=${PIPESTATUS[0]}
+        # The composite bash shell runs with -e; capture the gate's exit code instead of aborting.
+        status=0
+        aqk release check ${args[@]+"${args[@]}"} 2>&1 | tee "$out" || status=$?
+        verdict="$(sed -n 's/^Release Gate \[\([A-Z_]*\)\].*/\1/p' "$out" | head -n 1)"
+        echo "verdict=${verdict}" >> "$GITHUB_OUTPUT"
+        echo "status=${status}" >> "$GITHUB_OUTPUT"
+        # This step records the verdict; the next step fails the action unless the gate is READY.
 
         {
           echo "### AQK release gate"
@@ -103,4 +114,9 @@ runs:
           cat "$out"
           echo '```'
         } >> "$GITHUB_STEP_SUMMARY"
-        exit "$status"
+
+    - name: Fail unless the gate is READY
+      shell: bash
+      env:
+        AQK_GATE_STATUS: ${{ steps.gate.outputs.status }}
+      run: exit "${AQK_GATE_STATUS:-1}"
