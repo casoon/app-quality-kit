@@ -77,15 +77,71 @@ export function normalizeExpect(e) {
 }
 
 export const NOT_FEASIBLE = {
-  persisted_after_restart: "Needs an app restart; the WebDriver session cannot restart the application under test.",
   command_exit_zero: "Shell commands are not executed by the WebdriverIO adapter.",
   custom: "Custom expectations have no machine-evaluable definition.",
 };
 
 export const UNSUPPORTED_ACTION = {
-  restart_app: "The WebdriverIO adapter cannot restart the application under test.",
   upload: "File upload is not supported by the WebdriverIO adapter; do it manually.",
 };
+
+/**
+ * Desktop `restart_app`: ends the WebDriver session and starts a new one through
+ * `browser.reloadSession()` (WebdriverIO), which makes @wdio/tauri-service open the app again.
+ * Nothing touches the app data directory, so persistent storage (files, localStorage, IndexedDB,
+ * databases) stays. The restart is only confirmed when an in-memory marker set in the page before
+ * the reload is gone afterwards; otherwise it is reported as not performed, never assumed.
+ * Returns `{ ok: true }` or `{ ok: false, note }` (the step becomes `not_checked` with that note).
+ */
+export async function restartApp(browser, token = `aqk-${Date.now()}-${Math.random().toString(36).slice(2)}`) {
+  try {
+    await browser.execute((t) => {
+      window.__aqkRestartMarker = t;
+    }, token);
+  } catch (e) {
+    return { ok: false, note: `restart_app not performed: the app page is not reachable (${firstLine(e)}).` };
+  }
+  try {
+    await browser.reloadSession();
+  } catch (e) {
+    return { ok: false, note: `restart_app not performed: the WebDriver session could not be restarted (${firstLine(e)}).` };
+  }
+  let marker;
+  try {
+    marker = await browser.execute(() => window.__aqkRestartMarker ?? null);
+  } catch (e) {
+    return { ok: false, note: `restart_app not confirmed: the restarted app did not answer (${firstLine(e)}).` };
+  }
+  if (marker === token) {
+    return {
+      ok: false,
+      note: "restart_app not confirmed: the WebDriver session was reloaded but the app kept its in-memory state, so the application was not restarted.",
+    };
+  }
+  return { ok: true };
+}
+
+/**
+ * `persisted_after_restart`: after a confirmed `restart_app`, the `target` must be visible (or,
+ * with a `value`, contain it). `passed` needs evidence: if `capture()` cannot save it the result
+ * is `not_checked`. `evaluate(cond)` evaluates a plain condition; `capture()` returns an evidence path.
+ */
+export async function evaluatePersisted(cond, { restarted, evaluate, capture }) {
+  if (!restarted) {
+    return { outcome: "not_checked", note: "No restart_app step ran before this check, so persistence was not exercised." };
+  }
+  if (cond.target == null) return { outcome: "not_checked", note: "No `target` given to look for after the restart." };
+  const r = await evaluate({ ...cond, type: cond.value != null ? "text_contains" : "visible" });
+  const note = `After restart: ${r.note}`;
+  if (r.outcome !== "passed") return { ...r, note };
+  let evidence;
+  try {
+    evidence = await capture();
+  } catch (e) {
+    return { outcome: "not_checked", note: `${note} Evidence could not be saved (${firstLine(e)}), so it is not reported as passed.` };
+  }
+  return { outcome: "passed", note, evidence: [evidence] };
+}
 
 /** Same matching as aqk-core `host_allowed`: `host`, `host:port`, `*.host` (subdomains only). */
 export function hostAllowed(href, allowedHosts) {

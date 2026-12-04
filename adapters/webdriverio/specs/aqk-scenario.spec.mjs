@@ -13,6 +13,7 @@ import {
   UNSUPPORTED_ACTION,
   assertionResult,
   countMatches,
+  evaluatePersisted,
   findAllInPage,
   firstLine,
   hostAllowed,
@@ -21,6 +22,7 @@ import {
   parseAllowedHosts,
   parseSize,
   prepareScenario,
+  restartApp,
   stepId,
   stepResult,
   textMatches,
@@ -87,6 +89,18 @@ async function evaluate(cond) {
   const skip = (note) => ({ outcome: "not_checked", note });
   try {
     switch (type) {
+      case "persisted_after_restart": {
+        const { evidence, ...rest } = await evaluatePersisted(cond, {
+          restarted,
+          evaluate,
+          capture: async () => {
+            const p = evidencePath(`persisted-${String(cond.id || "check").replace(/[^A-Za-z0-9._-]/g, "_")}.png`);
+            await browser.saveScreenshot(p.abs);
+            return p.rel;
+          },
+        });
+        return evidence ? { ...rest, evidence } : rest;
+      }
       case "visible":
       case "hidden": {
         const want = type === "visible";
@@ -263,6 +277,13 @@ async function runStep(step, i) {
     case "assert":
       if (!step.expect) throw new Error("assert step needs `expect`");
       return;
+    case "restart_app": {
+      const r = await restartApp(browser);
+      if (!r.ok) return { unsupported: true, note: r.note };
+      restarted = true;
+      await browser.execute(installErrorHook);
+      return;
+    }
     default:
       return { unsupported: true };
   }
@@ -271,6 +292,7 @@ async function runStep(step, i) {
 const results = [];
 let aborted = null;
 let notPerformed = null;
+let restarted = false; // a restart_app step was confirmed: persisted_after_restart can be evaluated
 
 async function execStep(step, i) {
   if (aborted) return void results.push(stepResult(scenario, i, "not_checked", `Skipped: step ${aborted} failed.`));
