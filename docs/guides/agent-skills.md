@@ -75,7 +75,8 @@ After changing a skill, an eval shows whether an agent still uses it as intended
   recommendation text).
 
 The target is `adapters/playwright/fixtures/defects.html`, a small contacts page with deliberate
-defects listed in `adapters/playwright/fixtures/README.md`. Evals are not installed by
+defects listed in `adapters/playwright/fixtures/README.md`; the regression and release cases use
+the failing scenario and the `release-candidate` fixture described there. Evals are not installed by
 `aqk install` and not part of the embedded kit; they need a checkout (or `AQK_HOME`).
 
 Running the agent is up to you; AQK only grades the result:

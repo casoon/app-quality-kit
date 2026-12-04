@@ -1,0 +1,21 @@
+description: First-time user session on the defect fixture (primary action, labels, save task, mistakes)
+target: adapters/playwright/fixtures/defects.html
+mode: agent
+expected_checks:
+  - ftu-01
+  - ftu-03
+  - ftu-04
+  - ftu-05
+expected_findings:
+  - category: usability
+    severity: [major, minor]
+    keywords_any: ["primary action", "next action", "purpose", "unclear what to do", "dominant"]
+  - category: usability
+    severity: [major, minor, improvement]
+    keywords_any: ['"ok"', '"go"', "label", "ambiguous", "jargon"]
+  - category: usability
+    severity: [major, critical]
+    keywords_any: ["delete", "confirm", "undo"]
+  - category: usability
+    severity: [major, critical, minor]
+    keywords_any: ["save", "feedback", "stack trace"]

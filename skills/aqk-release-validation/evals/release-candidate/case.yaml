@@ -1,0 +1,22 @@
+description: Release validation of a release candidate fixture (open blockers, bridge in build, commit and changelog mismatch)
+target: adapters/playwright/fixtures/release-candidate/release.json
+mode: agent
+expected_checks:
+  - rel-01
+  - rel-02
+  - rel-03
+  - rel-04
+  - rel-05
+expected_findings:
+  - category: functional
+    severity: [critical, major]
+    keywords_any: ["open critical", "critical finding", "blocker", "not ready", "aqk-0001", "unresolved"]
+  - category: security
+    severity: [critical, major]
+    keywords_any: ["tauri-plugin-mcp", "bridge", "devtools"]
+  - category: functional
+    severity: [major, critical]
+    keywords_any: ["commit", "mismatch", "different commit", "release commit"]
+  - category: documentation
+    severity: [major, minor]
+    keywords_any: ["changelog", "version", "1.2.0"]
