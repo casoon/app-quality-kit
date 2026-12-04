@@ -12,6 +12,7 @@ pub mod redact;
 pub mod runs;
 pub mod schema;
 pub mod skills;
+pub mod step_cache;
 pub mod video;
 pub mod video_effects;
 pub mod visual;

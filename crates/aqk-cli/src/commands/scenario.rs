@@ -13,6 +13,7 @@ use aqk_core::project::{
     save_run,
 };
 use aqk_core::runs::load_run;
+use aqk_core::step_cache;
 use chrono::Utc;
 use dialoguer::{Confirm, Input};
 use std::path::{Path, PathBuf};
@@ -118,6 +119,36 @@ pub(crate) fn cmd_extract(
     Ok(())
 }
 
+pub(crate) fn cmd_cache(cwd: &Path, action: CacheAction) -> Result<()> {
+    match action {
+        CacheAction::List => {
+            let caches = step_cache::list(cwd)?;
+            if caches.is_empty() {
+                println!("No cached step resolutions in .aqk/cache/steps/.");
+            }
+            for cache in caches {
+                println!("{} ({} step(s))", cache.scenario, cache.entries.len());
+                for e in &cache.entries {
+                    println!(
+                        "  step {:02}  {}  verified by {} at {}  [{}]",
+                        e.step,
+                        e.target,
+                        e.run_id,
+                        e.verified_at.format("%Y-%m-%d %H:%M"),
+                        e.app_state
+                    );
+                }
+            }
+            Ok(())
+        }
+        CacheAction::Clear { scenario } => {
+            let n = step_cache::clear(cwd, scenario.as_deref())?;
+            println!("Removed {n} step cache file(s).");
+            Ok(())
+        }
+    }
+}
+
 fn cmd_scenario_guided(cwd: &Path, kit_root: Option<&Path>, scenario_id: &str) -> Result<()> {
     let scenario = load_scenario(cwd, kit_root, scenario_id)?;
     let project_name = load_project(cwd)
@@ -212,6 +243,7 @@ fn cmd_scenario_guided(cwd: &Path, kit_root: Option<&Path>, scenario_id: &str) -
             note: None,
             evidence: Vec::new(),
             step: None,
+            resolution: None,
         });
     }
 

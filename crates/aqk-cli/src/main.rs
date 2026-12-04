@@ -58,6 +58,7 @@ fn run_cli() -> Result<()> {
                 out,
                 force,
             } => scenario::cmd_extract(&cwd, &run_id, name.as_deref(), out, force),
+            ScenarioAction::Cache { action } => scenario::cmd_cache(&cwd, action),
         },
         Some(Commands::Workflow { action }) => workflow::cmd_workflow(&cwd, action),
         Some(Commands::Video { action }) => match action {

@@ -205,6 +205,29 @@ pub struct CheckResult {
     /// The action this check performed; lets `aqk scenario extract` rebuild a scenario step.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub step: Option<StepRecord>,
+    /// Where the concrete resolution of a scenario step came from (see [`Resolution`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resolution: Option<Resolution>,
+}
+
+/// Where a step check got its concrete target from: the step cache, an agent that resolved it,
+/// or the scenario's own target.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Resolution {
+    Cache,
+    Agent,
+    Scenario,
+}
+
+impl Resolution {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Cache => "cache",
+            Self::Agent => "agent",
+            Self::Scenario => "scenario",
+        }
+    }
 }
 
 /// Action recorded with a check. Typed input is never stored: `fixture` names the scenario

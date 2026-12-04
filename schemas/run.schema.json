@@ -61,6 +61,11 @@
             "type": "array",
             "items": { "type": "string" }
           },
+          "resolution": {
+            "type": "string",
+            "enum": ["cache", "agent", "scenario"],
+            "description": "Where the concrete target of a scenario step came from: the step cache, an agent that resolved it, or the scenario itself."
+          },
           "step": {
             "type": "object",
             "description": "The action this check performed; `aqk scenario extract` rebuilds a scenario step from it. Typed input is never stored: `fixture` names the fixture that holds it.",

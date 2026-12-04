@@ -95,6 +95,36 @@ workflows without a new agent run. The file goes to `.aqk/scenarios/<name>.yaml`
   at the top of the file and a line in the CLI output. Prefer a label, role or `test_id`.
 - The scenario has no `expect` or `assertions`: add them before using it as a gate.
 
+## Step cache
+
+Agent-driven steps are expensive and vary between runs. When an agent has verified a step, AQK
+keeps the concrete target it used, so later automated runs replay it without a model call:
+
+```sh
+aqk run check <run-id> step-02 passed --action click --target '{"test_id":"save"}' \
+  --evidence shots/step-02.png --scenario create-record
+aqk scenario cache list
+aqk scenario cache clear [<scenario>]
+```
+
+- **Filled by** `aqk run check` in `agent` and `hybrid` runs, for a check `step-NN` (the
+  step number of the scenario) that is `passed` with evidence, records the same action as the
+  scenario step and a concrete object target (`test_id`, `role`/`label`, `text`, `selector`).
+  `--scenario` ties the run to the scenario (stored in the run). Nothing is cached for string
+  targets, targets equal to the scenario's own, fragile selectors (see above) or checks that
+  were stored as `not_checked` for missing evidence.
+- **Stored in** `.aqk/cache/steps/<scenario-id>.json`: per step the target, the verifying run
+  and a hash of the step definition (action, target, value). Editing a step invalidates its entry.
+- **App state:** an entry is only valid for the `application.url` and `project.version` of
+  `project.yaml` it was recorded with. AQK cannot see changes of the app under the same URL
+  and version: bump `project.version` or run `aqk scenario cache clear` after UI changes.
+- **Replay:** `aqk scenario run <id> --automated --driver playwright` tries the cached target of
+  a step first. If it works, the check has `resolution: cache`. If not, the step's own target is
+  used (`resolution: scenario`, with a note). If that fails too, the step is `not_checked`, its
+  note says an agent has to resolve it again, and later steps are `not_checked`: it is never `passed`.
+  The agent then records the step again as above, which overwrites the entry.
+- **Reports** count the checks by `resolution` (`cache`, `agent`, `scenario`).
+
 ## Guided run
 
 ```sh

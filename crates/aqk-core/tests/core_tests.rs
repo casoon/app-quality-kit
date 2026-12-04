@@ -247,6 +247,7 @@ fn video_pipeline_blocks_failing_run_and_generates_bundle_for_passing_run() {
             note: None,
             evidence: Vec::new(),
             step: None,
+            resolution: None,
         }],
         findings: vec![Finding {
             id: "AQK-0001".to_string(),
@@ -294,6 +295,7 @@ fn video_pipeline_blocks_failing_run_and_generates_bundle_for_passing_run() {
             note: None,
             evidence: Vec::new(),
             step: None,
+            resolution: None,
         }],
         findings: Vec::new(),
     };
@@ -313,6 +315,7 @@ fn video_pipeline_blocks_failing_run_and_generates_bundle_for_passing_run() {
         note: None,
         evidence: Vec::new(),
         step: None,
+        resolution: None,
     });
     assert!(create_video_bundle(tmp.path(), &cfg, &scenario, &partial_run, None).is_err());
 
@@ -541,6 +544,7 @@ fn evidence_run(mode: ExecutionMode) -> RunRecord {
         evidence,
         reason: None,
         step: None,
+        resolution: None,
     };
     RunRecord {
         run_id: "run-evidence-01".to_string(),

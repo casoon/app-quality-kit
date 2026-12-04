@@ -202,6 +202,19 @@ pub(crate) enum ScenarioAction {
         #[arg(long)]
         force: bool,
     },
+    /// List or clear the step cache: concrete targets of steps an agent verified, replayed by automated runs
+    Cache {
+        #[command(subcommand)]
+        action: CacheAction,
+    },
+}
+
+#[derive(Subcommand)]
+pub(crate) enum CacheAction {
+    /// List the cached step resolutions
+    List,
+    /// Delete the cache of a scenario, or of all scenarios
+    Clear { scenario: Option<String> },
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -368,6 +381,10 @@ pub(crate) enum RunAction {
         /// Fixture that holds the typed value of fill/select/upload (the value itself is never stored)
         #[arg(long, requires = "action")]
         fixture: Option<String>,
+        /// Scenario this run executes (stored in the run); a verified step check (`step-NN`
+        /// with --action, --target and --evidence) of an agent or hybrid run then updates the step cache
+        #[arg(long)]
+        scenario: Option<String>,
     },
     /// Add findings to a run
     Finding {

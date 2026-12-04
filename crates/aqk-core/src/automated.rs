@@ -151,6 +151,7 @@ pub fn run_automated_scenario_recorded(
                 note: Some(note.clone()),
                 evidence: Vec::new(),
                 step: None,
+                resolution: None,
             });
         }
         return Ok(RunRecord {
@@ -188,6 +189,7 @@ pub fn run_automated_scenario_recorded(
             )),
             evidence: Vec::new(),
             step: None,
+            resolution: None,
         });
     } else {
         let scenario_json = serde_json::to_string(scenario)?;
@@ -211,6 +213,9 @@ pub fn run_automated_scenario_recorded(
             .current_dir(&adapter_dir);
         if record {
             cmd.env("AQK_RECORD", "1");
+        }
+        if let Some(cached) = crate::step_cache::replay_json(project_root, project, scenario)? {
+            cmd.env("AQK_STEP_CACHE_JSON", cached);
         }
         if let Some(url) = &project.application.url {
             cmd.env("AQK_APP_URL", url);
@@ -243,6 +248,7 @@ pub fn run_automated_scenario_recorded(
                     )),
                     evidence: Vec::new(),
                     step: None,
+                    resolution: None,
                 });
             }
         } else {
@@ -260,6 +266,7 @@ pub fn run_automated_scenario_recorded(
                 )),
                 evidence: Vec::new(),
                 step: None,
+                resolution: None,
             });
         }
     }

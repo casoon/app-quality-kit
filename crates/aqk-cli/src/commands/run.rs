@@ -4,12 +4,13 @@ use crate::commands::workflow::create_workflow_run;
 use anyhow::Context;
 use anyhow::Result;
 use aqk_core::kit::resolve_kit_root;
-use aqk_core::models::{CheckOutcome, FindingStatus, RiskAcceptance, StepRecord};
-use aqk_core::project::{git_commit_short, load_scenario, load_workflow, save_run};
+use aqk_core::models::{CheckOutcome, ExecutionMode, FindingStatus, RiskAcceptance, StepRecord};
+use aqk_core::project::{git_commit_short, load_project, load_scenario, load_workflow, save_run};
 use aqk_core::runs::{
     NewFinding, accept_risk, add_finding, build_retest_run, import_automated, load_run,
     load_run_raw, set_check, set_finding_status, set_step_check,
 };
+use aqk_core::step_cache::{Recorded, record_verified};
 use std::path::Path;
 
 pub(crate) fn cmd_run(cwd: &Path, action: RunAction) -> Result<()> {
@@ -30,8 +31,19 @@ pub(crate) fn cmd_run(cwd: &Path, action: RunAction) -> Result<()> {
             target,
             value,
             fixture,
+            scenario,
         } => {
             let (_, mut run) = load_run(cwd, &run_id)?;
+            if let Some(id) = scenario {
+                match &run.scenario {
+                    Some(existing) if *existing != id => anyhow::bail!(
+                        "Run {} is already tied to scenario '{existing}', not '{id}'.",
+                        run.run_id
+                    ),
+                    _ => run.scenario = Some(id),
+                }
+            }
+            let has_step = action.is_some();
             let reason = reason.map(Into::into);
             if let Some(action) = action {
                 let target = target.map(|t| {
@@ -76,6 +88,19 @@ pub(crate) fn cmd_run(cwd: &Path, action: RunAction) -> Result<()> {
                 run.failed_checks(),
                 run.not_checked()
             );
+            if has_step
+                && let Some(scenario_id) = run.scenario.as_deref()
+                && matches!(run.mode, ExecutionMode::Agent | ExecutionMode::Hybrid)
+            {
+                let scenario = load_scenario(cwd, resolve_kit_root().as_deref(), scenario_id)?;
+                let project = load_project(cwd)?;
+                match record_verified(cwd, &project, &scenario, &run, &check_id)? {
+                    Recorded::Stored => println!(
+                        "  step cache: {scenario_id} step {check_id} stored (replayed by `aqk scenario run --automated`)"
+                    ),
+                    Recorded::Skipped(why) => println!("  step cache: not stored ({why})"),
+                }
+            }
             Ok(())
         }
         RunAction::Finding {

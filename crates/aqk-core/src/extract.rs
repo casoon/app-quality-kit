@@ -141,7 +141,7 @@ fn target_description(t: &Value) -> Option<String> {
 }
 
 /// Keeps only the target keys the scenario schema knows; `None` when nothing usable is left.
-fn clean_target(t: &Value) -> Option<Value> {
+pub(crate) fn clean_target(t: &Value) -> Option<Value> {
     match t {
         Value::String(s) if !s.trim().is_empty() => Some(t.clone()),
         Value::Object(m) => {

@@ -66,6 +66,10 @@ Typed values are never stored: `fill`, `select` and `upload` take `--fixture <na
 the scenario fixture that holds the value) and refuse `--value`. Runs from the Playwright adapter
 carry `step` on every step check; recorded runs from before that fall back to the interaction trace.
 
+A check recorded with `--action` gets `resolution: agent`. With `--scenario <id>` (and a check id
+`step-NN`) in an `agent` or `hybrid` run, a verified step also fills the
+[step cache](../scenarios/#step-cache) that automated runs replay.
+
 ## One run per workflow
 
 Decision: a workflow is recorded as **one run**, not one run per skill. The run carries

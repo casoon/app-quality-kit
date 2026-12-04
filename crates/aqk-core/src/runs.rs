@@ -80,6 +80,7 @@ pub fn build_workflow_run(
                 evidence: Vec::new(),
                 reason: None,
                 step: None,
+                resolution: None,
             });
         }
     }
@@ -212,11 +213,13 @@ pub fn set_step_check(
             evidence: Vec::new(),
             reason: None,
             step: None,
+            resolution: None,
         });
     }
     set_check(run, check_id, outcome, note, evidence, reason)?;
     if let Some(c) = run.checks.iter_mut().find(|c| c.id == check_id) {
         c.step = Some(step);
+        c.resolution = Some(crate::models::Resolution::Agent);
     }
     Ok(())
 }

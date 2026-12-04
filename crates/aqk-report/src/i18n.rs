@@ -1,7 +1,7 @@
 //! String table for the human-facing report text. Languages other than English
 //! and German fall back to English.
 
-use aqk_core::models::{FindingStatus, NotCheckedReason, Severity};
+use aqk_core::models::{FindingStatus, NotCheckedReason, Resolution, Severity};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Lang {
@@ -80,6 +80,18 @@ impl Lang {
     }
     pub fn not_checked_by_reason(self) -> &'static str {
         self.pick("Not Checked by Reason", "Nicht geprüft nach Grund")
+    }
+    pub fn step_resolution(self) -> &'static str {
+        self.pick("Step Resolution", "Auflösung der Schritte")
+    }
+    pub fn resolution_label(self, r: Resolution) -> &'static str {
+        match r {
+            Resolution::Cache => self.pick("From cache", "Aus dem Cache"),
+            Resolution::Agent => self.pick("Resolved by agent", "Vom Agenten aufgelöst"),
+            Resolution::Scenario => {
+                self.pick("Scenario's own target", "Eigenes Ziel des Szenarios")
+            }
+        }
     }
     pub fn not_checked_reason(self, reason: Option<NotCheckedReason>) -> &'static str {
         match reason {

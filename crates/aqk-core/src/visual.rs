@@ -492,6 +492,7 @@ mod tests {
             note: Some("pending baseline comparison".into()),
             evidence: vec![ev.into()],
             step: None,
+            resolution: None,
         }
     }
 

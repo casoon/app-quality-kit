@@ -5,7 +5,8 @@
   "type": "module",
   "description": "Playwright + axe-core adapter for App Quality Kit (AQK) web and frontend testing.",
   "scripts": {
-    "test": "playwright test"
+    "test": "playwright test",
+    "test:unit": "node --test step-cache.test.mjs"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",

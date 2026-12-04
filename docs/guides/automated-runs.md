@@ -87,6 +87,14 @@ accessibility issues.
 `@axe-core/playwright` and `axe-core` are MPL-2.0 licensed. They are installed from npm as dev
 dependencies of the adapter (pinned versions) and are not bundled or modified by the kit.
 
+## Step cache replay
+
+If the [step cache](../scenarios/#step-cache) holds valid entries for the scenario, `aqk` passes
+them to the adapter as `AQK_STEP_CACHE_JSON` (`{"<step number>": <target>}`). The Playwright
+adapter tries the cached target first (2 s), then the step's own target, and sets `resolution`
+on every executed step check. The fallback logic is in `adapters/playwright/step-cache.mjs`;
+`npm run test:unit` there runs its tests.
+
 ## Results in a workflow run
 
 An automated run is a run of its own. To count its results in a workflow run (for example an

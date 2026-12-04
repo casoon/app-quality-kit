@@ -43,6 +43,7 @@ fn metrics_exclude_not_checked_and_na_from_pass_rate() {
                 note: None,
                 evidence: vec![],
                 step: None,
+                resolution: None,
             },
             CheckResult {
                 reason: None,
@@ -53,6 +54,7 @@ fn metrics_exclude_not_checked_and_na_from_pass_rate() {
                 note: None,
                 evidence: vec![],
                 step: None,
+                resolution: None,
             },
             CheckResult {
                 reason: None,
@@ -63,6 +65,7 @@ fn metrics_exclude_not_checked_and_na_from_pass_rate() {
                 note: None,
                 evidence: vec![],
                 step: None,
+                resolution: None,
             },
             CheckResult {
                 reason: None,
@@ -73,6 +76,7 @@ fn metrics_exclude_not_checked_and_na_from_pass_rate() {
                 note: None,
                 evidence: vec![],
                 step: None,
+                resolution: None,
             },
         ],
         vec![],
@@ -120,6 +124,7 @@ fn release_gate_blocks_on_open_critical_or_major_and_allows_minor() {
         note: None,
         evidence: vec![],
         step: None,
+        resolution: None,
     };
 
     let run_minor = sample_run(
@@ -154,6 +159,7 @@ fn renders_markdown_html_json_and_compares_runs() {
             note: None,
             evidence: vec![],
             step: None,
+            resolution: None,
         }],
         vec![Finding {
             id: "AQK-0001".into(),
@@ -189,6 +195,7 @@ fn renders_markdown_html_json_and_compares_runs() {
             note: None,
             evidence: vec![],
             step: None,
+            resolution: None,
         }],
         vec![],
     );
@@ -247,6 +254,7 @@ fn check(id: &str, outcome: CheckOutcome) -> CheckResult {
         note: None,
         evidence: vec![],
         step: None,
+        resolution: None,
     }
 }
 
@@ -514,6 +522,7 @@ fn one_failed_check_run() -> RunRecord {
             note: None,
             evidence: vec![],
             step: None,
+            resolution: None,
         }],
         vec![],
     )
@@ -594,4 +603,32 @@ fn reports_group_not_checked_by_reason() {
 
     let none = sample_run("run-none", vec![check("x", CheckOutcome::Passed)], vec![]);
     assert!(!render_markdown(&none, false).contains("Not Checked by Reason"));
+}
+
+#[test]
+fn reports_count_step_resolutions() {
+    use aqk_core::models::Resolution;
+    let mut a = check("step-01", CheckOutcome::Passed);
+    a.resolution = Some(Resolution::Cache);
+    let mut b = check("step-02", CheckOutcome::Passed);
+    b.resolution = Some(Resolution::Cache);
+    let mut c = check("step-03", CheckOutcome::Passed);
+    c.resolution = Some(Resolution::Agent);
+    let run = sample_run(
+        "run-res",
+        vec![a, b, c, check("x", CheckOutcome::Passed)],
+        vec![],
+    );
+
+    let en = render_markdown(&run, false);
+    assert!(en.contains("## Step Resolution"));
+    assert!(en.contains("- **From cache**: 2"));
+    assert!(en.contains("- **Resolved by agent**: 1"));
+    let de = render_markdown_lang(&run, &WorkflowReleaseGate::default(), false, Lang::De);
+    assert!(de.contains("## Auflösung der Schritte"));
+    assert!(de.contains("- **Aus dem Cache**: 2"));
+    assert!(render_html(&run, false).contains("<strong>From cache</strong>: 2"));
+
+    let none = sample_run("run-none", vec![check("x", CheckOutcome::Passed)], vec![]);
+    assert!(!render_markdown(&none, false).contains("Step Resolution"));
 }

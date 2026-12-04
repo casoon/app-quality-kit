@@ -4,7 +4,7 @@ pub use i18n::Lang;
 
 use anyhow::{Result, bail};
 use aqk_core::models::{
-    CheckOutcome, Finding, FindingStatus, NotCheckedReason, RunRecord, Severity,
+    CheckOutcome, Finding, FindingStatus, NotCheckedReason, Resolution, RunRecord, Severity,
     WorkflowReleaseGate,
 };
 use serde::{Deserialize, Serialize};
@@ -93,6 +93,15 @@ pub fn not_checked_by_reason(run: &RunRecord) -> Vec<(Option<NotCheckedReason>, 
         groups.entry(c.reason).or_default().push(c.id.as_str());
     }
     groups.into_iter().collect()
+}
+
+/// How many step checks got their concrete target from the cache, an agent or the scenario.
+pub fn resolution_counts(run: &RunRecord) -> Vec<(Resolution, usize)> {
+    let mut counts: BTreeMap<Resolution, usize> = BTreeMap::new();
+    for r in run.checks.iter().filter_map(|c| c.resolution) {
+        *counts.entry(r).or_default() += 1;
+    }
+    counts.into_iter().collect()
 }
 
 pub fn evaluate_release(run: &RunRecord, require_all_checked: bool) -> ReleaseEvaluation {
@@ -507,6 +516,15 @@ pub fn render_markdown_lang(
         md.push('\n');
     }
 
+    let resolutions = resolution_counts(run);
+    if !resolutions.is_empty() {
+        md.push_str(&format!("## {}\n\n", lang.step_resolution()));
+        for (r, n) in &resolutions {
+            md.push_str(&format!("- **{}**: {n}\n", lang.resolution_label(*r)));
+        }
+        md.push('\n');
+    }
+
     md.push_str(&format!("## {}\n\n", lang.findings()));
     if run.findings.is_empty() {
         md.push_str(&format!("{}\n", lang.no_findings()));
@@ -630,6 +648,17 @@ pub fn render_html_lang(
                 escape_html(lang.not_checked_reason(*reason)),
                 ids.len(),
                 escape_html(&ids.join(", "))
+            ));
+        }
+        reason_section.push_str("</ul>");
+    }
+    let resolutions = resolution_counts(run);
+    if !resolutions.is_empty() {
+        reason_section.push_str(&format!("<h2>{}</h2>\n  <ul>", lang.step_resolution()));
+        for (r, n) in &resolutions {
+            reason_section.push_str(&format!(
+                "<li><strong>{}</strong>: {n}</li>",
+                escape_html(lang.resolution_label(*r))
             ));
         }
         reason_section.push_str("</ul>");

@@ -17,6 +17,8 @@
  *   AQK_RUN_ID         run id; evidence (axe JSON, screenshots) goes to <root>/.aqk/runs/<run id>/evidence/,
  *                      with AQK_RECORD the recording to <root>/.aqk/runs/<run id>/recording/
  *                      (`recording.webm`, `interaction-trace.json`). Without it: <root>/.aqk/runs/evidence/<scenario>/
+ *   AQK_STEP_CACHE_JSON valid step cache entries as `{"<step number>": <concrete target>}` (validated by `aqk`);
+ *                      a step tries its cached target first, see step-cache.mjs
  *   AQK_STEP_HOLD_MS   pause after each step while recording so the result is visible (default 700)
  *
  * axe impact -> AQK severity: critical -> critical, serious -> major, moderate -> minor,
@@ -25,6 +27,7 @@
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { StaleCacheError, parseStepCache, performCacheFirst } from "./step-cache.mjs";
 
 const raw = process.env.AQK_SCENARIO_JSON;
 if (!raw) {
@@ -91,7 +94,10 @@ function stepRecord(s) {
   return rec;
 }
 
-function stepResult(i, outcome, note, evidence = []) {
+/** `extra`: `resolution` ("cache" | "scenario"), `reason`, or the `target` actually used. */
+function stepResult(i, outcome, note, evidence = [], { target, ...extra } = {}) {
+  const step = stepRecord(steps[i]);
+  if (target != null) step.target = target;
   return {
     id: stepId(i),
     category,
@@ -99,7 +105,8 @@ function stepResult(i, outcome, note, evidence = []) {
     outcome,
     note,
     evidence,
-    step: stepRecord(steps[i]),
+    step,
+    ...extra,
   };
 }
 
@@ -384,9 +391,9 @@ function hostAllowed(href) {
 
 // ---- step execution ----------------------------------------------------------------------
 
-const T = { timeout: 5000 };
+const stepCache = parseStepCache(process.env.AQK_STEP_CACHE_JSON);
 
-async function runStep(step, i) {
+async function runStep(step, i, T = { timeout: 5000 }) {
   const t = step.target;
   const v = step.value;
   switch (step.action) {
@@ -502,8 +509,10 @@ async function execStep(step, i) {
     return;
   }
   let evidence = [];
+  let how; // { resolution, target, note? } of the target that performed the action
   try {
-    const r = await runStep(step, i);
+    how = await performCacheFirst(step, stepCache.get(i), (s, t) => runStep(s, i, t));
+    const r = how.value;
     if (r && r.unsupported) {
       notPerformed = i + 1;
       results.push(stepResult(i, "not_checked", `Action "${step.action}" is not supported by the Playwright adapter.`));
@@ -511,24 +520,34 @@ async function execStep(step, i) {
     }
     if (r && r.evidence) evidence = r.evidence;
   } catch (e) {
+    if (e instanceof StaleCacheError) {
+      // Never a pass: an agent has to resolve this step again (`aqk run check --action/--target`).
+      notPerformed = i + 1;
+      results.push(
+        stepResult(i, "not_checked", `Step cache is stale and the step's own target failed: ${e.message}. An agent must resolve this step again.`, [], { reason: "other" }),
+      );
+      return;
+    }
     aborted = i + 1;
-    results.push(stepResult(i, "failed", `Action failed: ${firstLine(e)}`));
+    results.push(stepResult(i, "failed", `Action failed: ${firstLine(e)}`, [], { resolution: "scenario" }));
     return;
   }
+  const extra = { resolution: how.resolution, target: how.resolution === "cache" ? how.target : undefined };
+  const lead = how.note ? `${how.note} ` : how.resolution === "cache" ? "Cached target used. " : "";
   const exp = normalizeExpect(step.expect);
   if (!exp) {
-    results.push(stepResult(i, "passed", "Action executed.", evidence));
+    results.push(stepResult(i, "passed", `${lead}Action executed.`, evidence, extra));
     return;
   }
   const ev = await evaluate(exp);
   if (ev.outcome === "failed") {
     aborted = i + 1;
-    results.push(stepResult(i, "failed", `Action executed; expectation failed: ${ev.note}`, evidence));
+    results.push(stepResult(i, "failed", `${lead}Action executed; expectation failed: ${ev.note}`, evidence, extra));
   } else if (ev.outcome === "passed") {
-    results.push(stepResult(i, "passed", `Action executed; expectation met: ${ev.note}`, [...evidence, ...(ev.evidence || [])]));
+    results.push(stepResult(i, "passed", `${lead}Action executed; expectation met: ${ev.note}`, [...evidence, ...(ev.evidence || [])], extra));
   } else {
     // Action ran but its expectation could not be evaluated: not a pass.
-    results.push(stepResult(i, "not_checked", `Action executed; expectation not evaluated: ${ev.note}`, evidence));
+    results.push(stepResult(i, "not_checked", `${lead}Action executed; expectation not evaluated: ${ev.note}`, evidence, extra));
   }
 }
 

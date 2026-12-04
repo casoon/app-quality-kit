@@ -1020,3 +1020,85 @@ fn knowledge_without_argument_lists_entries_and_flags_missing_files() {
         "{doc}"
     );
 }
+
+#[test]
+fn step_cache_is_filled_by_verified_agent_steps_and_managed_by_cache_command() {
+    let tmp = tempfile::tempdir().unwrap();
+    init(tmp.path());
+    fs::write(
+        tmp.path().join(".aqk/scenarios/cache-demo.yaml"),
+        "id: cache-demo\ntitle: Cache demo\nobjective: Cache demo\nsteps:\n  - action: navigate\n    value: /\n  - action: click\n    target: Save\n",
+    )
+    .unwrap();
+    let id = run_id_from(&aqk_kit(
+        tmp.path(),
+        &["run", "new", "--workflow", "full-review", "--mode", "agent"],
+    ));
+    let check = |extra: &[&str]| {
+        let mut args = vec![
+            "run", "check", &id, "step-02", "passed", "--action", "click", "--target",
+        ];
+        args.extend_from_slice(extra);
+        aqk_kit(tmp.path(), &args)
+    };
+
+    // No evidence: stored as not_checked, nothing cached.
+    let out = check(&[r#"{"test_id":"save"}"#, "--scenario", "cache-demo"]);
+    assert!(out.status.success());
+    assert!(
+        stdout(&out).contains("step cache: not stored"),
+        "{}",
+        stdout(&out)
+    );
+    assert!(!tmp.path().join(".aqk/cache/steps/cache-demo.json").exists());
+
+    // Fragile selector: not cached.
+    let out = check(&[
+        r#"{"selector":"ul > li:nth-child(3) a"}"#,
+        "--evidence",
+        "e.png",
+    ]);
+    assert!(
+        stdout(&out).contains("not stored (fragile selector)"),
+        "{}",
+        stdout(&out)
+    );
+
+    // Verified with a concrete target: cached, and the check records who resolved it.
+    let out = check(&[r#"{"test_id":"save"}"#, "--evidence", "e.png"]);
+    assert!(
+        stdout(&out).contains("step cache: cache-demo step step-02 stored"),
+        "{}",
+        stdout(&out)
+    );
+    let check_json = read_run(tmp.path(), &id)["checks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["id"] == "step-02")
+        .unwrap()
+        .clone();
+    assert_eq!(check_json["resolution"], "agent");
+    let cache: serde_json::Value = serde_json::from_str(
+        &fs::read_to_string(tmp.path().join(".aqk/cache/steps/cache-demo.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(cache["entries"][0]["step"], 2);
+    assert_eq!(cache["entries"][0]["target"]["test_id"], "save");
+    assert_eq!(cache["entries"][0]["run_id"], id);
+    assert!(aqk(tmp.path(), &["run", "validate", &id]).status.success());
+
+    let out = aqk(tmp.path(), &["scenario", "cache", "list"]);
+    assert!(
+        stdout(&out).contains("cache-demo (1 step(s))"),
+        "{}",
+        stdout(&out)
+    );
+    assert!(stdout(&out).contains("test_id"));
+
+    let out = aqk(tmp.path(), &["scenario", "cache", "clear", "cache-demo"]);
+    assert!(stdout(&out).contains("Removed 1"));
+    assert!(!tmp.path().join(".aqk/cache/steps/cache-demo.json").exists());
+    let out = aqk(tmp.path(), &["scenario", "cache", "list"]);
+    assert!(stdout(&out).contains("No cached step resolutions"));
+}
