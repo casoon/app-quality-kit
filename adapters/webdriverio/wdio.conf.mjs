@@ -7,6 +7,7 @@
  * `application.binary`).
  */
 const binary = process.env.AQK_APP_BINARY;
+export const driverProvider = "embedded";
 
 export const config = {
   runner: "local",
@@ -18,7 +19,7 @@ export const config = {
       "tauri:options": { application: binary },
     },
   ],
-  services: [["tauri", { appBinaryPath: binary, driverProvider: "embedded" }]],
+  services: [["tauri", { appBinaryPath: binary, driverProvider }]],
   framework: "mocha",
   reporters: [],
   logLevel: "error",

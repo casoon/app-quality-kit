@@ -45,6 +45,10 @@ const ADAPTER_FILES: &[(&str, &[u8])] = &[
         include_bytes!("../../../adapters/webdriverio/package.json"),
     ),
     (
+        "webdriverio/restart.mjs",
+        include_bytes!("../../../adapters/webdriverio/restart.mjs"),
+    ),
+    (
         "webdriverio/run-scenario.mjs",
         include_bytes!("../../../adapters/webdriverio/run-scenario.mjs"),
     ),

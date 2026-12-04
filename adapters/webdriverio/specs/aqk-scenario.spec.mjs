@@ -28,6 +28,8 @@ import {
   textMatches,
   visualEvidenceName,
 } from "../lib.mjs";
+import { cleanupRespawned, createRelaunch } from "../restart.mjs";
+import { driverProvider } from "../wdio.conf.mjs";
 
 const scenario = prepareScenario(process.env.AQK_SCENARIO_JSON);
 const steps = scenario.steps;
@@ -278,7 +280,13 @@ async function runStep(step, i) {
       if (!step.expect) throw new Error("assert step needs `expect`");
       return;
     case "restart_app": {
-      const r = await restartApp(browser);
+      const relaunch = createRelaunch({
+        binary: browser.capabilities?.["tauri:options"]?.application || process.env.AQK_APP_BINARY,
+        port: browser.options?.port,
+        provider: driverProvider,
+        state: restartState,
+      });
+      const r = await restartApp(browser, undefined, { relaunch });
       if (!r.ok) return { unsupported: true, note: r.note };
       restarted = true;
       await browser.execute(installErrorHook);
@@ -292,6 +300,7 @@ async function runStep(step, i) {
 const results = [];
 let aborted = null;
 let notPerformed = null;
+const restartState = { child: null }; // app process respawned by restart_app, stopped in after()
 let restarted = false; // a restart_app step was confirmed: persisted_after_restart can be evaluated
 
 async function execStep(step, i) {
@@ -328,7 +337,21 @@ function persist() {
   writeFileSync(process.env.AQK_RESULTS_FILE, JSON.stringify(results, null, 2));
 }
 
+// The service only knows the original app PID, so the respawned process is stopped here.
+process.on("exit", () => {
+  try {
+    if (restartState.child?.pid) process.kill(restartState.child.pid, "SIGKILL");
+  } catch {
+    // already gone
+  }
+});
+
 describe("AQK scenario", () => {
+  after(async () => {
+    const r = await cleanupRespawned(restartState);
+    if (!r.ok) console.error(`AQK: ${r.note}`);
+  });
+
   it(`runs ${scenario.id || "scenario"}`, async () => {
     await browser.execute(installErrorHook);
     for (let i = 0; i < steps.length; i++) await execStep(steps[i], i);

@@ -86,20 +86,25 @@ export const UNSUPPORTED_ACTION = {
 };
 
 /**
- * Desktop `restart_app`: ends the WebDriver session and starts a new one through
- * `browser.reloadSession()` (WebdriverIO), which makes @wdio/tauri-service open the app again.
- * Nothing touches the app data directory, so persistent storage (files, localStorage, IndexedDB,
- * databases) stays. The restart is only confirmed when an in-memory marker set in the page before
- * the reload is gone afterwards; otherwise it is reported as not performed, never assumed.
+ * Desktop `restart_app`: `relaunch()` (see restart.mjs) terminates the app process and starts it
+ * again, then `browser.reloadSession()` opens a new WebDriver session on it. Without `relaunch`
+ * only the session is reloaded, which keeps the app process. Nothing touches the app data
+ * directory, so persistent storage (files, localStorage, IndexedDB, databases) stays. The restart
+ * is only confirmed when an in-memory marker set in the page before it is gone afterwards;
+ * otherwise it is reported as not performed, never assumed.
  * Returns `{ ok: true }` or `{ ok: false, note }` (the step becomes `not_checked` with that note).
  */
-export async function restartApp(browser, token = `aqk-${Date.now()}-${Math.random().toString(36).slice(2)}`) {
+export async function restartApp(browser, token = `aqk-${Date.now()}-${Math.random().toString(36).slice(2)}`, { relaunch } = {}) {
   try {
     await browser.execute((t) => {
       window.__aqkRestartMarker = t;
     }, token);
   } catch (e) {
     return { ok: false, note: `restart_app not performed: the app page is not reachable (${firstLine(e)}).` };
+  }
+  if (relaunch) {
+    const r = await relaunch();
+    if (!r.ok) return { ok: false, note: `restart_app not performed: ${r.note}` };
   }
   try {
     await browser.reloadSession();
@@ -115,7 +120,7 @@ export async function restartApp(browser, token = `aqk-${Date.now()}-${Math.rand
   if (marker === token) {
     return {
       ok: false,
-      note: "restart_app not confirmed: the WebDriver session was reloaded but the app kept its in-memory state, so the application was not restarted.",
+      note: "restart_app not confirmed: the app kept its in-memory state, so the application was not restarted.",
     };
   }
   return { ok: true };
