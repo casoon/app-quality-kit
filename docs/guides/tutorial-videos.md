@@ -58,12 +58,45 @@ Written to `.aqk/runs/<run-id>/video/<scenario>/`:
 | `documentation.md` | the steps as a user guide |
 | `youtube-title.txt`, `youtube-description.md`, `youtube-chapters.txt` | publishing metadata; chapters follow `video.chapters` when set, otherwise one per step |
 | `video-object.json` | schema.org `VideoObject` |
-| `tutorial.mp4`, `thumbnail.png` | FFmpeg transcode of the recording, when FFmpeg is installed |
+| `tutorial.mp4`, `thumbnail.png` | FFmpeg render of the recording (see [Effects](#effects)), when FFmpeg is installed |
+| `tutorial.srt`, `tutorial.vtt` | captions retimed for the sped-up `tutorial.mp4`; only written when idle segments were sped up |
 
 Captions use the step's `caption`. Without one, the caption is a short sentence built from the
 action and target, followed by the step's `expect.description`, for example
 `Press Escape. The dialog closes.` Typed values never appear in a caption; only key names and
 navigation paths do. No caption is shorter than 0.5 seconds.
+
+## Effects
+
+With FFmpeg, `tutorial.mp4` is rendered from the recording and the interaction trace. All
+effects are optional and set in `.aqk/project.yaml`:
+
+```yaml
+video:
+  effects:
+    idle_speedup: 4        # playback factor for idle segments; 1 = off
+    idle_threshold_ms: 1500 # gaps longer than this count as idle
+    click_highlight: true  # marker at the recorded position of click steps
+    zoom: false            # briefly zoom in on the target of click steps
+    zoom_factor: 1.6
+    soft_subtitles: true   # mux the captions as a switchable subtitle track
+```
+
+- **Idle speed-up:** gaps between steps and the long part of `wait`/`navigate` steps (network
+  waits) play at `idle_speedup`; each step plays at normal speed, with a short lead-in and
+  lead-out around every sped-up part. Captions of `tutorial.mp4` follow the new timeline
+  (`tutorial.srt`, `tutorial.vtt`); `captions.srt` and `captions.vtt` keep matching the raw
+  recording and `interaction-trace.json`.
+- **Click highlight:** an expanding orange square at the centre of the recorded element box,
+  for `click`, `double_click` and `right_click` steps.
+- **Zoom:** a 1.5 second hard-cut zoom (crop and scale) around the same click target.
+  Fields and typed text are never zoomed or marked.
+- **Soft subtitles:** the captions are muxed into `tutorial.mp4` as a `mov_text` track (`webvtt`
+  for WebM), in addition to the SRT and VTT files. They require `video.captions: true`.
+
+Overlays are geometry only: no caption, typed value or redacted text is drawn into the picture.
+The effects run only for bundles that passed the gate above. If rendering with effects fails,
+AQK falls back to a plain transcode and says so.
 
 ## Composition with HyperFrames
 

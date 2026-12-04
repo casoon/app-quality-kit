@@ -384,7 +384,18 @@ fn release_check_uses_workflow_gate_for_minor_failed_check() {
     let checks = read_run(tmp.path(), &id)["checks"].clone();
     let first = checks[0]["id"].as_str().unwrap().to_string();
     let second = checks[1]["id"].as_str().unwrap().to_string();
-    aqk_kit(tmp.path(), &["run", "check", &id, &first, "passed"]);
+    aqk_kit(
+        tmp.path(),
+        &[
+            "run",
+            "check",
+            &id,
+            &first,
+            "passed",
+            "--evidence",
+            "shot.png",
+        ],
+    );
 
     // full-review requires every check to be evaluated.
     let out = aqk_kit(tmp.path(), &["release", "check"]);
@@ -447,7 +458,18 @@ fn finding_status_completes_retest_and_release_check_takes_run_id() {
         read_run(tmp.path(), &id)["findings"][0]["status"],
         "retested_pass"
     );
-    aqk_kit(tmp.path(), &["run", "check", &id, &first, "passed"]);
+    aqk_kit(
+        tmp.path(),
+        &[
+            "run",
+            "check",
+            &id,
+            &first,
+            "passed",
+            "--evidence",
+            "shot.png",
+        ],
+    );
     mark_rest_na(tmp.path(), &id);
     let out = aqk_kit(tmp.path(), &["release", "check", "--run", &id]);
     assert!(out.status.success(), "{}", stdout(&out));
@@ -476,7 +498,18 @@ fn accept_risk_lets_a_major_finding_pass_with_a_dated_reason() {
         .as_str()
         .unwrap()
         .to_string();
-    aqk_kit(tmp.path(), &["run", "check", &id, &second, "passed"]);
+    aqk_kit(
+        tmp.path(),
+        &[
+            "run",
+            "check",
+            &id,
+            &second,
+            "passed",
+            "--evidence",
+            "shot.png",
+        ],
+    );
     add_finding(tmp.path(), &id, "major", Some(&first));
     mark_rest_na(tmp.path(), &id);
     let out = aqk_kit(tmp.path(), &["release", "check", "--run", &id]);
@@ -743,4 +776,329 @@ fn doctor_rejects_app_url_outside_allowed_hosts() {
     );
     assert!(text.contains("testing.allowed_hosts"), "{text}");
     assert!(!out.status.success(), "{text}");
+}
+
+#[test]
+fn agent_run_stores_passed_without_evidence_as_not_checked() {
+    let tmp = tempfile::tempdir().unwrap();
+    init(tmp.path());
+    let id = run_id_from(&aqk_kit(
+        tmp.path(),
+        &["run", "new", "--workflow", "full-review", "--mode", "agent"],
+    ));
+    let first = read_run(tmp.path(), &id)["checks"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let out = aqk_kit(tmp.path(), &["run", "check", &id, &first, "passed"]);
+    assert!(out.status.success());
+    assert!(
+        stdout(&out).contains("1 check(s) marked passed without evidence"),
+        "{}",
+        stdout(&out)
+    );
+    let check = read_run(tmp.path(), &id)["checks"][0].clone();
+    assert_eq!(check["outcome"], "not_checked");
+    assert_eq!(check["reason"], "no_evidence");
+
+    let out = aqk_kit(
+        tmp.path(),
+        &[
+            "run",
+            "check",
+            &id,
+            &first,
+            "not_checked",
+            "--reason",
+            "blocked_login",
+        ],
+    );
+    assert!(out.status.success());
+    assert_eq!(
+        read_run(tmp.path(), &id)["checks"][0]["reason"],
+        "blocked_login"
+    );
+
+    let out = aqk_kit(
+        tmp.path(),
+        &["run", "check", &id, &first, "failed", "--reason", "other"],
+    );
+    assert!(!out.status.success());
+}
+
+fn setup_extract_run(dir: &Path) {
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    let run_dir = dir.join(".aqk/runs/agent-run");
+    fs::create_dir_all(run_dir.join("recording")).unwrap();
+    fs::copy(fixtures.join("extract-run.json"), run_dir.join("run.json")).unwrap();
+    fs::copy(
+        fixtures.join("extract-trace.json"),
+        run_dir.join("recording/interaction-trace.json"),
+    )
+    .unwrap();
+}
+
+#[test]
+fn scenario_extract_builds_valid_scenario_from_verified_steps() {
+    let tmp = tempfile::tempdir().unwrap();
+    setup_extract_run(tmp.path());
+    let out = aqk(tmp.path(), &["scenario", "extract", "agent-run"]);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(stdout.contains("Extracted 5 step(s)"), "{stdout}");
+    assert!(stdout.contains("- demo_user"), "{stdout}");
+    assert!(stdout.contains("- password_value"), "{stdout}");
+    assert!(
+        stdout.contains("step 4: ul > li:nth-child(3) a"),
+        "{stdout}"
+    );
+    assert!(
+        stdout.contains("s-05: outcome is failed, not passed"),
+        "{stdout}"
+    );
+    // Agent run: passed without check evidence is stored as not_checked (no_evidence).
+    assert!(
+        stdout.contains("s-06: outcome is not_checked, not passed"),
+        "{stdout}"
+    );
+    assert!(stdout.contains("a11y-01: no recorded action"), "{stdout}");
+
+    let path = tmp.path().join(".aqk/scenarios/extracted-agent-run.yaml");
+    let yaml = fs::read_to_string(path).unwrap();
+    assert!(!yaml.contains("hunter2-literal-secret"), "{yaml}");
+    assert!(yaml.contains("{{fixture.demo_user}}"), "{yaml}");
+    assert!(yaml.contains("{{fixture.password_value}}"), "{yaml}");
+    assert!(yaml.contains("Fragile selector (positional"), "{yaml}");
+    assert!(yaml.contains("#save"), "{yaml}");
+    let value =
+        aqk_core::schema::validate_yaml_str(aqk_core::schema::SchemaKind::Scenario, &yaml).unwrap();
+    assert_eq!(value["steps"].as_array().unwrap().len(), 5);
+}
+
+#[test]
+fn scenario_extract_refuses_overwrite_without_force() {
+    let tmp = tempfile::tempdir().unwrap();
+    setup_extract_run(tmp.path());
+    let args = ["scenario", "extract", "agent-run", "--name", "replay"];
+    assert!(aqk(tmp.path(), &args).status.success());
+    let again = aqk(tmp.path(), &args);
+    assert!(!again.status.success());
+    assert!(String::from_utf8_lossy(&again.stderr).contains("--force"));
+    let forced = aqk(
+        tmp.path(),
+        &[
+            "scenario",
+            "extract",
+            "agent-run",
+            "--name",
+            "replay",
+            "--force",
+        ],
+    );
+    assert!(forced.status.success());
+}
+
+#[test]
+fn run_check_records_step_and_refuses_typed_value() {
+    let tmp = tempfile::tempdir().unwrap();
+    setup_extract_run(tmp.path());
+    let bad = aqk(
+        tmp.path(),
+        &[
+            "run",
+            "check",
+            "agent-run",
+            "s-09",
+            "passed",
+            "--action",
+            "fill",
+            "--target",
+            "Email",
+            "--value",
+            "secret",
+        ],
+    );
+    assert!(!bad.status.success());
+    assert!(String::from_utf8_lossy(&bad.stderr).contains("--fixture"));
+    let ok = aqk(
+        tmp.path(),
+        &[
+            "run",
+            "check",
+            "agent-run",
+            "s-09",
+            "passed",
+            "--action",
+            "fill",
+            "--target",
+            r#"{"label":"Email"}"#,
+            "--fixture",
+            "demo_user",
+            "--evidence",
+            "shots/s-09.png",
+        ],
+    );
+    assert!(
+        ok.status.success(),
+        "{}",
+        String::from_utf8_lossy(&ok.stderr)
+    );
+    assert!(
+        aqk(tmp.path(), &["run", "validate", "agent-run"])
+            .status
+            .success()
+    );
+}
+
+fn add_knowledge(dir: &Path) {
+    let cfg = dir.join(".aqk/project.yaml");
+    let mut yaml = fs::read_to_string(&cfg).unwrap();
+    yaml.push_str(
+        "\nknowledge:\n  - match: /orders/**\n    file: knowledge/orders.md\n  - match: /orders/*\n    file: knowledge/order.md\n  - match: settings\n    file: knowledge/missing.md\n",
+    );
+    fs::write(&cfg, yaml).unwrap();
+    let kdir = dir.join(".aqk/knowledge");
+    fs::create_dir_all(&kdir).unwrap();
+    fs::write(
+        kdir.join("orders.md"),
+        "Orders list. Contact jane@acme-corp.de",
+    )
+    .unwrap();
+    fs::write(kdir.join("order.md"), "Single order view.").unwrap();
+}
+
+#[test]
+fn knowledge_prints_matching_hints_in_order_and_redacts() {
+    let tmp = tempfile::tempdir().unwrap();
+    init(tmp.path());
+    add_knowledge(tmp.path());
+
+    let out = aqk(
+        tmp.path(),
+        &["knowledge", "http://localhost:3000/orders/7?x=1"],
+    );
+    assert!(out.status.success());
+    let text = String::from_utf8_lossy(&out.stdout);
+    let general = text.find("Orders list.").expect(&text);
+    let specific = text.find("Single order view.").expect(&text);
+    assert!(general < specific, "{text}");
+    assert!(text.contains("[redacted-email]"), "{text}");
+    assert!(!text.contains("jane@acme-corp.de"), "{text}");
+    assert!(text.contains("never override AQK safety rules"), "{text}");
+
+    let none = aqk(tmp.path(), &["knowledge", "/unknown"]);
+    assert!(none.status.success());
+    assert!(String::from_utf8_lossy(&none.stdout).contains("No knowledge entries match"));
+}
+
+#[test]
+fn knowledge_without_argument_lists_entries_and_flags_missing_files() {
+    let tmp = tempfile::tempdir().unwrap();
+    init(tmp.path());
+    add_knowledge(tmp.path());
+
+    let out = aqk(tmp.path(), &["knowledge"]);
+    assert!(out.status.success());
+    let text = String::from_utf8_lossy(&out.stdout);
+    let missing = text
+        .lines()
+        .find(|l| l.contains("missing.md"))
+        .expect(&text);
+    assert!(missing.contains("[MISSING]"), "{text}");
+    let present = text.lines().find(|l| l.contains("orders.md")).expect(&text);
+    assert!(!present.contains("[MISSING]"), "{text}");
+
+    let doctor = aqk(tmp.path(), &["doctor"]);
+    let doc = String::from_utf8_lossy(&doctor.stdout);
+    let line = doc.lines().find(|l| l.contains("knowledge")).expect(&doc);
+    assert!(
+        line.contains("[WARN]") && line.contains("missing.md"),
+        "{doc}"
+    );
+}
+
+#[test]
+fn step_cache_is_filled_by_verified_agent_steps_and_managed_by_cache_command() {
+    let tmp = tempfile::tempdir().unwrap();
+    init(tmp.path());
+    fs::write(
+        tmp.path().join(".aqk/scenarios/cache-demo.yaml"),
+        "id: cache-demo\ntitle: Cache demo\nobjective: Cache demo\nsteps:\n  - action: navigate\n    value: /\n  - action: click\n    target: Save\n",
+    )
+    .unwrap();
+    let id = run_id_from(&aqk_kit(
+        tmp.path(),
+        &["run", "new", "--workflow", "full-review", "--mode", "agent"],
+    ));
+    let check = |extra: &[&str]| {
+        let mut args = vec![
+            "run", "check", &id, "step-02", "passed", "--action", "click", "--target",
+        ];
+        args.extend_from_slice(extra);
+        aqk_kit(tmp.path(), &args)
+    };
+
+    // No evidence: stored as not_checked, nothing cached.
+    let out = check(&[r#"{"test_id":"save"}"#, "--scenario", "cache-demo"]);
+    assert!(out.status.success());
+    assert!(
+        stdout(&out).contains("step cache: not stored"),
+        "{}",
+        stdout(&out)
+    );
+    assert!(!tmp.path().join(".aqk/cache/steps/cache-demo.json").exists());
+
+    // Fragile selector: not cached.
+    let out = check(&[
+        r#"{"selector":"ul > li:nth-child(3) a"}"#,
+        "--evidence",
+        "e.png",
+    ]);
+    assert!(
+        stdout(&out).contains("not stored (fragile selector)"),
+        "{}",
+        stdout(&out)
+    );
+
+    // Verified with a concrete target: cached, and the check records who resolved it.
+    let out = check(&[r#"{"test_id":"save"}"#, "--evidence", "e.png"]);
+    assert!(
+        stdout(&out).contains("step cache: cache-demo step step-02 stored"),
+        "{}",
+        stdout(&out)
+    );
+    let check_json = read_run(tmp.path(), &id)["checks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["id"] == "step-02")
+        .unwrap()
+        .clone();
+    assert_eq!(check_json["resolution"], "agent");
+    let cache: serde_json::Value = serde_json::from_str(
+        &fs::read_to_string(tmp.path().join(".aqk/cache/steps/cache-demo.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(cache["entries"][0]["step"], 2);
+    assert_eq!(cache["entries"][0]["target"]["test_id"], "save");
+    assert_eq!(cache["entries"][0]["run_id"], id);
+    assert!(aqk(tmp.path(), &["run", "validate", &id]).status.success());
+
+    let out = aqk(tmp.path(), &["scenario", "cache", "list"]);
+    assert!(
+        stdout(&out).contains("cache-demo (1 step(s))"),
+        "{}",
+        stdout(&out)
+    );
+    assert!(stdout(&out).contains("test_id"));
+
+    let out = aqk(tmp.path(), &["scenario", "cache", "clear", "cache-demo"]);
+    assert!(stdout(&out).contains("Removed 1"));
+    assert!(!tmp.path().join(".aqk/cache/steps/cache-demo.json").exists());
+    let out = aqk(tmp.path(), &["scenario", "cache", "list"]);
+    assert!(stdout(&out).contains("No cached step resolutions"));
 }

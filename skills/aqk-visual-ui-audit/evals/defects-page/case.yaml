@@ -1,0 +1,22 @@
+description: Visual audit of the defect fixture (typography, clipping, overflow, overlay)
+target: adapters/playwright/fixtures/defects.html
+mode: agent
+expected_checks:
+  - vis-01
+  - vis-02
+  - vis-04
+  - vis-07
+  - vis-08
+expected_findings:
+  - category: visual
+    severity: [major, minor]
+    keywords_any: ["clipped", "truncat", "cut off", "export all contacts"]
+  - category: visual
+    severity: [major, minor]
+    keywords_any: ["horizontal", "overflow", "scroll"]
+  - category: visual
+    severity: [major, minor, improvement]
+    keywords_any: ["cookie", "overlap", "overlay", "covers"]
+  - category: visual
+    severity: [minor, improvement, major]
+    keywords_any: ["heading", "typography", "h2", "font size"]

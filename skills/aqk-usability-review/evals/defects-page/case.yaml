@@ -1,0 +1,22 @@
+description: Usability review of the defect fixture (feedback, delete without confirmation, ambiguous labels)
+target: adapters/playwright/fixtures/defects.html
+mode: agent
+expected_checks:
+  - usab-02
+  - usab-03
+  - usab-04
+  - usab-05
+  - usab-08
+expected_findings:
+  - category: usability
+    severity: [major, minor]
+    keywords_any: ["feedback", "confirmation of save", "no success"]
+  - category: usability
+    severity: [major, critical]
+    keywords_any: ["delete", "confirm", "undo", "destructive"]
+  - category: usability
+    severity: [minor, major, improvement]
+    keywords_any: ['"ok"', '"go"', "label", "ambiguous"]
+  - category: usability
+    severity: [minor, major, improvement]
+    keywords_any: ["count", "removed", "state"]

@@ -303,6 +303,7 @@ pub fn save_run(project_root: &Path, run: &RunRecord) -> Result<PathBuf> {
     let run_dir = project_root.join(AQK_DIR).join("runs").join(&run.run_id);
     fs::create_dir_all(&run_dir)?;
     let mut run = run.clone();
+    run.enforce_evidence();
     crate::redact::redact_run(&mut run);
     let json = serde_json::to_string_pretty(&run)?;
     let val: serde_json::Value = serde_json::from_str(&json)?;
@@ -339,7 +340,10 @@ pub fn list_runs_with_warnings(project_root: &Path) -> Result<(Vec<RunEntry>, Ve
                 Ok(serde_json::from_value::<RunRecord>(value)?)
             });
         match loaded {
-            Ok(record) => runs.push((run_file, record)),
+            Ok(mut record) => {
+                record.enforce_evidence();
+                runs.push((run_file, record));
+            }
             Err(err) => warnings.push(format!(
                 "Skipping invalid run {}: {}",
                 run_file.display(),

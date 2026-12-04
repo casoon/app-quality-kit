@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "scenario_id": "agent-flow",
+  "app_url": "http://localhost:5173",
+  "viewport": { "width": 1280, "height": 720 },
+  "video": null,
+  "duration_ms": 5000,
+  "started_at": "2026-12-03T10:00:00Z",
+  "events": [
+    { "step": 7, "action": "click", "target": "#save", "selector": "#save", "start_ms": 100, "end_ms": 400,
+      "outcome": "passed", "screenshot": "evidence/step-07.png", "bbox": null }
+  ]
+}

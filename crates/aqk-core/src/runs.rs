@@ -2,8 +2,8 @@
 //! check outcomes, findings and retest runs.
 
 use crate::models::{
-    Backend, CheckOutcome, CheckResult, ExecutionMode, Finding, FindingStatus, RiskAcceptance,
-    RunRecord, Scenario, Severity, Workflow, WorkflowReleaseGate,
+    Backend, CheckOutcome, CheckResult, ExecutionMode, Finding, FindingStatus, NotCheckedReason,
+    RiskAcceptance, RunRecord, Scenario, Severity, StepRecord, Workflow, WorkflowReleaseGate,
 };
 use crate::project::{AQK_DIR, current_platform, git_commit_short, load_project, load_workflow};
 use crate::redact::redact;
@@ -78,6 +78,9 @@ pub fn build_workflow_run(
                 note: (mock_backend && item.needs_real_backend)
                     .then(|| MOCK_BACKEND_NOTE.to_string()),
                 evidence: Vec::new(),
+                reason: None,
+                step: None,
+                resolution: None,
             });
         }
     }
@@ -113,8 +116,17 @@ fn run_file(project_root: &Path, run_id: &str) -> Result<PathBuf> {
         .join("run.json"))
 }
 
-/// Loads one run by id and validates it against `run.schema.json`.
+/// Loads one run by id and validates it against `run.schema.json`. A `passed`
+/// check without evidence in an `agent`/`hybrid` run is read as `not_checked`
+/// (`no_evidence`), so reports and the release gate never count it as passed.
 pub fn load_run(project_root: &Path, run_id: &str) -> Result<(PathBuf, RunRecord)> {
+    let (path, mut run) = load_run_raw(project_root, run_id)?;
+    run.enforce_evidence();
+    Ok((path, run))
+}
+
+/// Like [`load_run`], without the evidence rule applied.
+pub fn load_run_raw(project_root: &Path, run_id: &str) -> Result<(PathBuf, RunRecord)> {
     let path = run_file(project_root, run_id)?;
     let raw = std::fs::read_to_string(&path)
         .with_context(|| format!("Run '{run_id}' not found at {}.", path.display()))?;
@@ -132,13 +144,18 @@ pub fn set_check(
     outcome: CheckOutcome,
     note: Option<String>,
     evidence: Option<String>,
+    reason: Option<NotCheckedReason>,
 ) -> Result<()> {
+    if reason.is_some() && outcome != CheckOutcome::NotChecked {
+        bail!("A reason only applies to outcome not_checked.");
+    }
     let check = run
         .checks
         .iter_mut()
         .find(|c| c.id == check_id)
         .with_context(|| format!("Check '{check_id}' not found in run '{}'.", run.run_id))?;
     check.outcome = outcome;
+    check.reason = reason;
     if let Some(note) = note {
         check.note = Some(redact(&note).into_owned());
     }
@@ -160,6 +177,54 @@ fn finding_mut<'a>(run: &'a mut RunRecord, finding_id: &str) -> Result<&'a mut F
 
 /// Sets the status of one finding, e.g. `retested_pass` after a successful retest. An accepted
 /// risk needs a reason, an owner and an expiry date: use [`accept_risk`].
+/// Records the action a check performed (`aqk run check --action ...`). A check id that does not
+/// exist yet is appended as a step check, so an agent can log the steps it verified.
+/// Typed values are refused: they belong into a fixture (`fixture`), never into the run.
+pub fn set_step_check(
+    run: &mut RunRecord,
+    check_id: &str,
+    outcome: CheckOutcome,
+    note: Option<String>,
+    evidence: Option<String>,
+    reason: Option<NotCheckedReason>,
+    step: StepRecord,
+) -> Result<()> {
+    if crate::extract::is_typed_action(&step.action) && step.value.is_some() {
+        bail!(
+            "'{}' types a value: pass --fixture <name> instead of --value; typed values are never stored in a run.",
+            step.action
+        );
+    }
+    if !run.checks.iter().any(|c| c.id == check_id) {
+        let described = step
+            .target
+            .as_ref()
+            .map(|t| match t {
+                serde_json::Value::String(s) => format!(" {s}"),
+                other => format!(" {other}"),
+            })
+            .unwrap_or_default();
+        run.checks.push(CheckResult {
+            id: check_id.to_string(),
+            category: "functional".to_string(),
+            title: format!("Step: {}{described}", step.action),
+            outcome: CheckOutcome::NotChecked,
+            note: None,
+            evidence: Vec::new(),
+            reason: None,
+            step: None,
+            resolution: None,
+        });
+    }
+    set_check(run, check_id, outcome, note, evidence, reason)?;
+    if let Some(c) = run.checks.iter_mut().find(|c| c.id == check_id) {
+        c.step = Some(step);
+        c.resolution = Some(crate::models::Resolution::Agent);
+    }
+    Ok(())
+}
+
+/// Sets the status of one finding, e.g. `retested_pass` after a successful retest.
 pub fn set_finding_status(
     run: &mut RunRecord,
     finding_id: &str,
@@ -301,6 +366,7 @@ pub fn build_retest_run(source: &RunRecord) -> Result<RunRecord> {
             outcome: CheckOutcome::NotChecked,
             note: Some(format!("Retest of {} in {}", c.id, source.run_id)),
             evidence: Vec::new(),
+            reason: None,
             ..c.clone()
         })
         .collect();
@@ -420,6 +486,7 @@ pub fn import_automated(
             .find(|c| c.id == entry.check)
             .expect("checked above");
         check.outcome = entry.outcome;
+        check.reason = None;
         check.note = Some(format!(
             "From automated run {}: {}",
             source.run_id,

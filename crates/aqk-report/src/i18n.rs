@@ -1,7 +1,7 @@
 //! String table for the human-facing report text. Languages other than English
 //! and German fall back to English.
 
-use aqk_core::models::{FindingStatus, Severity};
+use aqk_core::models::{FindingStatus, NotCheckedReason, Resolution, Severity};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Lang {
@@ -77,6 +77,40 @@ impl Lang {
     }
     pub fn not_checked(self) -> &'static str {
         self.pick("Not Checked", "Nicht geprüft")
+    }
+    pub fn not_checked_by_reason(self) -> &'static str {
+        self.pick("Not Checked by Reason", "Nicht geprüft nach Grund")
+    }
+    pub fn step_resolution(self) -> &'static str {
+        self.pick("Step Resolution", "Auflösung der Schritte")
+    }
+    pub fn resolution_label(self, r: Resolution) -> &'static str {
+        match r {
+            Resolution::Cache => self.pick("From cache", "Aus dem Cache"),
+            Resolution::Agent => self.pick("Resolved by agent", "Vom Agenten aufgelöst"),
+            Resolution::Scenario => {
+                self.pick("Scenario's own target", "Eigenes Ziel des Szenarios")
+            }
+        }
+    }
+    pub fn not_checked_reason(self, reason: Option<NotCheckedReason>) -> &'static str {
+        match reason {
+            None => self.pick("No reason given", "Kein Grund angegeben"),
+            Some(NotCheckedReason::NoEvidence) => self.pick("No evidence", "Kein Nachweis"),
+            Some(NotCheckedReason::BlockedLogin) => {
+                self.pick("Blocked by login", "Durch Login blockiert")
+            }
+            Some(NotCheckedReason::BlockedApproval) => {
+                self.pick("Blocked, approval missing", "Blockiert, Freigabe fehlt")
+            }
+            Some(NotCheckedReason::BlockedByFailure) => self.pick(
+                "Blocked by an earlier failure",
+                "Durch frühere Fehler blockiert",
+            ),
+            Some(NotCheckedReason::ToolMissing) => self.pick("Tool missing", "Werkzeug fehlt"),
+            Some(NotCheckedReason::OutOfScope) => self.pick("Out of scope", "Nicht im Umfang"),
+            Some(NotCheckedReason::Other) => self.pick("Other", "Sonstiges"),
+        }
     }
     pub fn na(self) -> &'static str {
         self.pick("N/A", "Nicht anwendbar")

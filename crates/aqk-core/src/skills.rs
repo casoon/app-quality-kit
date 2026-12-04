@@ -238,7 +238,7 @@ fn copy_dir_recursive(src: &Path, dst: &Path) -> Result<()> {
     for entry in WalkDir::new(src) {
         let entry = entry?;
         let rel = entry.path().strip_prefix(src)?;
-        if rel.as_os_str().is_empty() {
+        if rel.as_os_str().is_empty() || rel.starts_with("evals") {
             continue;
         }
         let target = dst.join(rel);

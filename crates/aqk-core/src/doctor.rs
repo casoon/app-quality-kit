@@ -120,6 +120,7 @@ pub fn run_doctor(project_root: &Path) -> DoctorReport {
             cfg.application.url.as_deref(),
             &cfg.testing.allowed_hosts,
         ));
+        items.extend(check_knowledge(project_root, &cfg.knowledge));
         let kit_root = crate::skills::find_kit_root();
         items.extend(check_drivers(&cfg.drivers, kit_root.as_deref()));
     }
@@ -135,6 +136,40 @@ fn item(name: &str, category: &str, status: DiagnosticStatus, detail: String) ->
         version: None,
         detail,
     }
+}
+
+/// Warns about `knowledge` entries whose hint file is missing or lies outside `.aqk/`.
+/// Returns nothing when no entries are configured.
+pub fn check_knowledge(
+    project_root: &Path,
+    entries: &[crate::models::KnowledgeEntry],
+) -> Option<DiagnosticItem> {
+    if entries.is_empty() {
+        return None;
+    }
+    let broken: Vec<&str> = entries
+        .iter()
+        .filter(|e| !crate::knowledge::entry_file_exists(project_root, e))
+        .map(|e| e.file.as_str())
+        .collect();
+    Some(if broken.is_empty() {
+        item(
+            "knowledge",
+            "config",
+            DiagnosticStatus::Ok,
+            format!("{} hint file(s) found.", entries.len()),
+        )
+    } else {
+        item(
+            "knowledge",
+            "config",
+            DiagnosticStatus::Warning,
+            format!(
+                "knowledge entries point to missing files (or outside .aqk/): {}.",
+                broken.join(", ")
+            ),
+        )
+    })
 }
 
 /// `application.url` must be set for browser scenarios; if it is, the host must accept a TCP
@@ -220,7 +255,13 @@ pub fn check_drivers(
                 ));
             }
             "webdriverio" => {
-                items.push(check_adapter(kit_root, "webdriverio", &["@wdio", "cli"], &name))
+                items.push(check_adapter(kit_root, "webdriverio", &["@wdio", "cli"], &name));
+                items.push(check_adapter(
+                    kit_root,
+                    "webdriverio",
+                    &["@wdio", "tauri-service"],
+                    "wdio-tauri-service",
+                ));
             }
             _ => items.push(item(
                 &name,
@@ -354,7 +395,7 @@ pub fn check_tauri_mcp_production_safety(project_root: &Path) -> DiagnosticItem 
             status: DiagnosticStatus::Error,
             version: None,
             detail: format!(
-                "Tauri MCP bridge appears in {rel_display} without `optional = true` or `[dev-dependencies]`. Gate it behind a dev/test feature so it never ships in production!"
+                "Tauri MCP/WebDriver bridge appears in {rel_display} without `optional = true` or `[dev-dependencies]`. Gate it behind a dev/test feature so it never ships in production!"
             ),
         }
     } else if mentions_mcp {
@@ -364,7 +405,7 @@ pub fn check_tauri_mcp_production_safety(project_root: &Path) -> DiagnosticItem 
             status: DiagnosticStatus::Ok,
             version: None,
             detail: format!(
-                "Tauri MCP bridge in {rel_display} is gated behind optional/dev configuration."
+                "Tauri MCP/WebDriver bridge in {rel_display} is gated behind optional/dev configuration."
             ),
         }
     } else {
@@ -374,13 +415,22 @@ pub fn check_tauri_mcp_production_safety(project_root: &Path) -> DiagnosticItem 
             status: DiagnosticStatus::Ok,
             version: None,
             detail: format!(
-                "No Tauri MCP bridge found in production dependencies ({rel_display})."
+                "No Tauri MCP/WebDriver bridge found in production dependencies ({rel_display})."
             ),
         }
     }
 }
 
-/// Returns `(mentions_mcp, unguarded)`. An MCP bridge dependency counts as guarded only when it
+/// Crates that open the app to remote control: Tauri MCP bridges and WebDriver plugins
+/// (`tauri-plugin-wdio`, `tauri-plugin-wdio-webdriver`, `tauri-plugin-webdriver`).
+fn is_bridge_name(name: &str) -> bool {
+    name.contains("tauri-plugin-mcp")
+        || name.contains("mcp-bridge")
+        || name.contains("tauri-plugin-wdio")
+        || name.contains("tauri-plugin-webdriver")
+}
+
+/// Returns `(mentions_bridge, unguarded)`. A bridge dependency counts as guarded only when it
 /// is declared under a `dev-dependencies` table or carries `optional = true` in its own entry.
 fn scan_mcp_dependencies(content: &str) -> (bool, bool) {
     let mut mentions = false;
@@ -392,7 +442,7 @@ fn scan_mcp_dependencies(content: &str) -> (bool, bool) {
         if trimmed.starts_with('[') {
             let table = trimmed.trim_matches(|c| c == '[' || c == ']');
             in_dev_table = table.ends_with("dev-dependencies");
-            if table.contains("tauri-plugin-mcp") || table.contains("mcp-bridge") {
+            if is_bridge_name(table) {
                 // `[dependencies.tauri-plugin-mcp]` style: scan the table body for `optional`.
                 mentions = true;
                 let mut optional = false;
@@ -410,7 +460,7 @@ fn scan_mcp_dependencies(content: &str) -> (bool, bool) {
             continue;
         }
         let key = trimmed.split('=').next().unwrap_or("").trim();
-        if key.starts_with("tauri-plugin-mcp") || key.contains("mcp-bridge") {
+        if is_bridge_name(key) {
             mentions = true;
             let optional = trimmed.replace(' ', "").contains("optional=true");
             if !optional && !in_dev_table {
@@ -489,7 +539,28 @@ fn check_project_safety(project_root: &Path) -> DiagnosticItem {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::models::DriversConfig;
+    use crate::models::{DriversConfig, KnowledgeEntry};
+
+    #[test]
+    fn knowledge_warns_about_missing_files() {
+        let tmp = tempfile::tempdir().unwrap();
+        let entry = |file: &str| KnowledgeEntry {
+            pattern: "/a".into(),
+            file: file.into(),
+        };
+        assert!(check_knowledge(tmp.path(), &[]).is_none());
+        fs::create_dir_all(tmp.path().join(".aqk/knowledge")).unwrap();
+        fs::write(tmp.path().join(".aqk/knowledge/a.md"), "x").unwrap();
+        let ok = check_knowledge(tmp.path(), &[entry("knowledge/a.md")]).unwrap();
+        assert_eq!(ok.status, DiagnosticStatus::Ok);
+        let warn = check_knowledge(
+            tmp.path(),
+            &[entry("knowledge/a.md"), entry("knowledge/b.md")],
+        )
+        .unwrap();
+        assert_eq!(warn.status, DiagnosticStatus::Warning);
+        assert!(warn.detail.contains("knowledge/b.md"));
+    }
 
     #[test]
     fn app_url_missing_or_closed_is_a_warning() {

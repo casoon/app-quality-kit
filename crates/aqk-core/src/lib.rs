@@ -1,7 +1,10 @@
 pub mod automated;
 pub mod axe;
 pub mod doctor;
+pub mod eval;
+pub mod extract;
 pub mod kit;
+pub mod knowledge;
 pub mod models;
 pub mod network;
 pub mod project;
@@ -9,5 +12,7 @@ pub mod redact;
 pub mod runs;
 pub mod schema;
 pub mod skills;
+pub mod step_cache;
 pub mod video;
+pub mod video_effects;
 pub mod visual;

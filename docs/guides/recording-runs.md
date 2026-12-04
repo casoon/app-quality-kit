@@ -20,6 +20,13 @@ aqk report <run-id>
 `not_checked`. A check you never touch stays `not_checked`; nothing is ever marked passed for you.
 `aqk workflow run <id>` prints the steps and creates the same run.
 
+In `agent` and `hybrid` runs a check needs evidence to count as `passed`: `aqk run check ... passed`
+without `--evidence` stores it as `not_checked` with reason `no_evidence` and says so. The same
+rule applies when a run is read, so `aqk release check` and reports never count such a check as
+passed. Say why an item stays unchecked with `--reason`: `blocked_login`, `blocked_approval`,
+`blocked_by_failure`, `tool_missing`, `out_of_scope` or `other`. Reports list the unchecked items
+grouped by reason.
+
 `aqk run finding add` assigns the next free `AQK-NNNN` id of the run, status `open`. After a successful retest, set it with `aqk run finding status <run-id> <finding-id> retested_pass`; the release gate counts every other status as not retested.
 `--check` ties the finding to a check; the finding then takes the check's category.
 Without it the category comes from `--skill`, else `functional`.
@@ -40,6 +47,28 @@ check: `failed` as soon as one scan has a `critical` or `serious` violation, oth
 The note lists every scan with its violations and the rules axe could not decide. Findings for the
 violations are still added with `aqk run finding add`. If the app's Content Security Policy
 blocks the script, the snippet throws and the check stays as it was.
+
+## Recording steps for extraction
+
+An agent that drives the app records each verified step with the action it performed, so that
+`aqk scenario extract` can turn the run into a scenario later:
+
+```sh
+aqk run check <run-id> s-01 passed --action navigate --value /login --evidence shots/s-01.png
+aqk run check <run-id> s-02 passed --action fill --target '{"label":"Email"}' --fixture demo_user --evidence shots/s-02.png
+aqk run check <run-id> s-03 passed --action click --target '{"role":"button","label":"Sign in"}' --evidence shots/s-03.png
+```
+
+A check id the run does not have yet is added as a step check (category `functional`). `--target`
+is a label or text, or a JSON object with `label`, `role`, `test_id`, `selector` or `text`.
+The check stores them in the optional `step` object (`action`, `target`, `value`, `fixture`).
+Typed values are never stored: `fill`, `select` and `upload` take `--fixture <name>` (the name of
+the scenario fixture that holds the value) and refuse `--value`. Runs from the Playwright adapter
+carry `step` on every step check; recorded runs from before that fall back to the interaction trace.
+
+A check recorded with `--action` gets `resolution: agent`. With `--scenario <id>` (and a check id
+`step-NN`) in an `agent` or `hybrid` run, a verified step also fills the
+[step cache](../scenarios/#step-cache) that automated runs replay.
 
 ## One run per workflow
 

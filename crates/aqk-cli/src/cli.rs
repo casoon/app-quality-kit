@@ -1,4 +1,4 @@
-use aqk_core::models::{CheckOutcome, ExecutionMode, FindingStatus, Severity};
+use aqk_core::models::{CheckOutcome, ExecutionMode, FindingStatus, NotCheckedReason, Severity};
 use clap::{Parser, Subcommand, ValueEnum};
 use std::path::PathBuf;
 
@@ -72,6 +72,11 @@ pub(crate) enum Commands {
         #[command(subcommand)]
         action: AxeAction,
     },
+    /// Skill evals: list cases and grade an agent's run.json against one
+    Eval {
+        #[command(subcommand)]
+        action: EvalAction,
+    },
     /// Manage visual baselines of `visual_baseline` assertions
     Baseline {
         #[command(subcommand)]
@@ -81,6 +86,11 @@ pub(crate) enum Commands {
     Run {
         #[command(subcommand)]
         action: RunAction,
+    },
+    /// Print the domain hints for a URL or window label (`knowledge` in project.yaml); without an argument, list the entries
+    Knowledge {
+        /// URL, URL path (starting with `/`) or Tauri window label of the view
+        target: Option<String>,
     },
     /// Render quality reports for a run (`aqk report <run-id>`) or the latest one, and compare runs
     #[command(args_conflicts_with_subcommands = true)]
@@ -104,6 +114,19 @@ pub(crate) enum Commands {
     Issues {
         #[command(subcommand)]
         action: IssuesAction,
+    },
+}
+
+#[derive(Subcommand)]
+pub(crate) enum EvalAction {
+    /// List the eval cases of all skills
+    List,
+    /// Grade a run.json against a case (exit code 1 if a grader fails)
+    Grade {
+        /// Case as <skill>/<case>, e.g. accessibility-audit/defects-page
+        case: String,
+        /// run.json the agent produced
+        run_json: std::path::PathBuf,
     },
 }
 
@@ -166,6 +189,32 @@ pub(crate) enum ScenarioAction {
         #[arg(long)]
         record: bool,
     },
+    /// Build a scenario from the verified steps (passed, with evidence) of a recorded run
+    Extract {
+        run_id: String,
+        /// Scenario id (default: `<scenario>-extracted`, or `extracted-<run id>`)
+        #[arg(long)]
+        name: Option<String>,
+        /// Output file (default: `.aqk/scenarios/<name>.yaml`)
+        #[arg(long)]
+        out: Option<std::path::PathBuf>,
+        /// Overwrite an existing file
+        #[arg(long)]
+        force: bool,
+    },
+    /// List or clear the step cache: concrete targets of steps an agent verified, replayed by automated runs
+    Cache {
+        #[command(subcommand)]
+        action: CacheAction,
+    },
+}
+
+#[derive(Subcommand)]
+pub(crate) enum CacheAction {
+    /// List the cached step resolutions
+    List,
+    /// Delete the cache of a scenario, or of all scenarios
+    Clear { scenario: Option<String> },
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -219,6 +268,37 @@ impl From<OutcomeArg> for CheckOutcome {
             OutcomeArg::Failed => Self::Failed,
             OutcomeArg::NotChecked => Self::NotChecked,
             OutcomeArg::Na => Self::Na,
+        }
+    }
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+pub(crate) enum ReasonArg {
+    #[value(name = "no_evidence")]
+    NoEvidence,
+    #[value(name = "blocked_login")]
+    BlockedLogin,
+    #[value(name = "blocked_approval")]
+    BlockedApproval,
+    #[value(name = "blocked_by_failure")]
+    BlockedByFailure,
+    #[value(name = "tool_missing")]
+    ToolMissing,
+    #[value(name = "out_of_scope")]
+    OutOfScope,
+    Other,
+}
+
+impl From<ReasonArg> for NotCheckedReason {
+    fn from(r: ReasonArg) -> Self {
+        match r {
+            ReasonArg::NoEvidence => Self::NoEvidence,
+            ReasonArg::BlockedLogin => Self::BlockedLogin,
+            ReasonArg::BlockedApproval => Self::BlockedApproval,
+            ReasonArg::BlockedByFailure => Self::BlockedByFailure,
+            ReasonArg::ToolMissing => Self::ToolMissing,
+            ReasonArg::OutOfScope => Self::OutOfScope,
+            ReasonArg::Other => Self::Other,
         }
     }
 }
@@ -285,6 +365,26 @@ pub(crate) enum RunAction {
         note: Option<String>,
         #[arg(long)]
         evidence: Option<String>,
+        /// Why the check stays not_checked (only with outcome not_checked)
+        #[arg(long, value_enum)]
+        reason: Option<ReasonArg>,
+        /// Action this check performed (e.g. click, fill); makes the check extractable with
+        /// `aqk scenario extract`. An unknown check id is added as a step check.
+        #[arg(long)]
+        action: Option<String>,
+        /// Target of the action: a label/text, or a JSON object such as '{"role":"button","label":"Save"}'
+        #[arg(long, requires = "action")]
+        target: Option<String>,
+        /// Value of an action that types nothing (navigate URL, key for press)
+        #[arg(long, requires = "action")]
+        value: Option<String>,
+        /// Fixture that holds the typed value of fill/select/upload (the value itself is never stored)
+        #[arg(long, requires = "action")]
+        fixture: Option<String>,
+        /// Scenario this run executes (stored in the run); a verified step check (`step-NN`
+        /// with --action, --target and --evidence) of an agent or hybrid run then updates the step cache
+        #[arg(long)]
+        scenario: Option<String>,
     },
     /// Add findings to a run
     Finding {

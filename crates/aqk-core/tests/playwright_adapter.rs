@@ -238,3 +238,95 @@ fn live_visual_baseline_is_captured_then_compared() {
             .any(|e| e.ends_with("visual-baseline-diff.png"))
     );
 }
+
+/// Runs a scenario whose step 2 clicks `own_target` against the fixture page, with a step cache
+/// entry `cached` for that step (valid for this scenario and app state).
+fn run_with_cached_step(own_target: &str, cached: serde_json::Value) -> RunRecord {
+    use aqk_core::step_cache::{CacheEntry, StepCache, app_state, cache_path, step_hash};
+    let fixtures = repo_root().join("adapters/playwright/fixtures");
+    let tmp = tempdir().unwrap();
+    init_project(tmp.path(), "FixtureApp", "tauri", "npm run dev").unwrap();
+    let mut cfg = load_project(tmp.path()).unwrap();
+    cfg.application.url = Some(format!("file://{}", fixtures.join("index.html").display()));
+    let scenario: Scenario = serde_json::from_value(serde_json::json!({
+        "id": "cache-replay",
+        "title": "Cache replay",
+        "objective": "Replay a cached step",
+        "steps": [
+            { "action": "navigate", "value": "index.html" },
+            { "action": "click", "target": own_target }
+        ]
+    }))
+    .unwrap();
+    let path = cache_path(tmp.path(), &scenario.id).unwrap();
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let cache = StepCache {
+        version: 1,
+        scenario: scenario.id.clone(),
+        entries: vec![CacheEntry {
+            step: 2,
+            step_hash: step_hash(&scenario.steps[1]),
+            app_state: app_state(&cfg),
+            target: cached,
+            run_id: "run-agent".to_string(),
+            verified_at: chrono::Utc::now(),
+        }],
+    };
+    fs::write(&path, serde_json::to_string(&cache).unwrap()).unwrap();
+    run_automated_scenario_recorded(
+        &repo_root(),
+        tmp.path(),
+        &cfg,
+        &scenario,
+        AutomatedDriver::Playwright,
+        false,
+        false,
+    )
+    .unwrap()
+}
+
+#[test]
+fn live_run_replays_cached_target_and_falls_back_without_ever_passing_a_stale_step() {
+    // The scenario's own target does not exist: only the cached one can pass.
+    let run = run_with_cached_step(
+        "Nonexistent",
+        serde_json::json!({"role": "button", "text": "Add"}),
+    );
+    if !runnable(&run) {
+        return;
+    }
+    let step = run.checks.iter().find(|c| c.id == "step-02").unwrap();
+    assert_eq!(step.outcome, CheckOutcome::Passed);
+    assert_eq!(step.resolution, Some(aqk_core::models::Resolution::Cache));
+    let recorded = step.step.as_ref().unwrap().target.as_ref().unwrap();
+    assert_eq!(
+        recorded,
+        &serde_json::json!({"role": "button", "text": "Add"})
+    );
+
+    // Stale cache entry, working own target: falls back to the scenario's target.
+    let run = run_with_cached_step("Add", serde_json::json!({"test_id": "gone"}));
+    let step = run.checks.iter().find(|c| c.id == "step-02").unwrap();
+    assert_eq!(step.outcome, CheckOutcome::Passed);
+    assert_eq!(
+        step.resolution,
+        Some(aqk_core::models::Resolution::Scenario)
+    );
+    assert!(
+        step.note
+            .as_deref()
+            .unwrap()
+            .contains("cached target no longer worked")
+    );
+
+    // Both fail: not_checked (the agent must resolve the step again), never passed.
+    let run = run_with_cached_step("Nonexistent", serde_json::json!({"test_id": "gone"}));
+    let step = run.checks.iter().find(|c| c.id == "step-02").unwrap();
+    assert_eq!(step.outcome, CheckOutcome::NotChecked);
+    assert!(
+        step.note
+            .as_deref()
+            .unwrap()
+            .contains("An agent must resolve this step again")
+    );
+}

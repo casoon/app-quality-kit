@@ -44,8 +44,13 @@ fn fnv(hash: &mut u64, bytes: &[u8]) {
     }
 }
 
+/// Skill evals are for working on the kit, not for installed copies or the cache.
+fn is_evals(entry: &DirEntry<'_>) -> bool {
+    matches!(entry, DirEntry::Dir(_)) && entry.path().file_name().is_some_and(|n| n == "evals")
+}
+
 fn hash_dir(dir: &Dir<'_>, hash: &mut u64) {
-    for entry in dir.entries() {
+    for entry in dir.entries().iter().filter(|e| !is_evals(e)) {
         fnv(hash, entry.path().to_string_lossy().as_bytes());
         match entry {
             DirEntry::Dir(d) => hash_dir(d, hash),
@@ -106,7 +111,7 @@ pub fn embedded_kit_root() -> Result<PathBuf> {
 
 fn extract(dir: &Dir<'_>, dest: &Path) -> Result<()> {
     fs::create_dir_all(dest)?;
-    for entry in dir.entries() {
+    for entry in dir.entries().iter().filter(|e| !is_evals(e)) {
         let name = entry
             .path()
             .file_name()
@@ -130,5 +135,13 @@ mod tests {
             assert!(!dir.entries().is_empty(), "{name} is empty");
         }
         assert!(SKILLS.dirs().count() >= 19);
+    }
+
+    #[test]
+    fn evals_are_not_extracted() {
+        let tmp = tempfile::tempdir().unwrap();
+        extract(&SKILLS, tmp.path()).unwrap();
+        assert!(tmp.path().join("aqk-usability-review/SKILL.md").is_file());
+        assert!(!tmp.path().join("aqk-usability-review/evals").exists());
     }
 }

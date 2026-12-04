@@ -157,6 +157,39 @@ impl std::fmt::Display for CheckOutcome {
     }
 }
 
+/// Why a check stayed `not_checked`. Only meaningful with that outcome.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NotCheckedReason {
+    NoEvidence,
+    BlockedLogin,
+    BlockedApproval,
+    BlockedByFailure,
+    ToolMissing,
+    OutOfScope,
+    Other,
+}
+
+impl NotCheckedReason {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::NoEvidence => "no_evidence",
+            Self::BlockedLogin => "blocked_login",
+            Self::BlockedApproval => "blocked_approval",
+            Self::BlockedByFailure => "blocked_by_failure",
+            Self::ToolMissing => "tool_missing",
+            Self::OutOfScope => "out_of_scope",
+            Self::Other => "other",
+        }
+    }
+}
+
+impl std::fmt::Display for NotCheckedReason {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CheckResult {
     pub id: String,
@@ -167,6 +200,47 @@ pub struct CheckResult {
     pub note: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub evidence: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<NotCheckedReason>,
+    /// The action this check performed; lets `aqk scenario extract` rebuild a scenario step.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub step: Option<StepRecord>,
+    /// Where the concrete resolution of a scenario step came from (see [`Resolution`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resolution: Option<Resolution>,
+}
+
+/// Where a step check got its concrete target from: the step cache, an agent that resolved it,
+/// or the scenario's own target.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Resolution {
+    Cache,
+    Agent,
+    Scenario,
+}
+
+impl Resolution {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Cache => "cache",
+            Self::Agent => "agent",
+            Self::Scenario => "scenario",
+        }
+    }
+}
+
+/// Action recorded with a check. Typed input is never stored: `fixture` names the scenario
+/// fixture that holds it, and `value` is only used by actions that type nothing (navigate, press, ...).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StepRecord {
+    pub action: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<serde_json::Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value: Option<serde_json::Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fixture: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -210,6 +284,24 @@ impl RunRecord {
             .count()
     }
 
+    /// In `agent` and `hybrid` runs a `passed` check needs at least one evidence
+    /// item. Others are stored as `not_checked` with reason `no_evidence`.
+    /// Returns how many checks were downgraded.
+    pub fn enforce_evidence(&mut self) -> usize {
+        if !matches!(self.mode, ExecutionMode::Agent | ExecutionMode::Hybrid) {
+            return 0;
+        }
+        let mut downgraded = 0;
+        for c in &mut self.checks {
+            if c.outcome == CheckOutcome::Passed && c.evidence.iter().all(|e| e.trim().is_empty()) {
+                c.outcome = CheckOutcome::NotChecked;
+                c.reason = Some(NotCheckedReason::NoEvidence);
+                downgraded += 1;
+            }
+        }
+        downgraded
+    }
+
     pub fn not_checked(&self) -> usize {
         self.checks
             .iter()
@@ -240,6 +332,17 @@ pub struct ProjectConfig {
     pub video: VideoConfig,
     #[serde(default)]
     pub publishing: PublishingConfig,
+    #[serde(default)]
+    pub knowledge: Vec<KnowledgeEntry>,
+}
+
+/// Domain hints for a view: `file` (relative to `.aqk/`) applies where `match` (URL path glob or
+/// Tauri window label) fits.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct KnowledgeEntry {
+    #[serde(rename = "match")]
+    pub pattern: String,
+    pub file: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -376,6 +479,57 @@ pub struct VideoConfig {
     pub captions: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub branding: Option<String>,
+    /// Post-processing of `tutorial.mp4`, driven by the interaction trace.
+    #[serde(default)]
+    pub effects: VideoEffects,
+}
+
+/// FFmpeg post-processing of the tutorial video (`video.effects` in `project.yaml`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct VideoEffects {
+    /// Playback factor for idle segments (gaps between steps, waits, navigation); `1` turns the
+    /// speed-up off. Steps themselves always play at normal speed.
+    #[serde(default = "default_idle_speedup")]
+    pub idle_speedup: f64,
+    /// Gaps longer than this many milliseconds count as idle.
+    #[serde(default = "default_idle_threshold_ms")]
+    pub idle_threshold_ms: u64,
+    /// Marker at the recorded position of click steps.
+    #[serde(default = "default_true")]
+    pub click_highlight: bool,
+    /// Briefly zoom in on the target of click steps.
+    #[serde(default)]
+    pub zoom: bool,
+    #[serde(default = "default_zoom_factor")]
+    pub zoom_factor: f64,
+    /// Mux the captions into the video as a switchable subtitle track.
+    #[serde(default = "default_true")]
+    pub soft_subtitles: bool,
+}
+
+fn default_idle_speedup() -> f64 {
+    4.0
+}
+
+fn default_idle_threshold_ms() -> u64 {
+    1500
+}
+
+fn default_zoom_factor() -> f64 {
+    1.6
+}
+
+impl Default for VideoEffects {
+    fn default() -> Self {
+        Self {
+            idle_speedup: default_idle_speedup(),
+            idle_threshold_ms: default_idle_threshold_ms(),
+            click_highlight: true,
+            zoom: false,
+            zoom_factor: default_zoom_factor(),
+            soft_subtitles: true,
+        }
+    }
 }
 
 impl Default for VideoConfig {
@@ -388,6 +542,7 @@ impl Default for VideoConfig {
             narration: false,
             captions: true,
             branding: None,
+            effects: VideoEffects::default(),
         }
     }
 }

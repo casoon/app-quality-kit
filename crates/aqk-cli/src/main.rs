@@ -24,6 +24,10 @@ fn run_cli() -> Result<()> {
             start,
         }) => init::cmd_init(&cwd, name, framework, start),
         Some(Commands::Doctor) => doctor::cmd_doctor(&cwd),
+        Some(Commands::Eval { action }) => match action {
+            EvalAction::List => eval::cmd_list(),
+            EvalAction::Grade { case, run_json } => eval::cmd_grade(&case, &run_json),
+        },
         Some(Commands::Baseline {
             action: BaselineAction::Accept { run_id, assertion },
         }) => baseline::cmd_accept(&cwd, &run_id, assertion),
@@ -48,6 +52,13 @@ fn run_cli() -> Result<()> {
                 dry_run,
                 record,
             } => scenario::cmd_run(&cwd, scenario, guided, automated, driver, dry_run, record),
+            ScenarioAction::Extract {
+                run_id,
+                name,
+                out,
+                force,
+            } => scenario::cmd_extract(&cwd, &run_id, name.as_deref(), out, force),
+            ScenarioAction::Cache { action } => scenario::cmd_cache(&cwd, action),
         },
         Some(Commands::Workflow { action }) => workflow::cmd_workflow(&cwd, action),
         Some(Commands::Video { action }) => match action {
@@ -56,6 +67,7 @@ fn run_cli() -> Result<()> {
                 recording,
             } => video::cmd_create(&cwd, scenario, recording),
         },
+        Some(Commands::Knowledge { target }) => knowledge::cmd_knowledge(&cwd, target.as_deref()),
         Some(Commands::Run { action }) => run::cmd_run(&cwd, action),
         Some(Commands::Report {
             run_id,

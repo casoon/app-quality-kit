@@ -39,8 +39,8 @@ AQK is built for workflows where AI helps with volume and automation, while test
 
 Automated runs use the **Playwright** adapter: scenarios run live in Chromium against your app,
 with axe-core scans, visual baselines, fixtures and an optional video recording. Steps a browser
-cannot perform stay `not_checked`. The **WebdriverIO** adapter (Tauri desktop) is still a preview
-that records every step as `not_checked`.
+cannot perform stay `not_checked`. The **WebdriverIO** adapter (Tauri desktop, embedded WebDriver) is a preview: it runs
+scenarios live in a debug build of your app but has not been verified against a real app yet.
 
 ## Quick start
 

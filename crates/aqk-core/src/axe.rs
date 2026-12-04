@@ -150,6 +150,7 @@ impl AxeRecorder {
             overall,
             Some(full_note),
             Some(rel.clone()),
+            None,
         )?;
         save_run(&self.project_root, &run)?;
         let last = &self.scans[self.scans.len() - 1];

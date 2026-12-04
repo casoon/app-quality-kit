@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AQK defect fixture</title>
+    <style>
+      body { font-family: sans-serif; margin: 16px; }
+      h1 { font-size: 28px; }
+      h2 { font-size: 13px; font-weight: 400; }
+      .muted { color: #b5b5b5; }
+      button, a.btn, .clickable { outline: none; }
+      .primary { background: #2255cc; color: #fff; border: 0; padding: 10px 16px; }
+      .icon-btn { width: 16px; height: 16px; padding: 0; margin: 0 2px; }
+      .clickable { display: inline-block; border: 1px solid #888; padding: 8px; cursor: pointer; }
+      .narrow { width: 90px; height: 24px; white-space: nowrap; overflow: hidden; }
+      .wide { width: 640px; background: #eef; }
+      #overlay { position: fixed; left: 0; right: 0; bottom: 0; background: #333; color: #fff; padding: 12px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Contacts</h1>
+      <h2>Manage your contacts</h2>
+      <p class="muted">Last synced a while ago.</p>
+      <img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="64" height="64" />
+
+      <form id="form" novalidate>
+        <div id="banner"></div>
+        <input id="email" name="email" placeholder="Email" />
+        <input id="phone" name="phone" placeholder="Phone" tabindex="3" />
+        <input id="note" name="note" placeholder="Note" tabindex="2" />
+        <button class="primary" type="submit">Save</button>
+        <button class="primary" type="button" id="delete">Delete</button>
+        <button class="primary" type="button">OK</button>
+        <a class="btn" href="#">Go</a>
+        <button class="icon-btn" type="button" onclick="return false">&#10006;</button>
+      </form>
+
+      <div class="clickable" onclick="document.getElementById('dlg').style.display = 'block'">Open settings</div>
+      <div id="dlg" style="display: none; border: 1px solid #000; padding: 12px; margin-top: 8px">
+        Settings
+        <button type="button" id="dlg-close">Close</button>
+      </div>
+
+      <ul id="list">
+        <li>Ada Lovelace</li>
+        <li>A contact name that is far too long to fit the narrow column it is rendered in</li>
+      </ul>
+      <div class="narrow">Export all contacts now</div>
+      <div class="wide">Fixed-width panel</div>
+      <div id="count">2 contacts</div>
+    </main>
+    <div id="overlay">Cookie notice</div>
+    <script>
+      const form = document.getElementById("form");
+      form.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const email = document.getElementById("email");
+        if (!email.value.includes("@")) {
+          document.getElementById("banner").textContent = "Error: invalid input";
+          return;
+        }
+        try {
+          save(email.value);
+        } catch (err) {
+          document.getElementById("banner").textContent = err.stack;
+          email.value = "";
+        }
+      });
+      function save(value) {
+        const store = undefined;
+        store.push(value);
+      }
+      document.getElementById("delete").addEventListener("click", () => {
+        document.querySelector("#list li").remove();
+        document.getElementById("count").textContent = "removed";
+      });
+    </script>
+  </body>
+</html>

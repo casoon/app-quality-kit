@@ -3,6 +3,7 @@ use crate::commands::common::{relative, require_kit_root};
 use anyhow::Result;
 use aqk_core::automated::{AutomatedDriver, run_automated_scenario_recorded};
 use aqk_core::doctor::run_doctor;
+use aqk_core::extract::{extract_scenario, load_trace_if_recorded};
 use aqk_core::kit::resolve_kit_root;
 use aqk_core::models::{
     CheckOutcome, CheckResult, ExecutionMode, Finding, FindingStatus, RunRecord, Severity,
@@ -11,9 +12,11 @@ use aqk_core::project::{
     current_platform, git_commit_short, load_project, load_scenario, resolve_fixture_template,
     save_run,
 };
+use aqk_core::runs::load_run;
+use aqk_core::step_cache;
 use chrono::Utc;
 use dialoguer::{Confirm, Input};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use uuid::Uuid;
 
 pub(crate) fn cmd_run(
@@ -60,6 +63,89 @@ pub(crate) fn cmd_run(
         anyhow::bail!("--record needs --automated --driver playwright.")
     } else {
         cmd_scenario_guided(cwd, kit_root.as_deref(), &scenario)
+    }
+}
+
+pub(crate) fn cmd_extract(
+    cwd: &Path,
+    run_id: &str,
+    name: Option<&str>,
+    out: Option<PathBuf>,
+    force: bool,
+) -> Result<()> {
+    let (_, run) = load_run(cwd, run_id)?;
+    let trace = load_trace_if_recorded(cwd, run_id)?;
+    let ex = extract_scenario(&run, trace.as_ref(), name)?;
+    let path = out.unwrap_or_else(|| {
+        cwd.join(".aqk")
+            .join("scenarios")
+            .join(format!("{}.yaml", ex.scenario_id))
+    });
+    if path.exists() && !force {
+        anyhow::bail!(
+            "{} already exists; use --force to overwrite it.",
+            relative(&path, cwd).display()
+        );
+    }
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    std::fs::write(&path, &ex.yaml)?;
+    println!(
+        "Extracted {} step(s) of run {} into {} (scenario {})",
+        ex.steps,
+        run.run_id,
+        relative(&path, cwd).display(),
+        ex.scenario_id
+    );
+    if !ex.fixtures.is_empty() {
+        println!("  Provide demo values (never real credentials) for these fixtures:");
+        for f in &ex.fixtures {
+            println!("    - {f}");
+        }
+    }
+    if !ex.fragile.is_empty() {
+        println!("  Fragile selectors, review before relying on them:");
+        for f in &ex.fragile {
+            println!("    - step {}: {} ({})", f.step, f.selector, f.reason);
+        }
+    }
+    if !ex.skipped.is_empty() {
+        println!("  Skipped (replay may be incomplete):");
+        for s in &ex.skipped {
+            println!("    - {}: {}", s.check_id, s.reason);
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn cmd_cache(cwd: &Path, action: CacheAction) -> Result<()> {
+    match action {
+        CacheAction::List => {
+            let caches = step_cache::list(cwd)?;
+            if caches.is_empty() {
+                println!("No cached step resolutions in .aqk/cache/steps/.");
+            }
+            for cache in caches {
+                println!("{} ({} step(s))", cache.scenario, cache.entries.len());
+                for e in &cache.entries {
+                    println!(
+                        "  step {:02}  {}  verified by {} at {}  [{}]",
+                        e.step,
+                        e.target,
+                        e.run_id,
+                        e.verified_at.format("%Y-%m-%d %H:%M"),
+                        e.app_state
+                    );
+                }
+            }
+            Ok(())
+        }
+        CacheAction::Clear { scenario } => {
+            let n = step_cache::clear(cwd, scenario.as_deref())?;
+            println!("Removed {n} step cache file(s).");
+            Ok(())
+        }
     }
 }
 
@@ -146,6 +232,7 @@ fn cmd_scenario_guided(cwd: &Path, kit_root: Option<&Path>, scenario_id: &str) -
         };
 
         checks.push(CheckResult {
+            reason: None,
             id: format!("step-{step_num:02}"),
             category: scenario
                 .category
@@ -155,6 +242,8 @@ fn cmd_scenario_guided(cwd: &Path, kit_root: Option<&Path>, scenario_id: &str) -
             outcome,
             note: None,
             evidence: Vec::new(),
+            step: None,
+            resolution: None,
         });
     }
 

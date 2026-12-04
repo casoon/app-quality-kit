@@ -140,6 +140,7 @@ pub fn run_automated_scenario_recorded(
     if let Some(note) = blocked {
         for (idx, step) in scenario.steps.iter().enumerate() {
             checks.push(CheckResult {
+                reason: None,
                 id: format!("step-{:02}", idx + 1),
                 category: scenario
                     .category
@@ -149,6 +150,8 @@ pub fn run_automated_scenario_recorded(
                 outcome: CheckOutcome::NotChecked,
                 note: Some(note.clone()),
                 evidence: Vec::new(),
+                step: None,
+                resolution: None,
             });
         }
         return Ok(RunRecord {
@@ -175,6 +178,7 @@ pub fn run_automated_scenario_recorded(
     let runner_script = adapter_dir.join("run-scenario.mjs");
     if !runner_script.is_file() {
         checks.push(CheckResult {
+            reason: None,
             id: "adapter-check".to_string(),
             category: "functional".to_string(),
             title: format!("Invoke {} adapter", driver.as_str()),
@@ -184,6 +188,8 @@ pub fn run_automated_scenario_recorded(
                 runner_script.display()
             )),
             evidence: Vec::new(),
+            step: None,
+            resolution: None,
         });
     } else {
         let scenario_json = serde_json::to_string(scenario)?;
@@ -208,8 +214,14 @@ pub fn run_automated_scenario_recorded(
         if record {
             cmd.env("AQK_RECORD", "1");
         }
+        if let Some(cached) = crate::step_cache::replay_json(project_root, project, scenario)? {
+            cmd.env("AQK_STEP_CACHE_JSON", cached);
+        }
         if let Some(url) = &project.application.url {
             cmd.env("AQK_APP_URL", url);
+        }
+        if let Some(binary) = &project.application.binary {
+            cmd.env("AQK_APP_BINARY", binary);
         }
         let output = cmd.output()?;
 
@@ -225,6 +237,7 @@ pub fn run_automated_scenario_recorded(
                 );
             } else {
                 checks.push(CheckResult {
+                    reason: None,
                     id: "adapter-output".to_string(),
                     category: "functional".to_string(),
                     title: format!("Execute {} adapter", driver.as_str()),
@@ -234,11 +247,14 @@ pub fn run_automated_scenario_recorded(
                         stdout.trim()
                     )),
                     evidence: Vec::new(),
+                    step: None,
+                    resolution: None,
                 });
             }
         } else {
             let stderr = String::from_utf8_lossy(&output.stderr);
             checks.push(CheckResult {
+                reason: None,
                 id: "adapter-execution".to_string(),
                 category: "functional".to_string(),
                 title: format!("Execute {} adapter", driver.as_str()),
@@ -249,6 +265,8 @@ pub fn run_automated_scenario_recorded(
                     stderr.trim()
                 )),
                 evidence: Vec::new(),
+                step: None,
+                resolution: None,
             });
         }
     }

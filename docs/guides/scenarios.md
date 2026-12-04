@@ -70,6 +70,62 @@ Each scenario lists a `reset_before_run` precondition that corresponds to
 `testing.reset_before_run` in `.aqk/project.yaml`. Targets and fixtures are placeholders: copy a
 scenario to `.aqk/scenarios/` and adapt it to your app.
 
+## Extract a scenario from a run
+
+```sh
+aqk scenario extract <run-id> [--name <scenario-id>] [--out <file>] [--force]
+```
+
+Turns the verified steps of a run (agent, guided or automated) into a scenario that validates
+against the schema, so the flow can be replayed with the Playwright adapter and in regression
+workflows without a new agent run. The file goes to `.aqk/scenarios/<name>.yaml` (default name
+`<scenario>-extracted` or `extracted-<run id>`); an existing file is only replaced with `--force`.
+
+- Only checks with outcome `passed` **and** recorded evidence become steps. Everything else is
+  listed in the output with its reason (`outcome is failed`, `no evidence recorded`,
+  `no recorded action`, `unsupported action`), so a gap in the replay is visible.
+- A step is rebuilt from the `step` of the check (see [Recording runs](../recording-runs/#recording-steps-for-extraction)),
+  or, for recorded runs without it, from the matching event of `recording/interaction-trace.json`
+  (action, selector or target; a trace screenshot counts as evidence).
+- Typed values (`fill`, `select`, `upload`) are never written. The step gets
+  `{{fixture.<name>}}`, the scenario gets that fixture with the placeholder `REPLACE-WITH-DEMO-VALUE`,
+  and the CLI lists the fixtures you have to provide. Use demo data, never real credentials.
+- Selectors that tend to break (`:nth-child`, `:nth-of-type`, XPath indices, CSS paths with four
+  or more segments, generated class names such as `css-1x2y3z`) get a `note` on the step, a comment
+  at the top of the file and a line in the CLI output. Prefer a label, role or `test_id`.
+- The scenario has no `expect` or `assertions`: add them before using it as a gate.
+
+## Step cache
+
+Agent-driven steps are expensive and vary between runs. When an agent has verified a step, AQK
+keeps the concrete target it used, so later automated runs replay it without a model call:
+
+```sh
+aqk run check <run-id> step-02 passed --action click --target '{"test_id":"save"}' \
+  --evidence shots/step-02.png --scenario create-record
+aqk scenario cache list
+aqk scenario cache clear [<scenario>]
+```
+
+- **Filled by** `aqk run check` in `agent` and `hybrid` runs, for a check `step-NN` (the
+  step number of the scenario) that is `passed` with evidence, records the same action as the
+  scenario step and a concrete object target (`test_id`, `role`/`label`, `text`, `selector`).
+  `--scenario` ties the run to the scenario (stored in the run). Nothing is cached for string
+  targets, targets equal to the scenario's own, fragile selectors (see above) or checks that
+  were stored as `not_checked` for missing evidence.
+- **Stored in** `.aqk/cache/steps/<scenario-id>.json`: per step the target, the verifying run
+  and a hash of the step definition (action, target, value). Editing a step invalidates its entry.
+- **App state:** an entry is only valid for the `application.url` and `project.version` of
+  `project.yaml` it was recorded with. AQK cannot see changes of the app under the same URL
+  and version: bump `project.version` or run `aqk scenario cache clear` after UI changes.
+- **Replay:** `aqk scenario run <id> --automated --driver playwright` tries the cached target of
+  a step first. If it works, the check has `resolution: cache`. If not, the step's own target is
+  used (`resolution: scenario`, with a note). If that fails too, the step is `not_checked`, its
+  note says an agent has to resolve it again, and later steps are `not_checked`: it is never `passed`.
+  The agent then records the step again as above, which overwrites the entry.
+  Only the Playwright driver replays the cache; the WebdriverIO driver ignores it.
+- **Reports** count the checks by `resolution` (`cache`, `agent`, `scenario`).
+
 ## Guided run
 
 ```sh

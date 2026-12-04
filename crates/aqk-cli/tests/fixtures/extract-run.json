@@ -1,0 +1,24 @@
+{
+  "run_id": "agent-run",
+  "project": "smoke",
+  "started_at": "2026-12-03T10:00:00Z",
+  "mode": "agent",
+  "checks": [
+    { "id": "s-01", "category": "functional", "title": "Open sign-in", "outcome": "passed", "evidence": ["shots/s-01.png"],
+      "step": { "action": "navigate", "value": "/login" } },
+    { "id": "s-02", "category": "functional", "title": "Type email", "outcome": "passed", "evidence": ["shots/s-02.png"],
+      "step": { "action": "fill", "target": { "label": "Email" }, "fixture": "demo_user" } },
+    { "id": "s-03", "category": "functional", "title": "Type password", "outcome": "passed", "evidence": ["shots/s-03.png"],
+      "step": { "action": "fill", "target": { "label": "Password" }, "value": "hunter2-literal-secret" } },
+    { "id": "s-04", "category": "functional", "title": "Open third row", "outcome": "passed", "evidence": ["shots/s-04.png"],
+      "step": { "action": "click", "target": { "selector": "ul > li:nth-child(3) a" } } },
+    { "id": "s-05", "category": "functional", "title": "Failing click", "outcome": "failed", "evidence": ["shots/s-05.png"],
+      "step": { "action": "click", "target": { "label": "Broken" } } },
+    { "id": "s-06", "category": "functional", "title": "No evidence", "outcome": "passed",
+      "step": { "action": "click", "target": { "label": "Nothing" } } },
+    { "id": "step-07", "category": "functional", "title": "Step 7: click", "outcome": "passed",
+      "evidence": ["recording/step-07.png"] },
+    { "id": "a11y-01", "category": "accessibility", "title": "Not a step", "outcome": "passed", "evidence": ["shots/a.png"] }
+  ],
+  "findings": []
+}

@@ -11,12 +11,20 @@ schemas and CLI behaviour.
 - **Checklists:** `testing.backend: mock` marks a project that runs against a mock backend; workflow runs then start the checks a mock cannot prove (`uj-04`, `data-01`, `err-02`, `err-04`) as `not_checked` with the reason, and `aqk init` sets it for a `dev:mock` start command. Details: [Project config](https://casoon.github.io/app-quality-kit/docs/reference/project-config/).
 - **Release gate:** `aqk run finding accept-risk` records a dated risk acceptance (reason, owner, expiry); the gate lets an `accepted_risk` finding pass until it expires, names it in its reason and blocks again afterwards. Details: [Reports and release gate](https://casoon.github.io/app-quality-kit/docs/guides/reports-and-release-gate/).
 - **Safety:** `testing.redaction_allow` lists values masking leaves readable, such as a demo account or a whole `@domain`. Details: [Safety](https://casoon.github.io/app-quality-kit/docs/guides/safety/#masking-of-secrets).
+- **Scenarios:** `aqk scenario extract <run-id>` builds a scenario from the passed, evidenced steps of a run, with fixture references instead of typed values and flagged fragile selectors; `aqk run check --action` records the steps. Details: [Scenarios](https://casoon.github.io/app-quality-kit/docs/guides/scenarios/#extract-a-scenario-from-a-run).
+- **Scenarios:** verified agent steps are cached in `.aqk/cache/steps/` and replayed by automated runs before the agent resolves them again; checks record their `resolution` (`cache`, `agent`, `scenario`), reports count it, and `aqk scenario cache list|clear` manages the cache. Details: [Scenarios](https://casoon.github.io/app-quality-kit/docs/guides/scenarios/#step-cache).
+- **Agents:** `knowledge` entries in `.aqk/project.yaml` map URL paths or window labels to hint files that `aqk knowledge <url-or-view>` prints for agents. Details: [Project config](https://casoon.github.io/app-quality-kit/docs/reference/project-config/#domain-hints-knowledge).
+- **Skills:** eval cases per skill (`skills/aqk-*/evals/`) on a fixture page with documented defects, and `aqk eval list` / `aqk eval grade` to grade an agent's `run.json` (schema, evidence, expected checks and findings). Details: [Agent skills](https://casoon.github.io/app-quality-kit/docs/guides/agent-skills/#evals).
+- **Videos:** `tutorial.mp4` speeds up idle segments (captions follow), marks and optionally zooms into clicks, and carries the captions as a soft subtitle track; configured under `video.effects`. Details: [Tutorial videos](https://casoon.github.io/app-quality-kit/docs/guides/tutorial-videos/#effects).
+- **Adapters:** the WebdriverIO adapter runs Tauri scenarios live through `@wdio/tauri-service` with an embedded WebDriver; still a preview until verified against a real app. Details: [Automated runs](https://casoon.github.io/app-quality-kit/docs/guides/automated-runs/#webdriverio-tauri-desktop-preview).
+- **CLI:** `aqk doctor` reports the WebDriver plugins (`tauri-plugin-wdio`, `tauri-plugin-wdio-webdriver`, `tauri-plugin-webdriver`) in unguarded production dependencies as an error, and checks that `@wdio/tauri-service` is installed.
 
 ### Changed
 
 - **CI:** the release-gate action installs the `aqk` release matching its own tag when `version` is empty (`@v0.3.0` runs `aqk` v0.3.0) instead of the latest release.
 - **Playwright:** `restart_app` restarts a web app (page unloaded, storage kept) instead of stopping the run, and `persisted_after_restart` is evaluated after it. Details: [Automated runs](https://casoon.github.io/app-quality-kit/docs/guides/automated-runs/).
 - **Safety:** masking leaves addresses at reserved example domains (`example.com`, `*.test` …) and placeholders such as `<token>` or `${API_KEY}` readable.
+- **Runs:** in `agent` and `hybrid` runs a `passed` check without evidence is stored as `not_checked` with the new `reason` `no_evidence`; `not_checked` checks can carry a `reason` (`--reason`), and reports group them by it. Details: [Recording runs](https://casoon.github.io/app-quality-kit/docs/guides/recording-runs/).
 
 ## [0.3.0] - 2026-12-03
 
