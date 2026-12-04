@@ -12,18 +12,33 @@
  * Re-check these when the service version changes. All launch details live in `buildLaunch`.
  *
  * The PID is not known to the worker (the launcher process owns the original child), so it is looked
- * up from the listening WebDriver port (`lsof`) and checked against the binary path before any
- * signal is sent. The app data directory is never touched. Every failure returns `{ ok: false, note }`.
+ * up from the listening WebDriver port (`lsof` on macOS/Linux, `Get-NetTCPConnection` on Windows) and
+ * checked against the binary path before any signal is sent. On Windows every signal terminates the
+ * process at once (Node maps SIGTERM and SIGKILL to TerminateProcess). The app data directory is never touched. Every failure returns `{ ok: false, note }`.
  */
 import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 
 export const MIRRORED_SERVICE = "@wdio/tauri-service 1.5.1";
-export const SUPPORTED_PLATFORMS = ["darwin", "linux"];
+export const SUPPORTED_PLATFORMS = ["darwin", "linux", "win32"];
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const firstLine = (e) => String(e && e.message ? e.message : e).split("\n")[0];
 const execFileP = promisify(execFile);
+const isWindows = process.platform === "win32";
+const powershell = (script) => execFileP("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], { windowsHide: true });
+
+/**
+ * true when the process belongs to the app binary. POSIX: `cmd` is the command line (binary plus args).
+ * Windows: `cmd` is the executable path; paths compare case-insensitively, with or without `.exe`.
+ */
+export function isAppProcess(cmd, binary, platform) {
+  if (platform === "win32") {
+    const norm = (p) => p.replace(/\//g, "\\").toLowerCase().replace(/\.exe$/, "");
+    return norm(cmd) === norm(binary);
+  }
+  return cmd === binary || cmd.startsWith(`${binary} `);
+}
 
 /** Launch command, args and env of the service for the embedded provider (see header). */
 export function buildLaunch({ binary, port, appArgs = [], env = process.env }) {
@@ -42,15 +57,20 @@ export const defaultDeps = {
   /** PID listening on the TCP port, or null. */
   async findListeningPid(port) {
     try {
-      const { stdout } = await execFileP("lsof", ["-nP", `-iTCP:${port}`, "-sTCP:LISTEN", "-t"]);
+      const { stdout } = isWindows
+        ? await powershell(`Get-NetTCPConnection -LocalPort ${Number(port)} -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty OwningProcess`)
+        : await execFileP("lsof", ["-nP", `-iTCP:${port}`, "-sTCP:LISTEN", "-t"]);
       const pid = Number(stdout.split("\n").find(Boolean));
       return Number.isInteger(pid) && pid > 0 ? pid : null;
     } catch {
-      return null; // lsof exits 1 when nothing listens (or is missing)
+      return null; // lsof exits 1 when nothing listens (or is missing); PowerShell prints nothing
     }
   },
+  /** POSIX: the command line; Windows: the executable path. */
   async processCommand(pid) {
-    const { stdout } = await execFileP("ps", ["-p", String(pid), "-o", "command="]);
+    const { stdout } = isWindows
+      ? await powershell(`(Get-Process -Id ${Number(pid)} -ErrorAction Stop).Path`)
+      : await execFileP("ps", ["-p", String(pid), "-o", "command="]);
     return stdout.trim();
   },
   kill: (pid, signal) => process.kill(pid, signal),
@@ -131,7 +151,7 @@ export function createRelaunch({ binary, port, provider = "embedded", appArgs = 
     if (!pid) return { ok: false, note: `no process listens on the embedded WebDriver port ${port}, so the app to restart was not found.` };
     try {
       const cmd = await deps.processCommand(pid);
-      if (cmd !== binary && !cmd.startsWith(`${binary} `)) {
+      if (!isAppProcess(cmd, binary, deps.platform)) {
         return { ok: false, note: `the process on port ${port} (PID ${pid}) is not the app binary, so it was left untouched.` };
       }
     } catch (e) {
