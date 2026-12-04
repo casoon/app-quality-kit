@@ -25,9 +25,8 @@ summary.
 |---|---|
 | `verdict` | Gate status from `aqk release check`: `READY`, `BLOCKED` or `INCOMPLETE`. Empty when the gate did not run, for example because `aqk` could not be installed or no run was found. |
 
-GitHub does not pass on the outputs of a failed composite action, so `verdict` is only set when the
-gate is `READY`. The action also exports the status as the environment variable `AQK_GATE_VERDICT`
-for the following steps of the job. To react to a blocked gate without failing the job, use
+The action also exports the status as the environment variable `AQK_GATE_VERDICT` for the
+following steps of the job. To react to a blocked gate without failing the job, use
 `continue-on-error: true` and read `env.AQK_GATE_VERDICT`.
 
 ## Runners
