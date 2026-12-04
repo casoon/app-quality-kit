@@ -114,13 +114,16 @@ non-zero unless a video was rendered:
 
 Invalid input (missing trace or recorded video, malformed trace) exits `1` with a message.
 
-Prerequisites: Node.js 22+, FFmpeg and the HyperFrames CLI on `PATH` (or in
-`AQK_HYPERFRAMES_CMD`). AQK never installs it.
+Setup, once: `cd adapters/hyperframes && npm install` installs the pinned HyperFrames CLI
+(0.10.15) into that directory only. The script uses `AQK_HYPERFRAMES_CMD` if set, else
+`hyperframes` on `PATH`, else that local copy. AQK itself never installs it. Prerequisites:
+Node.js 22.19+, FFmpeg, and network access (the composition loads a pinned GSAP from jsDelivr;
+the CLI fetches its Chrome on first use).
 
-**Verification status:** the composition generator, input validation and exit codes are covered
-by unit tests with a test double for the CLI. A render with a real HyperFrames CLI has **not**
-been verified yet: the CLI was not available when this was last reviewed, so no compatible
-HyperFrames version is recorded. Treat this step as a preview and check the result in the
-HyperFrames preview before use. See `adapters/hyperframes/README.md`.
+**Verification status:** verified end to end with HyperFrames 0.10.15 on macOS (arm64): a
+recorded Playwright run of a three-step scenario passed `hyperframes check` without findings and
+rendered to a 1280x720 H.264 `tutorial.mp4` with captions and click markers. Other versions,
+platforms and larger recordings are not verified; preview the result in the HyperFrames preview
+before use. Details: `adapters/hyperframes/README.md`.
 
 Nothing is uploaded. Publishing stays a manual step behind `publishing.require_approval`.

@@ -4,12 +4,12 @@
 // reporting; they do not prove that a real HyperFrames render works.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { buildComposition, run, validateTrace } from "./render-tutorial.mjs";
+import { buildComposition, findCli, run, validateTrace } from "./render-tutorial.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const script = join(here, "render-tutorial.mjs");
@@ -154,4 +154,21 @@ test("cli: not_available prints JSON and exits 2", () => {
   const r = spawnSync(process.execPath, [script, bundle()], { encoding: "utf8", env: env(NO_CLI) });
   assert.equal(r.status, 2);
   assert.equal(JSON.parse(r.stdout).status, "not_available");
+});
+
+test("buildComposition loads a pinned GSAP before the timeline script", () => {
+  const html = buildComposition(trace(), "recording-raw.webm");
+  const m = html.match(/<script src="(https:\/\/[^"]*gsap@\d+\.\d+\.\d+[^"]*)"><\/script>/);
+  assert.ok(m, "pinned gsap script tag");
+  assert.ok(html.indexOf(m[0]) < html.indexOf("gsap.timeline"));
+});
+
+test("findCli: falls back to the locally installed CLI, an override wins alone", () => {
+  const dir = mkdtempSync(join(tmpdir(), "aqk-hf-bin-"));
+  const bin = join(dir, "hyperframes");
+  writeFileSync(bin, "#!/bin/sh\nexit 0\n");
+  chmodSync(bin, 0o755);
+  assert.deepEqual(findCli({ PATH: "" }, bin), [bin]);
+  assert.equal(findCli({ PATH: "" }, join(dir, "missing")), null);
+  assert.equal(findCli({ PATH: "", AQK_HYPERFRAMES_CMD: join(dir, "nope") }, bin), null);
 });
