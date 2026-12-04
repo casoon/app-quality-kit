@@ -1,7 +1,7 @@
 name: Release gate smoke
 
 # Dogfoods integrations/github-actions/release-gate on two committed fixture runs:
-# one must be READY (step succeeds), one must be BLOCKED (step must fail).
+# one must be READY (step succeeds), one must be BLOCKED (step fails with verdict BLOCKED).
 # The action installs the latest published aqk release, so this checks the action
 # and the released binary together, not the aqk code of the branch.
 
@@ -32,10 +32,19 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Run the gate on the READY fixture
+        id: gate
         uses: ./integrations/github-actions/release-gate
         with:
           working-directory: integrations/github-actions/release-gate/fixtures/ready
           run-id: run-20260101-100000-ready01
+      - name: Assert the verdict is READY
+        env:
+          GATE_VERDICT: ${{ steps.gate.outputs.verdict }}
+        run: |
+          if [ "$GATE_VERDICT" != "READY" ]; then
+            echo "::error::Expected verdict READY on the READY fixture, got '${GATE_VERDICT}'."
+            exit 1
+          fi
 
   blocked:
     name: Gate is BLOCKED
@@ -50,12 +59,13 @@ jobs:
         with:
           working-directory: integrations/github-actions/release-gate/fixtures/blocked
           run-id: run-20260101-100000-block01
-      - name: Assert the gate failed
+      - name: Assert the gate blocked
         env:
           GATE_OUTCOME: ${{ steps.gate.outcome }}
+          GATE_VERDICT: ${{ steps.gate.outputs.verdict }}
         run: |
-          if [ "$GATE_OUTCOME" != "failure" ]; then
-            echo "::error::Expected the gate to fail on the BLOCKED fixture, but the step outcome was '${GATE_OUTCOME}'."
+          if [ "$GATE_OUTCOME" != "failure" ] || [ "$GATE_VERDICT" != "BLOCKED" ]; then
+            echo "::error::Expected the gate to fail with verdict BLOCKED, got outcome '${GATE_OUTCOME}' and verdict '${GATE_VERDICT}'."
             exit 1
           fi
-          echo "Gate failed on the BLOCKED fixture, as required."
+          echo "Gate blocked the BLOCKED fixture, as required."

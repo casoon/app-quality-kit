@@ -19,6 +19,12 @@ summary.
 | `require-all-checked` | `false` | `true` passes `--require-all-checked`: any `not_checked` check makes the gate `INCOMPLETE`. |
 | `verify-attestation` | `true` | Run `gh attestation verify` on the archive. The checksum is always verified. |
 
+## Outputs
+
+| Output | Meaning |
+|---|---|
+| `verdict` | Gate status from `aqk release check`: `READY`, `BLOCKED` or `INCOMPLETE`. Empty when the gate did not run, for example because `aqk` could not be installed or no run was found. Use it with `continue-on-error: true` to react to a blocked gate without failing the job. |
+
 ## Runners
 
 Linux x64 and macOS (arm64, x64) with bash and the `gh` CLI, both preinstalled on `ubuntu-latest`
@@ -109,11 +115,12 @@ jobs:
       - uses: casoon/app-quality-kit/integrations/github-actions/release-gate@v0.4.0
         with:
           run-id: run-20260115-100000-a1b2c3
+```
 
 ## Smoke test in this repository
 
 `.github/workflows/release-gate-smoke.yml` runs this action on two fixture runs under
-`fixtures/`: `ready` must pass, `blocked` (an open major finding) must fail, and the workflow
-asserts that failure. It runs on pull requests and pushes to `main` that touch the action, and
+`fixtures/`: `ready` must pass with verdict `READY`, `blocked` (an open major finding) must fail
+with verdict `BLOCKED`, so an install failure does not count as a blocked gate. It runs on pull requests and pushes to `main` that touch the action, and
 on demand. It installs the latest published `aqk` release, so it checks the action together with
 that binary.

@@ -11,12 +11,13 @@ schemas and CLI behaviour.
 - **Adapters:** the Playwright and WebdriverIO adapter scripts ship inside the `aqk` binary, so `aqk scenario run --automated` works without a checkout or `AQK_HOME`; `aqk doctor` names the adapter directory that needs `npm install`. Details: [Installation](https://casoon.github.io/app-quality-kit/docs/getting-started/installation/#kit-directory-and-adapters).
 - **Adapters:** the WebdriverIO adapter runs `restart_app` on desktop and evaluates `persisted_after_restart`; a restart it cannot confirm leaves the remaining steps `not_checked`. Still a preview until verified against a real Tauri v2 app. Details: [Automated runs](https://casoon.github.io/app-quality-kit/docs/guides/automated-runs/#webdriverio-tauri-desktop-preview).
 - **CLI:** `aqk install --agent cursor|gemini|agents [--global]` installs the skills into `.cursor/skills/`, `.gemini/skills/` or `.agents/skills/` (project or home directory). Details: [Agent skills](https://casoon.github.io/app-quality-kit/docs/guides/agent-skills/#install).
+- **Release gate:** the GitHub Action sets a `verdict` output (`READY`, `BLOCKED`, `INCOMPLETE`, empty when the gate did not run). Details: [Release gate action](https://github.com/casoon/app-quality-kit/tree/main/integrations/github-actions/release-gate#outputs).
 - **Skills:** eval cases for seven more skills, from `aqk-edge-case-testing` to `aqk-release-validation`, with new defects in the fixture page and a `release-candidate` fixture. Details: [Agent skills](https://casoon.github.io/app-quality-kit/docs/guides/agent-skills/#evals).
 
 ### Changed
 
 - **Videos:** `render-tutorial.mjs` validates the trace and bundle first and exits non-zero unless a video was rendered (`2` when HyperFrames is not available); rendering with a real HyperFrames CLI is still unverified. Details: [Tutorial videos](https://casoon.github.io/app-quality-kit/docs/guides/tutorial-videos/#composition-with-hyperframes).
-- **Contributors:** the `release-gate-smoke` workflow runs the release-gate action against a `READY` and a `BLOCKED` fixture run. Details: [Release gate action](https://github.com/casoon/app-quality-kit/tree/main/integrations/github-actions/release-gate).
+- **Contributors:** the `release-gate-smoke` workflow runs the release-gate action against a `READY` and a `BLOCKED` fixture run and checks the `verdict` of each. Details: [Release gate action](https://github.com/casoon/app-quality-kit/tree/main/integrations/github-actions/release-gate).
 
 ## [0.4.0] - 2026-12-04
 
