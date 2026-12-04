@@ -123,6 +123,7 @@ aqk scenario cache clear [<scenario>]
   used (`resolution: scenario`, with a note). If that fails too, the step is `not_checked`, its
   note says an agent has to resolve it again, and later steps are `not_checked`: it is never `passed`.
   The agent then records the step again as above, which overwrites the entry.
+  Only the Playwright driver replays the cache; the WebdriverIO driver ignores it.
 - **Reports** count the checks by `resolution` (`cache`, `agent`, `scenario`).
 
 ## Guided run
