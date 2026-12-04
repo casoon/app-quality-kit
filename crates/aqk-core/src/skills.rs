@@ -26,13 +26,19 @@ pub const REAL_BACKEND_TAG: &str = "`real-backend`";
 pub enum AgentTarget {
     Codex,
     Claude,
+    Cursor,
+    Gemini,
+    /// Generic `.agents/skills` location read by several agents (same directory as `Codex`).
+    Agents,
 }
 
 impl AgentTarget {
     pub fn relative_dir(&self) -> &'static str {
         match self {
-            Self::Codex => ".agents/skills",
+            Self::Codex | Self::Agents => ".agents/skills",
             Self::Claude => ".claude/skills",
+            Self::Cursor => ".cursor/skills",
+            Self::Gemini => ".gemini/skills",
         }
     }
 }

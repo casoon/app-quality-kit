@@ -8,6 +8,7 @@ schemas and CLI behaviour.
 
 ### Added
 
+- **CLI:** `aqk install --agent cursor|gemini|agents [--global]` installs the skills into `.cursor/skills/`, `.gemini/skills/` or `.agents/skills/` (project or home directory). Details: [Agent skills](https://casoon.github.io/app-quality-kit/docs/guides/agent-skills/#install).
 - **WebdriverIO:** desktop `restart_app` restarts the Tauri app session (`browser.reloadSession()`, app data kept) and `persisted_after_restart` is evaluated after it, passing only with a screenshot as evidence; a restart that fails or cannot be confirmed leaves the step and the rest `not_checked`. Live verification against a real Tauri v2 app is still open, so the adapter stays a preview. Details: [Automated runs](https://casoon.github.io/app-quality-kit/docs/guides/automated-runs/#webdriverio-tauri-desktop-preview).
 
 ## [0.4.0] - 2026-12-04

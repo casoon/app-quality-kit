@@ -58,6 +58,9 @@ In the project you want to review, or with `--global` for all projects:
 ```sh
 aqk install --agent claude   # .claude/skills/aqk-*
 aqk install --agent codex    # .agents/skills/aqk-*
+aqk install --agent cursor   # .cursor/skills/aqk-*
+aqk install --agent gemini   # .gemini/skills/aqk-*
+aqk install --agent agents   # .agents/skills/aqk-* (same as codex)
 ```
 
 ## Kit directory and what still needs the repository
