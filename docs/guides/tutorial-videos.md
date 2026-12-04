@@ -102,8 +102,25 @@ AQK falls back to a plain transcode and says so.
 
 `render-tutorial.mjs` builds a HyperFrames composition from the bundle (recording, step
 captions, click markers at the recorded element positions) in `<bundle>/hyperframes/` and
-renders it to `tutorial.mp4` with the HyperFrames CLI. Without the CLI it writes the
-composition, prints `"status": "not_available"` and renders nothing. See
-`adapters/hyperframes/README.md`.
+renders it to `tutorial.mp4` with the HyperFrames CLI (`hyperframes check --json`, then
+`hyperframes render --quality delivery`). It validates the interaction trace first and exits
+non-zero unless a video was rendered:
+
+| `status` | Exit | Meaning |
+| --- | --- | --- |
+| `rendered` | 0 | `tutorial.mp4` written; a previous FFmpeg transcode is kept as `tutorial-plain.mp4` |
+| `not_available` | 2 | no working HyperFrames CLI; composition written, nothing rendered |
+| `check_failed`, `render_failed` | 1 | the CLI reported errors or produced no video |
+
+Invalid input (missing trace or recorded video, malformed trace) exits `1` with a message.
+
+Prerequisites: Node.js 22+, FFmpeg and the HyperFrames CLI on `PATH` (or in
+`AQK_HYPERFRAMES_CMD`). AQK never installs it.
+
+**Verification status:** the composition generator, input validation and exit codes are covered
+by unit tests with a test double for the CLI. A render with a real HyperFrames CLI has **not**
+been verified yet: the CLI was not available when this was last reviewed, so no compatible
+HyperFrames version is recorded. Treat this step as a preview and check the result in the
+HyperFrames preview before use. See `adapters/hyperframes/README.md`.
 
 Nothing is uploaded. Publishing stays a manual step behind `publishing.require_approval`.

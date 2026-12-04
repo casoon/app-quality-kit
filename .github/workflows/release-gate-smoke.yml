@@ -1,0 +1,61 @@
+name: Release gate smoke
+
+# Dogfoods integrations/github-actions/release-gate on two committed fixture runs:
+# one must be READY (step succeeds), one must be BLOCKED (step must fail).
+# The action installs the latest published aqk release, so this checks the action
+# and the released binary together, not the aqk code of the branch.
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/release-gate-smoke.yml"
+      - "integrations/github-actions/release-gate/**"
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/release-gate-smoke.yml"
+      - "integrations/github-actions/release-gate/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-gate-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ready:
+    name: Gate is READY
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Run the gate on the READY fixture
+        uses: ./integrations/github-actions/release-gate
+        with:
+          working-directory: integrations/github-actions/release-gate/fixtures/ready
+          run-id: run-20260101-100000-ready01
+
+  blocked:
+    name: Gate is BLOCKED
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Run the gate on the BLOCKED fixture
+        id: gate
+        continue-on-error: true
+        uses: ./integrations/github-actions/release-gate
+        with:
+          working-directory: integrations/github-actions/release-gate/fixtures/blocked
+          run-id: run-20260101-100000-block01
+      - name: Assert the gate failed
+        env:
+          GATE_OUTCOME: ${{ steps.gate.outcome }}
+        run: |
+          if [ "$GATE_OUTCOME" != "failure" ]; then
+            echo "::error::Expected the gate to fail on the BLOCKED fixture, but the step outcome was '${GATE_OUTCOME}'."
+            exit 1
+          fi
+          echo "Gate failed on the BLOCKED fixture, as required."

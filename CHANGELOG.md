@@ -6,6 +6,14 @@ schemas and CLI behaviour.
 
 ## [Unreleased]
 
+### Added
+
+- **CI:** the `release-gate-smoke` workflow runs the release-gate action on two committed fixture runs and requires `READY` for one and a failing gate for the other; it is path-filtered to the action. Details: [Release gate action](https://github.com/casoon/app-quality-kit/tree/main/integrations/github-actions/release-gate).
+
+### Changed
+
+- **Video:** `render-tutorial.mjs` validates the interaction trace and the bundle before composing and exits non-zero unless the video was rendered (`2` for `not_available`, `1` for bad input, `check_failed` and `render_failed`); an empty or missing render output counts as failed. The render step is still unverified against a real HyperFrames CLI. Details: [Tutorial videos](https://casoon.github.io/app-quality-kit/docs/guides/tutorial-videos/#composition-with-hyperframes).
+
 ## [0.4.0] - 2026-12-04
 
 ### Breaking
