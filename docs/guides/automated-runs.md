@@ -133,24 +133,33 @@ The adapter launches your Tauri app and runs the same scenario semantics as the 
 secrets) through `@wdio/tauri-service` with the **embedded** WebDriver provider: a W3C server runs
 inside the app, so no external `tauri-driver` is needed, also on macOS.
 
-**Status: preview.** Verified live against a real Tauri v2 debug app (fixture
+**Status: preview, verified on macOS only.** Verified live against a real Tauri v2 debug app (fixture
 `adapters/webdriverio/fixtures/tauri-app/`; macOS 27.3 on Apple silicon, Tauri 2.11.6,
 `@wdio/tauri-service` 1.5.1 with `tauri-plugin-wdio` and `tauri-plugin-wdio-webdriver` 1.5.1,
 WebdriverIO 9.33.1): launching the app, `fill`, `click`, `screenshot`, step `expect`,
-`no_console_errors` and a schema-valid `run.json` with evidence. **Not verified, and the reason it
-stays preview:** `restart_app`. `@wdio/tauri-service` starts the embedded app once per run and
-offers no restart; `browser.reloadSession()` only opens a new WebDriver session on the same running
-process, so the in-memory marker survives and the step is reported `not_checked`, together with
-`persisted_after_restart`. Windows and Linux have not been run at all. Anything the adapter cannot do
-or cannot start is `not_checked`, never `passed`.
+`no_console_errors`, `restart_app` with `persisted_after_restart` (the app process had a new PID
+afterwards and the saved note was still there) and a schema-valid `run.json` with evidence. The label
+stays preview because Linux and Windows have not been run: the Linux path (same code, `lsof`/`ps`)
+is untested and Windows is not supported for `restart_app`. Anything the adapter cannot do or cannot
+start is `not_checked`, never `passed`.
 
-`restart_app` sets an in-memory marker in the page, starts a new WebDriver session
-(`browser.reloadSession()`) and only counts as a restart when the marker is gone afterwards. With
-`@wdio/tauri-service` 1.5.1 it never is (see the status above), so the step and everything after it are
-`not_checked` with that reason; the check would start working if a service version relaunches the app
-on a new session. `persisted_after_restart` then looks for its `target` (with
-`value`: containing that text) in the restarted app and is `passed` only with a screenshot as
-evidence, `failed` when the value is missing.
+`restart_app` is managed by the adapter (`adapters/webdriverio/restart.mjs`), because
+`@wdio/tauri-service` starts the embedded app once per run and has no restart API (and
+`browser.reloadSession()` alone keeps the process). The adapter sets an in-memory marker in the page,
+looks up the app process that listens on the embedded WebDriver port (`lsof`) and checks that it is
+your binary, terminates it (SIGTERM, SIGKILL after 5 s), waits for the port to be free, starts the
+same binary again with the service's launch environment (`TAURI_WEBDRIVER_PORT`,
+`WDIO_EMBEDDED_SERVER=true`), waits until the WebDriver server answers, and opens a new session. It
+only counts as a restart when the marker is gone afterwards. The restarted process is stopped at the
+end of the run. The app data directory is never touched, so persistent storage stays.
+
+If any stage fails (process not found, not terminable, port not freed, app not starting or not ready,
+marker still there) the step and everything after it are `not_checked` with the precise reason.
+`restart_app` is `not_checked` with "adapter-managed restart not supported" on Windows and other
+platforms. Limitation: the launch mirrors the internals of `@wdio/tauri-service` 1.5.1 (isolated in
+`buildLaunch`); re-check it when the service is updated. `persisted_after_restart` then looks for its
+`target` (with `value`: containing that text) in the restarted app and is `passed` only with a
+screenshot as evidence, `failed` when the value is missing.
 
 ### Setup in your Tauri app
 
