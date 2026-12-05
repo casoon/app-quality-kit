@@ -17,19 +17,18 @@ schemas and CLI behaviour.
 
 ### Changed
 
-- **Contributors:** the `release-gate-smoke` workflow runs the release-gate action against a `READY` and a `BLOCKED` fixture run and checks the `verdict` of each. Details: [Release gate action](https://github.com/casoon/app-quality-kit/tree/main/integrations/github-actions/release-gate).
+- **CLI:** the interactive menu (`aqk` without arguments) creates tutorial videos like `aqk video create` and runs the full review like `aqk workflow run full-review`; it used to only list the workflow's steps.
 - **Pages:** the project site uses the current shared theme (0.23.2).
 - **Videos:** `render-tutorial.mjs` checks its input and exits non-zero unless a video was rendered; verified with HyperFrames 0.10.15. Details: [Tutorial videos](https://casoon.github.io/app-quality-kit/docs/guides/tutorial-videos/#composition-with-hyperframes).
-
-### Fixed
-
-- **Release gate:** the GitHub Action writes the gate output to the job summary also when the gate is not `READY`; the step used to stop at the failing check. Details: [Release gate action](https://github.com/casoon/app-quality-kit/tree/main/integrations/github-actions/release-gate).
+- **Contributors:** the `release-gate-smoke` workflow runs the release-gate action against a `READY` and a `BLOCKED` fixture run and checks the `verdict` of each. Details: [Release gate action](https://github.com/casoon/app-quality-kit/tree/main/integrations/github-actions/release-gate).
+- **Contributors:** CI runs the unit tests of the Playwright, WebdriverIO and HyperFrames adapters.
 
 ### Fixed
 
 - **Adapters:** the WebdriverIO adapter drives elements with raw W3C commands and pointer actions instead of WebdriverIO's element path, which took 5-70 s per step against the embedded Tauri driver; steps now take milliseconds ([#20](https://github.com/casoon/app-quality-kit/issues/20)). Details: [Automated runs](https://casoon.github.io/app-quality-kit/docs/guides/automated-runs/#webdriverio-tauri-desktop-preview).
 - **Adapters:** the WebdriverIO `select` step verifies the value, applies it in the page with `input` and `change` events when the driver does not, and fails if it still is not applied ([#21](https://github.com/casoon/app-quality-kit/issues/21)); `check` and `uncheck` verify their state.
 - **Adapters:** the WebdriverIO session limit is 60 minutes and set with `AQK_SESSION_TIMEOUT_MS`; when the session ends or times out, the remaining checks are `not_checked` with the reason instead of a misleading error.
+- **Release gate:** the GitHub Action writes the gate output to the job summary also when the gate is not `READY`; the step used to stop at the failing check. Details: [Release gate action](https://github.com/casoon/app-quality-kit/tree/main/integrations/github-actions/release-gate).
 
 ## [0.4.0] - 2026-12-04
 
