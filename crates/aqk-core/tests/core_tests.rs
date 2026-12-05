@@ -251,6 +251,7 @@ fn video_pipeline_blocks_failing_run_and_generates_bundle_for_passing_run() {
     let scenario = load_scenario(tmp.path(), Some(&repo_root()), "create-record").unwrap();
 
     let failing_run = RunRecord {
+        warnings: Vec::new(),
         run_id: "run-fail-01".to_string(),
         project: "DemoApp".to_string(),
         started_at: Utc::now(),
@@ -299,6 +300,7 @@ fn video_pipeline_blocks_failing_run_and_generates_bundle_for_passing_run() {
     assert!(create_video_bundle(tmp.path(), &cfg, &scenario, &failing_run, None).is_err());
 
     let passing_run = RunRecord {
+        warnings: Vec::new(),
         run_id: "run-pass-01".to_string(),
         project: "DemoApp".to_string(),
         started_at: Utc::now(),
@@ -572,6 +574,7 @@ fn evidence_run(mode: ExecutionMode) -> RunRecord {
         resolution: None,
     };
     RunRecord {
+        warnings: Vec::new(),
         run_id: "run-evidence-01".to_string(),
         project: "DemoApp".to_string(),
         started_at: Utc::now(),

@@ -25,6 +25,7 @@ All files AQK reads or writes are validated against the schemas in `schemas/` (J
   `accepted_risk` (requires `acceptance` with `reason`, `accepted_by` and `expires`, a date).
 - **Finding ID:** `AQK-` followed by at least four digits.
 - **Execution mode:** `manual`, `guided`, `agent`, `automated`, `hybrid`.
+- **Run warnings** (optional): `warnings`, a list of texts about the run itself, for example an app window that did not render ([Automated runs](../../guides/automated-runs/#window-visibility-macos)). They never change a check's outcome. An adapter writes the checks as a bare array or as `{"checks": [...], "warnings": [...]}`.
 
 The template `templates/bug-report/finding.yaml` shows a complete finding.
 - **`finding.check`:** optional ID of the run check a finding belongs to. A failed check tied to a

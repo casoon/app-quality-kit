@@ -315,6 +315,7 @@ mod tests {
 
     fn run_with(mode: ExecutionMode, checks: Vec<CheckResult>) -> RunRecord {
         RunRecord {
+            warnings: Vec::new(),
             run_id: "run-1".to_string(),
             project: "demo".to_string(),
             started_at: Utc::now(),

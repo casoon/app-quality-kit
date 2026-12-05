@@ -242,6 +242,26 @@ Stays `not_checked`: `upload`, `command_exit_zero`, `custom`. Differences to Pla
 was installed (session start or last `navigate`); `visual_baseline` captures the viewport, not the
 full page; `--record` is not available.
 
+### Window visibility (macOS)
+
+On macOS the webview (WKWebView) stops rendering while the app window is hidden or completely
+covered: `document.visibilityState` is `hidden` and `requestAnimationFrame` callbacks do not run
+(`setTimeout` and `setInterval` keep running). The test app often opens behind the active
+application, so an app that defers work to the next frame (for example fitting a diagram after its
+nodes are measured) does not do that work, and steps that depend on the layout can fail or race.
+A real user, who sees the window, never hits this.
+
+The adapter cannot bring the window to the front: the embedded driver has no command for it, and
+macOS does not let a background process activate another app reliably. It checks instead, at
+session start, after `navigate` and after `restart_app`, whether the page renders (visibility state
+plus a short `requestAnimationFrame` probe, retried for about 2 s while the window opens). If not,
+the run gets a warning in `run.json` (`warnings`), printed by `aqk scenario run` and listed in the
+reports. A warning never changes the outcome of a check.
+
+Workaround: keep the app window visible and uncovered while the run is active, for example on its
+own display or desktop space, and do not cover it with a full-screen terminal. Polling with
+`setTimeout` in the app instead of `requestAnimationFrame` only hides the problem.
+
 The adapters stay in TypeScript and JavaScript; they are not reimplemented in Rust. Their configuration
 is in `adapters/webdriverio/wdio.conf.ts` and `adapters/playwright/playwright.config.ts`. A static
 example page and scenarios used by the tests live in `adapters/playwright/fixtures/`; the Tauri

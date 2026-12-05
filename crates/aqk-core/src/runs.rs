@@ -88,6 +88,7 @@ pub fn build_workflow_run(
         .map(|p| p.project.name)
         .unwrap_or_else(|| "unknown-project".to_string());
     Ok(RunRecord {
+        warnings: Vec::new(),
         run_id: new_run_id(),
         project,
         started_at: Utc::now(),
@@ -377,6 +378,7 @@ pub fn build_retest_run(source: &RunRecord) -> Result<RunRecord> {
         );
     }
     Ok(RunRecord {
+        warnings: Vec::new(),
         run_id: new_run_id(),
         project: source.project.clone(),
         started_at: Utc::now(),

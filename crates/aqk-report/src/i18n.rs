@@ -78,6 +78,9 @@ impl Lang {
     pub fn not_checked(self) -> &'static str {
         self.pick("Not Checked", "Nicht geprüft")
     }
+    pub fn warnings(self) -> &'static str {
+        self.pick("Run Warnings", "Hinweise zum Lauf")
+    }
     pub fn not_checked_by_reason(self) -> &'static str {
         self.pick("Not Checked by Reason", "Nicht geprüft nach Grund")
     }

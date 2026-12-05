@@ -451,3 +451,31 @@ export function actionabilityStep(prev, cur) {
   if (cur.reason) return { ready: false, prev: null };
   return { ready: rectsEqual(prev, cur.rect), prev: cur.rect };
 }
+
+/**
+ * Page-side visibility probe, run via `browser.execute(visibilityProbeInPage, ms)`: the page's
+ * `visibilityState` and how many requestAnimationFrame callbacks ran within `ms`. Resolves through
+ * `setTimeout`, which keeps running while the webview pauses rAF. Self-contained (it is serialized).
+ */
+export function visibilityProbeInPage(ms) {
+  return new Promise((resolve) => {
+    let frames = 0;
+    const tick = () => {
+      frames++;
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+    setTimeout(() => resolve({ visibility: document.visibilityState, frames }), ms);
+  });
+}
+
+/**
+ * Run warning for a probe result, or null when the window was visible and rAF ran. `when` says
+ * where the probe ran ("at session start", "after step-03"). macOS WKWebView pauses rendering and
+ * rAF while the app window is hidden or fully covered (#22).
+ */
+export function visibilityWarning(probe, when) {
+  if (!probe || (probe.visibility !== "hidden" && probe.frames > 0)) return null;
+  const state = probe.visibility === "hidden" ? "the page reported visibilityState \"hidden\"" : "the page was visible";
+  return `App window not rendering ${when}: ${state} and no requestAnimationFrame callback ran, so work the app defers to the next frame did not happen. Keep the app window visible and uncovered during the run (see docs/guides/automated-runs.md).`;
+}

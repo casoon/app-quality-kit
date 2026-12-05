@@ -47,6 +47,9 @@ pub(crate) fn cmd_run(
             run.failed_checks(),
             run.not_checked()
         );
+        for w in &run.warnings {
+            println!("  warning: {w}");
+        }
         println!("  saved to {}", relative(&saved, cwd).display());
         if record {
             let rec = aqk_core::video::recording_dir(cwd, &run.run_id);
@@ -249,6 +252,7 @@ fn cmd_scenario_guided(cwd: &Path, kit_root: Option<&Path>, scenario_id: &str) -
 
     let doctor = run_doctor(cwd);
     let run = RunRecord {
+        warnings: Vec::new(),
         run_id: format!(
             "run-{}-{}",
             Utc::now().format("%Y%m%d-%H%M%S"),

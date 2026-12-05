@@ -23,6 +23,8 @@ import {
   firstLine,
   hostAllowed,
   installErrorHook,
+  visibilityProbeInPage,
+  visibilityWarning,
   isAbortError,
   isSessionDead,
   isStaleError,
@@ -330,6 +332,7 @@ async function runStep(step, i) {
       }
       await browser.url(href);
       await exec(installErrorHook);
+      await probeVisibility(`after ${stepId(i)} (navigate)`);
       return;
     }
     case "open_navigation": // in a desktop webview a navigation entry is a link or a button
@@ -389,6 +392,7 @@ async function runStep(step, i) {
       if (!r.ok) return { unsupported: true, note: r.note };
       restarted = true;
       await browser.execute(installErrorHook);
+      await probeVisibility(`after ${stepId(i)} (restart_app)`);
       return;
     }
     default:
@@ -397,6 +401,26 @@ async function runStep(step, i) {
 }
 
 const results = [];
+const warnings = []; // conditions of the run itself (run.json `warnings`), never an outcome
+
+/**
+ * Records a warning when the app window does not render (rAF paused, #22). Diagnostic only. A
+ * window that is still opening gets a few tries (about 2 s) before it counts as not rendering.
+ */
+async function probeVisibility(when) {
+  try {
+    let w = null;
+    for (let n = 0; n < 4; n++) {
+      if (n) await sleep(200);
+      w = visibilityWarning(await exec(visibilityProbeInPage, 300), when);
+      if (!w) return;
+    }
+    if (!warnings.includes(w)) warnings.push(w);
+  } catch {
+    // the probe is a diagnostic; a failing page call shows up in the checks themselves
+  }
+}
+
 let aborted = null;
 let notPerformed = null;
 const restartState = { child: null }; // app process respawned by restart_app, stopped in after()
@@ -459,7 +483,7 @@ async function execStepInner(step, i) {
 function persist(reason) {
   if (!ended && results.length < steps.length + assertions.length) ended = reason;
   if (ended) results.push(...remainingNotChecked(scenario, results.length, ended));
-  writeFileSync(process.env.AQK_RESULTS_FILE, JSON.stringify(results, null, 2));
+  writeFileSync(process.env.AQK_RESULTS_FILE, JSON.stringify({ checks: results, warnings }, null, 2));
 }
 let persisted = false;
 
@@ -489,6 +513,7 @@ describe("AQK scenario", () => {
   it(`runs ${scenario.id || "scenario"}`, async () => {
     try {
       await exec(installErrorHook);
+      await probeVisibility("at session start");
       for (let i = 0; i < steps.length; i++) await execStep(steps[i], i);
 
       for (let i = 0; i < assertions.length && !ended; i++) {

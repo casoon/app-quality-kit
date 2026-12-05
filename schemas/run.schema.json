@@ -29,6 +29,11 @@
       "type": "object",
       "additionalProperties": { "type": "string" }
     },
+    "warnings": {
+      "type": "array",
+      "description": "Conditions of the run itself that can affect its checks (for example an app window that was not visible). They never change a check's outcome.",
+      "items": { "type": "string", "minLength": 1 }
+    },
     "checks": {
       "type": "array",
       "items": {

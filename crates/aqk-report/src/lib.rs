@@ -502,6 +502,14 @@ pub fn render_markdown_lang(
         md.push('\n');
     }
 
+    if !run.warnings.is_empty() {
+        md.push_str(&format!("## {}\n\n", lang.warnings()));
+        for w in &run.warnings {
+            md.push_str(&format!("- {w}\n"));
+        }
+        md.push('\n');
+    }
+
     let groups = not_checked_by_reason(run);
     if !groups.is_empty() {
         md.push_str(&format!("## {}\n\n", lang.not_checked_by_reason()));
@@ -637,6 +645,13 @@ pub fn render_html_lang(
 
     let groups = not_checked_by_reason(run);
     let mut reason_section = String::new();
+    if !run.warnings.is_empty() {
+        reason_section.push_str(&format!("<h2>{}</h2>\n  <ul>", lang.warnings()));
+        for w in &run.warnings {
+            reason_section.push_str(&format!("<li>{}</li>", escape_html(w)));
+        }
+        reason_section.push_str("</ul>");
+    }
     if !groups.is_empty() {
         reason_section.push_str(&format!(
             "<h2>{}</h2>\n  <ul>",

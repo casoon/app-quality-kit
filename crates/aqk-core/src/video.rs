@@ -693,6 +693,7 @@ mod tests {
 
     fn run() -> RunRecord {
         RunRecord {
+            warnings: Vec::new(),
             run_id: "run-1".to_string(),
             project: "P".to_string(),
             started_at: Utc::now(),
