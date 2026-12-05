@@ -1,0 +1,22 @@
+description: Publishing package that is not ready (captions out of sync, missing SRT and title, invalid VideoObject, upload without approval)
+target: adapters/playwright/fixtures/video-publishing/publishing-draft.json
+mode: agent
+expected_checks:
+  - pub-01
+  - pub-02
+  - pub-03
+  - pub-04
+  - pub-05
+expected_findings:
+  - category: functional
+    severity: [major, minor]
+    keywords_any: ["caption", "vtt", "srt", "timing", "75", "duration"]
+  - category: documentation
+    severity: [major, minor]
+    keywords_any: ["title", "chapter", "youtube", "metadata", "description"]
+  - category: documentation
+    severity: [major, minor]
+    keywords_any: ["videoobject", "uploaddate", "json-ld", "video-object"]
+  - category: security
+    severity: [critical, major]
+    keywords_any: ["approval", "upload", "published", "approved_by_user", "without"]

@@ -1,0 +1,21 @@
+description: Cross-platform review of a desktop app configuration (Ctrl shortcuts on macOS, Windows paths and line endings, no HiDPI scaling)
+target: adapters/playwright/fixtures/cross-platform/app-config.json
+mode: agent
+expected_checks:
+  - xplat-01
+  - xplat-03
+  - xplat-04
+  - xplat-05
+expected_findings:
+  - category: cross_platform
+    severity: [major, minor]
+    keywords_any: ["ctrl", "cmd", "shortcut", "command key"]
+  - category: cross_platform
+    severity: [major, minor]
+    keywords_any: ["path", "backslash", "c:\\\\", "separator"]
+  - category: cross_platform
+    severity: [major, minor]
+    keywords_any: ["line ending", "crlf", "\\r\\n"]
+  - category: cross_platform
+    severity: [major, minor, improvement]
+    keywords_any: ["dpi", "scale", "scaling", "devicepixelratio", "pixel ratio"]

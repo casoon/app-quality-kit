@@ -1,0 +1,18 @@
+description: User journey that saves a contact on the defect fixture (save throws, stack trace shown, input lost, console error)
+target: adapters/playwright/fixtures/user-journey/scenario-save-contact.json
+mode: agent
+expected_checks:
+  - uj-01
+  - uj-02
+  - uj-03
+  - uj-05
+expected_findings:
+  - category: functional
+    severity: [major, critical]
+    keywords_any: ["save", "typeerror", "throws", "assertion", "saved-without-error"]
+  - category: error_handling
+    severity: [major, critical, minor]
+    keywords_any: ["stack trace", "banner", "raw error", "err.stack"]
+  - category: data_integrity
+    severity: [major, critical, minor]
+    keywords_any: ["input", "cleared", "email-kept", "lost", "email"]

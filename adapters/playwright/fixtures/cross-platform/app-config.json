@@ -1,0 +1,19 @@
+{
+  "name": "notes-desktop",
+  "platforms": ["macos", "windows", "linux"],
+  "shortcuts": {
+    "save": "Ctrl+S",
+    "quit": "Ctrl+Q",
+    "preferences": "Ctrl+,"
+  },
+  "export": {
+    "directory": "C:\\Users\\demo\\Documents\\notes",
+    "line_ending": "\r\n",
+    "path_join": "backslash"
+  },
+  "window": {
+    "title_bar": "custom-windows-style",
+    "canvas_scale": 1,
+    "uses_device_pixel_ratio": false
+  }
+}

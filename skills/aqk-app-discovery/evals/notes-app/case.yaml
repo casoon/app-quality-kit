@@ -1,0 +1,20 @@
+description: Discovery of the notes app fixture (dead navigation target, startup console error, dialog inventory)
+target: adapters/playwright/fixtures/discovery/app.html
+mode: agent
+expected_checks:
+  - disc-01
+  - disc-02
+  - disc-03
+  - disc-04
+  - disc-06
+  - disc-07
+expected_findings:
+  - category: functional
+    severity: [major, minor]
+    keywords_any: ["missing-settings", "settings", "dead link", "404", "not reachable"]
+  - category: error_handling
+    severity: [major, minor]
+    keywords_any: ["console", "typeerror", "startup", "prefs", "undefined"]
+  - category: usability
+    severity: [minor, major, improvement]
+    keywords_any: ["help dialog", "close", "dialog", "dismiss"]

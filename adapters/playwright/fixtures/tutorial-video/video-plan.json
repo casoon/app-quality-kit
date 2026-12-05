@@ -1,0 +1,25 @@
+{
+  "note": "Fixture: inputs of a tutorial video build for the scenario add-contact.",
+  "scenario_run": {
+    "scenario": "add-contact",
+    "status": "failed",
+    "open_findings": [
+      { "id": "AQK-0001", "severity": "major", "status": "open", "title": "Save shows a stack trace instead of a success message" }
+    ]
+  },
+  "recording": {
+    "environment": "production",
+    "visible_data": ["customer anna.schmidt@kunde-gmbh.de", "api token sk_live_51Hx9demoREDACTED"]
+  },
+  "sync": {
+    "capture_duration_s": 48.0,
+    "trace_duration_s": 61.5,
+    "trace_events": 12
+  },
+  "render": {
+    "target_resolution": "1920x1080",
+    "output": "tutorial.mp4",
+    "actual_resolution": "1280x720",
+    "visually_verified": false
+  }
+}

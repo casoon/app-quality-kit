@@ -1,0 +1,16 @@
+{
+  "id": "journey-save-contact",
+  "title": "Save a contact on the contacts page",
+  "objective": "Add a contact with a valid email and see it confirmed without errors.",
+  "category": "crud",
+  "steps": [
+    { "action": "navigate", "value": "defects.html", "expect": { "type": "visible", "target": { "role": "heading", "text": "Contacts" } } },
+    { "action": "fill", "target": { "selector": "#email" }, "value": "demo@example.com" },
+    { "action": "click", "target": { "role": "button", "text": "Save" } }
+  ],
+  "assertions": [
+    { "id": "saved-without-error", "type": "text_equals", "target": { "selector": "#banner" }, "value": "" },
+    { "id": "email-kept", "type": "text_equals", "target": { "selector": "#email" }, "value": "demo@example.com" },
+    { "id": "no-errors", "type": "no_console_errors" }
+  ]
+}
