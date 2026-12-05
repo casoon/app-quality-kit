@@ -4,6 +4,15 @@ Static pages for Playwright runs and for the skill evals (`skills/aqk-*/evals/`)
 
 - `index.html` – clean page the scenario tests pass against.
 - `bad.html` – one axe violation (image without alt text); used by the failing scenario.
+- `motion.html` + `motion.js` – 20 scrolling rows. `?mode=jank`: a 300 ms synchronous scroll handler
+  (`onScrollJank`) with layout thrashing over 400 cells and a late banner that shifts the content;
+  `?mode=clean`: a passive, cheap handler. Used by `rendering_budget`.
+- `idle.html` + `idle.js` – `?mode=loop`: perpetual `requestAnimationFrame` loop (about 2 ms of script per
+  frame) and an infinite CSS animation; no mode: nothing runs. Used by `idle_budget`.
+- `scenario-motion-jank.json`, `scenario-motion-clean.json`, `scenario-idle-loop.json`,
+  `scenario-idle-clean.json`, `scenario-emulate.json` – the matching scenarios (`emulate`, `scroll_sweep`,
+  `idle_wait`, `rendering_budget`, `idle_budget`). Long-animation-frame script attribution (`sourceURL`,
+  `invoker`) is only reported for http(s) pages, so the live tests serve the fixtures from a loopback port.
 - `defects.html` – a small contacts page with deliberate defects. Eval cases expect exactly
   these, so changing this file means checking the cases in `skills/*/evals/`.
 

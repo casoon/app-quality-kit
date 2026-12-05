@@ -1,0 +1,12 @@
+{
+  "id": "fixture-idle-loop",
+  "title": "Idle page keeps animating",
+  "objective": "A perpetual requestAnimationFrame loop and an infinite CSS animation exceed the idle budget.",
+  "steps": [
+    { "action": "navigate", "value": "idle.html?mode=loop" },
+    { "action": "idle_wait", "value": { "duration_ms": 1500 } }
+  ],
+  "assertions": [
+    { "id": "idle", "type": "idle_budget", "max_raf_per_second": 2, "max_running_animations": 0, "max_script_ms": 50 }
+  ]
+}

@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AQK idle fixture</title>
+    <style>
+      @keyframes spin { to { transform: rotate(360deg); } }
+      #spinner { width: 40px; height: 40px; margin: 16px; background: #6366f1; }
+      #spinner.spin { animation: spin 1s linear infinite; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Idle fixture</h1>
+      <div id="spinner" aria-hidden="true"></div>
+      <p id="ticker"></p>
+    </main>
+    <script src="idle.js"></script>
+  </body>
+</html>
