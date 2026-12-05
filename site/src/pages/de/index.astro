@@ -1,0 +1,228 @@
+---
+import config from 'virtual:casoon-pages/config';
+import {
+  AnchorGrid,
+  Badge,
+  Badges,
+  CallToAction,
+  CodeBlock,
+  Compare,
+  Faq,
+  Features,
+  Flow,
+  Hero,
+  Install,
+  Quickstart,
+  Tradeoffs,
+} from '@casoon/pages-theme/components';
+import Base from '@casoon/pages-theme/layouts/Base.astro';
+import { url } from '@casoon/pages-theme/url';
+// Same castwright scenes as the English start page: real aqk output, which is English.
+import aqkNarrowSvg from '../../../captures/aqk-narrow.svg?url';
+import aqkSvg from '../../../captures/aqk.svg?url';
+
+const start = `aqk init
+aqk doctor
+aqk review usability --manual
+aqk report latest
+aqk release check`;
+
+const alternates = [
+  { lang: 'en' as const, href: url() },
+  { lang: 'de' as const, href: url('de/') },
+];
+---
+
+<Base
+  lang="de"
+  alternates={alternates}
+  description="Rust-CLI mit 19 Prüf-Checklisten und Agent-Skills für Tauri-, Web- und Desktop-Apps: speichert jedes Ergebnis als run.json, schreibt Berichte und sperrt das Release bei offenen schweren Befunden."
+>
+  <Hero
+    lang="de"
+    title="Prüf-Checklisten, Agent-Skills und ein Release-Gate für Tauri- und Web-Apps."
+    lead="aqk ist eine Rust-CLI. Sie führt Sie oder einen Agenten durch 19 Prüf-Checklisten (Usability, Barrierefreiheit, visuelle Oberfläche, Fehlerbehandlung, Datenintegrität und weitere), speichert jede Antwort in einer run.json, schreibt daraus Berichte und endet mit 1, wenn das Release warten sollte."
+  >
+    <Install
+      commands={[
+        {
+          label: 'cargo',
+          command: 'git clone https://github.com/casoon/app-quality-kit && cargo install --path app-quality-kit/crates/aqk-cli',
+        },
+      ]}
+    />
+    <Badges>
+      <Badge>MIT OR Apache-2.0</Badge>
+      <Badge>v{config.version}</Badge>
+      <Badge>Tauri v2 · Web · Desktop</Badge>
+      <Badge>Codex · Claude Code</Badge>
+    </Badges>
+    <picture slot="output">
+      <source media="(max-width: 640px)" srcset={aqkNarrowSvg} width="460.8" height="296" />
+      <img
+        class="terminal-demo"
+        src={aqkSvg}
+        width="662.4"
+        height="296"
+        alt="Terminal in einem Demo-Projekt. aqk init meldet: Initialized AQK project in .aqk. aqk scenario run create-record --automated meldet: automatisierter Lauf mit dem Playwright-Treiber, 0 bestanden, 0 fehlgeschlagen, 7 nicht geprüft, gespeichert unter .aqk/runs/…/run.json. aqk release check meldet: Release Gate INCOMPLETE, es wurde keine Prüfung ausgeführt."
+      />
+    </picture>
+  </Hero>
+
+  <AnchorGrid
+    heading="Überblick"
+    items={[
+      {
+        label: 'Manuell',
+        title: 'Checklisten im Terminal',
+        body: 'aqk review usability --manual fragt pro Punkt OK, Fail, N/A oder Not Checked ab. Ein Fail braucht Schweregrad, beobachtetes Verhalten und einen Beleg.',
+        href: url('docs/guides/manual-reviews/'),
+        tone: 'accent',
+      },
+      {
+        label: 'Agenten',
+        title: '19 aqk-*-Skills',
+        body: 'aqk install --agent claude (oder codex, cursor, gemini) kopiert die Skills ins Projekt. Der Agent prüft dieselben Punkte und schreibt dieselbe run.json.',
+        href: url('docs/guides/agent-skills/'),
+        tone: 'accent',
+      },
+      {
+        label: 'Berichte',
+        title: 'Berichte und Release-Gate',
+        body: 'report.md, report.html und report.json pro Lauf. --compare listet die Befunde, die seit dem letzten Lauf neu oder erledigt sind.',
+        href: url('docs/guides/reports-and-release-gate/'),
+        tone: 'brand',
+      },
+      {
+        label: 'Video',
+        title: 'Tutorial-Material aus einem aufgezeichneten Lauf',
+        body: 'Untertitel, Kapitel und eine schriftliche Anleitung aus einer Playwright-Aufzeichnung, in der jede Prüfung bestanden hat. aqk lädt nichts hoch.',
+        href: url('docs/guides/tutorial-videos/'),
+        tone: 'brand',
+      },
+    ]}
+  />
+
+  <Compare
+    title="Einen Agenten testen lassen oder ihm einen aqk-Skill geben"
+    lead="Mit einem freien Prompt bekommen Sie eine Chat-Antwort. Mit einem Skill arbeitet der Agent eine feste Checkliste ab und liefert eine Datei, die aqk validiert, auswertet und durch das Gate schickt."
+    columns={['Freier Prompt', 'aqk-Skill']}
+    topicLabel="Thema"
+    rows={[
+      {
+        topic: 'Was geprüft wird',
+        other: 'Was Prompt und Sitzung gerade ergeben.',
+        own: 'Die Punkte aus der CHECKLIST.md des Skills, jeder mit fester ID.',
+      },
+      {
+        topic: 'Ungeprüfte Punkte',
+        other: 'Fehlen meist in der Zusammenfassung.',
+        own: 'Als `not_checked` mit Grund gespeichert und aus der Quote herausgerechnet.',
+      },
+      {
+        topic: 'Ergebnis',
+        other: 'Text im Chat.',
+        own: '`run.json`, gegen das JSON-Schema des Kits validiert.',
+      },
+      {
+        topic: 'Nächstes Release',
+        other: 'Zwei Chatverläufe nebeneinander lesen.',
+        own: '`aqk report --compare` listet neue und erledigte Befunde.',
+      },
+    ]}
+  />
+
+  <Features
+    heading="Was es kann"
+    items={[
+      {
+        title: 'Ein Verfahren pro Skill',
+        body: 'Jeder Skill hat eine PROCEDURE.md (wie geprüft wird) und eine CHECKLIST.md (was geprüft wird). Manuelles Review und Agent lesen dieselben beiden Dateien.',
+      },
+      {
+        title: 'not_checked ist ein eigenes Ergebnis',
+        body: 'Ein fehlendes Werkzeug, ein übersprungener Punkt oder ein Treiber, der nicht startet, landet als not_checked. Die Quote ist bestanden / (bestanden + fehlgeschlagen), und ein Lauf, in dem nichts bestanden hat, bekommt vom Gate INCOMPLETE.',
+      },
+      {
+        title: 'Sicherheitsregeln in der CLI',
+        body: 'aqk lädt kein Projekt mit allow_production_data: true, Läufe öffnen nur lokale Hosts und testing.allowed_hosts, und aqk doctor schlägt fehl, wenn eine Tauri-MCP-Bridge eine normale Abhängigkeit ist. Der Issue-Export braucht --approve.',
+      },
+      {
+        title: 'YAML und JSON im eigenen Repo',
+        body: 'Projektkonfiguration, Szenarien und Workflows liegen als YAML in .aqk/, Läufe als JSON. Das Kit bringt 12 Beispielszenarien und 10 Workflow-Profile mit.',
+      },
+    ]}
+  />
+
+  <Flow
+    eyebrow="Vier Befehle"
+    title="So läuft ein Review ab"
+    lead="Jeder Befehl schreibt eine Datei nach `.aqk/`, und der nächste liest sie."
+    stages={[
+      { label: 'Einrichten', artifact: '.aqk/project.yaml', title: 'aqk init', body: 'Liest Paketmanager, Framework und Startbefehl aus dem Repo und schreibt sie in `project.yaml`. Danach meldet `aqk doctor` fehlende Werkzeuge als `NOT CHECKED` und bricht ab, wenn eine Tauri-MCP-Bridge in den Produktionsabhängigkeiten steht.' },
+      { label: 'Prüfen', artifact: 'run.json', title: 'aqk review', body: 'Geht die Checkliste eines Skills Punkt für Punkt durch: OK, Fail, N/A oder Not Checked. Bei Fail fragt es nach Schweregrad, beobachtetem Verhalten und Beleg. Ein Agent mit dem `aqk-*`-Skill schreibt dieselbe `run.json`.' },
+      { label: 'Bericht', artifact: 'report.html', title: 'aqk report', body: 'Markdown, HTML und JSON neben dem Lauf. Die Quote ist bestanden / (bestanden + fehlgeschlagen); ungeprüfte Punkte stehen nach Grund sortiert in einer eigenen Liste und zählen nicht mit.' },
+      { label: 'Gate', artifact: 'exit 0 / 1', title: 'aqk release check', body: 'Gibt `READY`, `BLOCKED` oder `INCOMPLETE` aus. Endet mit 1, solange ein kritischer oder schwerer Befund nicht nachgetestet ist oder nichts bestanden hat. Ein Release-Skript oder CI-Schritt hält dort an.' },
+    ]}
+  />
+
+  <Tradeoffs
+    title="Was AQK noch nicht kann"
+    items={[
+      'Der WebdriverIO-Adapter für Tauri-Desktop-Builds ist eine Vorschau: implementiert, aber noch nicht gegen eine echte Tauri-App gelaufen. Playwright führt Web-Szenarien live aus, und nur Web-Läufe lassen sich für Videos aufzeichnen.',
+      'Automatisierte Läufe brauchen einen Checkout. Das Binary enthält Skills, Schemas, Workflows und Szenarien; die Node-Adapter in adapters/ bleiben im Repository und werden über AQK_HOME gefunden.',
+      'aqk ruft kein Modell auf. aqk review --agent gibt Skill, Verfahren und Schemas für Ihren Agenten aus, den Lauf schreibt der Agent.',
+    ]}
+  />
+
+  <Quickstart
+    lang="de"
+    lead="Binary und Skills installieren, dann diese Befehle in der App ausführen, die Sie prüfen wollen."
+    steps={[
+      '<code>aqk</code> aus dem neuesten GitHub-Release laden oder mit <code>cargo install --path crates/aqk-cli</code> bauen.',
+      'Skills installieren mit <code>aqk install --agent claude</code> oder <code>--agent codex</code>.',
+      'In der App: initialisieren, Umgebung prüfen, Review, Bericht, Gate.',
+    ]}
+  >
+    <CodeBlock code={start} lang="sh" title="Terminal" label="Erstes Review" />
+  </Quickstart>
+
+  <Faq
+    lang="de"
+    items={[
+      {
+        q: 'Brauche ich einen KI-Agenten?',
+        a: 'Nein. Jeder Skill hat eine manuelle Checkliste, und aqk review --manual führt sie im Terminal aus.',
+      },
+      {
+        q: 'Ist das nur für Tauri?',
+        a: 'Tauri v2 hat zusätzliche Unterstützung: den Tauri-MCP-Treiber, den WebdriverIO-Adapter und die Bridge-Prüfung in aqk doctor. Checklisten, Szenarien, Berichte und das Release-Gate funktionieren für jede Web- oder Desktop-App.',
+      },
+      {
+        q: 'Wo landen die Ergebnisse?',
+        a: 'In .aqk/runs/<run-id>/ im eigenen Projekt, als run.json plus Berichte. aqk init legt eine .gitignore an, die runs/ aus Git heraushält.',
+      },
+      {
+        q: 'Veröffentlicht AQK selbst etwas?',
+        a: 'Nein. Der Issue-Export braucht --approve, und Video-Bundles bereiten nur Dateien und Metadaten vor; das Hochladen bleibt bei Ihnen.',
+      },
+    ]}
+  />
+
+  <CallToAction
+    title="Quickstart: init, doctor, review, report, release check."
+    href={url('docs/getting-started/quickstart/')}
+    label="Zum Quickstart (Englisch)"
+  />
+</Base>
+
+<style>
+  /* Never scale the SVG beyond a readable terminal size. */
+  .terminal-demo {
+    display: block;
+    width: 100%;
+    max-width: 720px;
+    height: auto;
+    margin: 0 auto;
+  }
+</style>

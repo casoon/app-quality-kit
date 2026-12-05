@@ -12,6 +12,7 @@ schemas and CLI behaviour.
 - **Adapters:** the WebdriverIO adapter is verified live against a Tauri v2 debug app on macOS (fixture included) and restarts the app itself for `restart_app`, so `persisted_after_restart` is evaluated; still a preview because Linux and Windows are not verified. Details: [Automated runs](https://casoon.github.io/app-quality-kit/docs/guides/automated-runs/#webdriverio-tauri-desktop-preview).
 - **CLI:** `aqk install --agent cursor|gemini|agents [--global]` installs the skills into `.cursor/skills/`, `.gemini/skills/` or `.agents/skills/` (project or home directory). Details: [Agent skills](https://casoon.github.io/app-quality-kit/docs/guides/agent-skills/#install).
 - **Release gate:** the GitHub Action reports the gate status (`READY`, `BLOCKED`, `INCOMPLETE`) as the `verdict` output, also when the gate fails. Details: [Release gate action](https://github.com/casoon/app-quality-kit/tree/main/integrations/github-actions/release-gate#outputs).
+- **Site:** the project page has a German start page at [/de/](https://casoon.github.io/app-quality-kit/de/), with a language switch in the header; the documentation stays in English.
 - **Skills:** eval cases for seven more skills, from `aqk-edge-case-testing` to `aqk-release-validation`, with new defects in the fixture page and a `release-candidate` fixture. Details: [Agent skills](https://casoon.github.io/app-quality-kit/docs/guides/agent-skills/#evals).
 
 ### Changed
