@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Motion fixture (fixed)</title>
+<style>
+  /* Clean twin of motion-defects.html: every defect there is fixed here. ?mode=ambient keeps an infinite
+     ambient animation under reduced motion, but with a visible pause control. */
+  body { font: 16px/1.5 system-ui, sans-serif; margin: 0; }
+  section { min-height: 100vh; padding: 2rem; }
+  section + section { content-visibility: auto; contain-intrinsic-size: auto 100vh; }
+  .reveal { opacity: 0; transform: translateY(40px); }
+  .reveal.in { opacity: 1; transform: none; transition: opacity 0.6s, transform 0.6s; }
+  .slider { will-change: transform; }
+  .glass { position: sticky; top: 0; width: 240px; height: 120px; backdrop-filter: blur(8px); background: rgba(255, 255, 255, 0.4); }
+  .panel { transform-origin: top; transition: transform 0.4s; }
+  .panel:hover { transform: scaleY(1.5); }
+  @media (prefers-reduced-motion: no-preference) {
+    html { scroll-behavior: smooth; }
+    .slider { animation: slide 2s infinite alternate; }
+  }
+  @keyframes slide { to { transform: translateX(200px); } }
+  @media (prefers-reduced-motion: reduce) {
+    .reveal { opacity: 1; transform: none; }
+  }
+  #ambient { display: none; width: 40px; height: 40px; background: #6366f1; animation: spin 2s linear infinite; }
+  body.ambient #ambient { display: block; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+<main>
+<section>
+  <h1>Motion fixture (fixed)</h1>
+  <p class="reveal">This paragraph is revealed by script when motion is allowed and shown right away otherwise.</p>
+  <div class="slider">Slides by animating transform only.</div>
+  <div class="panel">Grows on hover with a transform.</div>
+  <div id="ambient" aria-hidden="true"></div>
+  <button id="toggle" type="button" hidden>Pause background animation</button>
+</section>
+<section>
+  <div class="glass">Small backdrop blur</div>
+  <p class="reveal">Second revealed paragraph.</p>
+</section>
+</main>
+<script>
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (!reduced) {
+    const io = new IntersectionObserver((es) => es.forEach((e) => e.isIntersecting && e.target.classList.add('in')));
+    document.querySelectorAll('.reveal').forEach((el) => io.observe(el));
+  }
+  if (new URLSearchParams(location.search).get('mode') === 'ambient') {
+    document.body.classList.add('ambient');
+    const b = document.getElementById('toggle');
+    b.hidden = false;
+    b.addEventListener('click', () => {
+      const a = document.getElementById('ambient');
+      a.style.animationPlayState = a.style.animationPlayState === 'paused' ? 'running' : 'paused';
+    });
+  }
+  addEventListener('wheel', () => {}, { passive: true });
+</script>
+</body>
+</html>

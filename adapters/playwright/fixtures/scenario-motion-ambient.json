@@ -1,0 +1,12 @@
+{
+  "id": "fixture-motion-ambient",
+  "title": "Ambient animation with a pause control",
+  "objective": "An infinite animation keeps running under reduced motion, but a visible pause control exists; reduced motion was already emulated, so the page is not reloaded.",
+  "steps": [
+    { "action": "emulate", "value": { "reduced_motion": "reduce" } },
+    { "action": "navigate", "value": "motion-fixed.html?mode=ambient" }
+  ],
+  "assertions": [
+    { "id": "reduced", "type": "reduced_motion_safe", "max_raf_per_second": 5, "settle_ms": 200 }
+  ]
+}

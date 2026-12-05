@@ -1,0 +1,11 @@
+{
+  "id": "fixture-motion-nomatch",
+  "title": "Reduced-motion check without a measurable element",
+  "objective": "A selector that matches nothing in the scroll path cannot show stuck content, so the assertion is not_checked, never passed.",
+  "steps": [
+    { "action": "navigate", "value": "motion-fixed.html" }
+  ],
+  "assertions": [
+    { "id": "reduced", "type": "reduced_motion_safe", "selector": ".does-not-exist" }
+  ]
+}

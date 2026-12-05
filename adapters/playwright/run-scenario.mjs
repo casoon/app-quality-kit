@@ -22,7 +22,7 @@
  *   AQK_STEP_HOLD_MS   pause after each step while recording so the result is visible (default 700)
  *
  * Motion/rendering: `emulate`, `scroll_sweep` and `idle_wait` steps and `rendering_budget` / `idle_budget`
- * assertions (see motion-metrics.mjs). Their evidence JSON lands next to the other evidence.
+ * assertions (see motion-metrics.mjs); `reduced_motion_safe` / `css_compositor_audit` (see motion-audit.mjs). Their evidence JSON lands next to the other evidence.
  *
  * axe impact -> AQK severity: critical -> critical, serious -> major, moderate -> minor,
  * minor -> improvement.
@@ -31,6 +31,18 @@ import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { StaleCacheError, parseStepCache, performCacheFirst } from "./step-cache.mjs";
+import {
+  HIDDEN_OPACITY,
+  PAUSE_PATTERN,
+  RAF_WINDOW_MS,
+  REDUCED_DEFAULTS,
+  auditInitScript,
+  collectCompositor,
+  collectReducedMotion,
+  evaluateCompositor,
+  evaluateReducedMotion,
+  markSeen,
+} from "./motion-audit.mjs";
 import {
   CDP_METRICS,
   DEFAULT_IDLE_MS,
@@ -84,7 +96,7 @@ const IMPACT_TO_SEVERITY = {
   minor: "improvement",
 };
 
-const MOTION_ASSERTIONS = ["rendering_budget", "idle_budget"];
+const MOTION_ASSERTIONS = ["rendering_budget", "idle_budget", "reduced_motion_safe", "css_compositor_audit"];
 const needsMotion =
   steps.some((s) => s.action === "idle_wait") ||
   assertions.some((a) => a && typeof a === "object" && MOTION_ASSERTIONS.includes(a.type));
@@ -216,7 +228,10 @@ const context = await browser.newContext({
   viewport: VIEWPORT,
   ...(record ? { recordVideo: { dir: join(recordingDir, "tmp"), size: VIEWPORT } } : {}),
 });
-if (needsMotion) await context.addInitScript(installCollector);
+if (needsMotion) {
+  await context.addInitScript(installCollector);
+  await context.addInitScript({ content: auditInitScript() });
+}
 const page = await context.newPage();
 const sinceStart = () => Date.now() - videoT0;
 const consoleErrors = [];
@@ -410,7 +425,7 @@ async function scrollSweep(v) {
 }
 
 async function sweepEvidence(cond, kind, result) {
-  const name = `${kind.replace("_", "-")}-${String(cond.id || kind).replace(/[^A-Za-z0-9._-]/g, "_")}.json`;
+  const name = `${kind.replace(/_/g, "-")}-${String(cond.id || kind).replace(/[^A-Za-z0-9._-]/g, "_")}.json`;
   return { outcome: result.outcome, note: result.note, evidence: [writeEvidence(name, JSON.stringify(result.report, null, 2))] };
 }
 
@@ -436,6 +451,92 @@ async function evalRenderingBudget(cond) {
 async function evalIdleBudget(cond) {
   const m = idleWindows.length ? idleWindows[idleWindows.length - 1] : await measureIdleWindow(cond.duration_ms ?? DEFAULT_IDLE_MS);
   return sweepEvidence(cond, "idle_budget", evaluateIdle({ url: page.url(), budgets: cond, emulation, ...m }));
+}
+
+/** Not-checked result for an audit that could not run (never a pass, never a fabricated failure). */
+const auditGap = (what, e) => ({ outcome: "not_checked", note: `${what} could not be measured: ${firstLine(e)}` });
+
+async function evalCompositorAudit(cond) {
+  let data;
+  try {
+    data = await page.evaluate(collectCompositor);
+  } catch (e) {
+    return auditGap("The compositor audit", e);
+  }
+  return sweepEvidence(cond, "css_compositor_audit", evaluateCompositor({ url: page.url(), budgets: cond, emulation, data }));
+}
+
+/**
+ * Applies (or verifies) `prefers-reduced-motion: reduce`. A page decides at load time, so when the
+ * emulation was not already active the page is reloaded under it; the emulation then stays active.
+ */
+async function ensureReducedMotion() {
+  const matches = () => page.evaluate(() => matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const info = { applied_by_assertion: false, reloaded: false, media_matches: false };
+  if (emulation.reduced_motion === "reduce" && (await matches())) return { ...info, media_matches: true };
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  emulation.reduced_motion = "reduce";
+  await page.reload({ waitUntil: "load" });
+  return { applied_by_assertion: true, reloaded: true, media_matches: await matches() };
+}
+
+/** Scrolls through the page in half-viewport steps and records what was in view; ends at the top. */
+async function reducedMotionSweep(selector, pauseMs = 100) {
+  await page.evaluate(() => {
+    window.__aqkSeen = new Set();
+  });
+  const dims = () =>
+    page.evaluate(() => ({ max: Math.max(0, document.documentElement.scrollHeight - innerHeight), vh: innerHeight, sh: document.documentElement.scrollHeight }));
+  let positions = 0;
+  let y = 0;
+  let last = await dims();
+  for (;;) {
+    last = await dims();
+    const top = Math.min(y, last.max);
+    await page.evaluate((t) => window.scrollTo({ top: t, behavior: "instant" }), top);
+    await page.waitForTimeout(pauseMs);
+    await page.evaluate(markSeen, selector);
+    positions++;
+    if (top >= last.max || positions > 2000) break;
+    y += Math.max(100, Math.round(last.vh * 0.5));
+  }
+  return { positions, scroll_height: last.sh, viewport_height: last.vh };
+}
+
+async function evalReducedMotionSafe(cond) {
+  const options = {
+    selector: cond.selector ?? REDUCED_DEFAULTS.selector,
+    settle_ms: cond.settle_ms ?? REDUCED_DEFAULTS.settle_ms,
+  };
+  let reduced;
+  try {
+    reduced = await ensureReducedMotion();
+  } catch (e) {
+    return auditGap("prefers-reduced-motion: reduce could not be applied, so reduced-motion behavior", e);
+  }
+  if (!reduced.media_matches) {
+    return { outcome: "not_checked", note: "prefers-reduced-motion: reduce is not reported by the page after emulation, so reduced-motion behavior was not measured." };
+  }
+  let sweep;
+  let data;
+  let raf = null;
+  try {
+    sweep = await reducedMotionSweep(options.selector);
+    await page.waitForTimeout(options.settle_ms);
+    data = await page.evaluate(collectReducedMotion, { hidden_opacity: HIDDEN_OPACITY, pause_pattern: PAUSE_PATTERN });
+    const c0 = await readCollector();
+    await page.waitForTimeout(RAF_WINDOW_MS);
+    const c1 = await readCollector();
+    if (c0 && c1) raf = { window_ms: Math.round(c1.now - c0.now), callbacks: c1.raf - c0.raf };
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+  } catch (e) {
+    return auditGap("The reduced-motion check", e);
+  }
+  return sweepEvidence(
+    cond,
+    "reduced_motion_safe",
+    evaluateReducedMotion({ url: page.url(), budgets: cond, options, reduced, sweep, data, raf, emulation: { ...emulation } }),
+  );
 }
 
 // ---- condition evaluation ----------------------------------------------------------------
@@ -529,6 +630,10 @@ async function evaluate(cond) {
         return await evalRenderingBudget(cond);
       case "idle_budget":
         return await evalIdleBudget(cond);
+      case "css_compositor_audit":
+        return await evalCompositorAudit(cond);
+      case "reduced_motion_safe":
+        return await evalReducedMotionSafe(cond);
       case "visual_baseline": {
         // The adapter only captures; `aqk` compares against .aqk/baselines/ after the run.
         const shot = { animations: "disabled", caret: "hide" };

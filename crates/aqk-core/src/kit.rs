@@ -33,6 +33,10 @@ const ADAPTER_FILES: &[(&str, &[u8])] = &[
         include_bytes!("../../../adapters/playwright/run-scenario.mjs"),
     ),
     (
+        "playwright/motion-audit.mjs",
+        include_bytes!("../../../adapters/playwright/motion-audit.mjs"),
+    ),
+    (
         "playwright/motion-metrics.mjs",
         include_bytes!("../../../adapters/playwright/motion-metrics.mjs"),
     ),
