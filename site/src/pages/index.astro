@@ -13,6 +13,8 @@ import {
   Hero,
   Install,
   Quickstart,
+  SectionIntro,
+  Split,
   Tradeoffs,
 } from '@casoon/pages-theme/components';
 import Base from '@casoon/pages-theme/layouts/Base.astro';
@@ -21,6 +23,13 @@ import { url } from '@casoon/pages-theme/url';
 // aqk 0.1.0 in a fresh demo project. The narrow scene keeps the text readable on phones.
 import aqkNarrowSvg from '../../captures/aqk-narrow.svg?url';
 import aqkSvg from '../../captures/aqk.svg?url';
+import {
+  compositorEvidence,
+  motionRun,
+  motionScenario,
+  reducedMotionEvidence,
+  renderingEvidence,
+} from '../motion-demo';
 
 const start = `aqk init
 aqk doctor
@@ -162,6 +171,61 @@ const alternates = [
       { label: 'Gate', artifact: 'exit 0 / 1', title: 'aqk release check', body: 'Prints `READY`, `BLOCKED` or `INCOMPLETE`. Exits 1 while a critical or major finding is not retested or nothing passed, so a release script or CI step stops there.' },
     ]}
   />
+
+  <SectionIntro
+    eyebrow="Motion and rendering"
+    title="Rendering budgets for animation-heavy websites"
+    lead="For pages with GSAP, CSS scroll-driven animations or parallax, the Playwright adapter scrolls the page in Chromium, measures it there and writes each finding with selectors and script names to the run’s evidence."
+  />
+
+  <Split
+    index="01"
+    title="A scenario scrolls the page"
+    lead="Three steps set up the conditions: `emulate` switches reduced motion, the viewport (`desktop` 1440×900, `mobile` 390×844) and CPU throttling via the DevTools protocol, `scroll_sweep` scrolls down and back in steps, `idle_wait` watches the page without input."
+    points={[
+      'Four assertions check the result: `rendering_budget`, `idle_budget`, `reduced_motion_safe` and `css_compositor_audit`.',
+      '`checks: [mot-…]` ties each assertion to an item of the `aqk-motion-rendering-audit` checklist.',
+      'Three templates in `scenarios/web/` cover desktop scrolling, reduced motion with idle, and a mobile viewport at 4× CPU throttling.',
+    ]}
+    links={[{ label: 'Automated runs: motion and rendering', href: url('docs/guides/automated-runs/#motion-and-rendering') }]}
+    align="start"
+  >
+    <CodeBlock code={motionScenario} lang="yaml" title=".aqk/scenarios/motion-check.yaml" label="Scenario" />
+    <CodeBlock code={motionRun} lang="text" title="Terminal" label="Run" copy={false} wrap />
+  </Split>
+
+  <Split
+    index="02"
+    title="Long frames with the script that caused them"
+    lead="`rendering_budget` records Long Animation Frames, layout shift and the DevTools performance counters during the run and compares them with budgets such as `max_loaf_ms`, `max_loaf_count` and `max_cls`."
+    points={[
+      'The evidence lists the slowest frames with their blocking time and the script that ran in them: file, function and the event that called it.',
+      '`idle_budget` measures `requestAnimationFrame` callbacks, endless animations and script time while nobody touches the page.',
+      'Without Long Animation Frame support or the DevTools protocol, the result is `not_checked` with the reason, never `passed`.',
+    ]}
+    reverse
+    align="start"
+  >
+    <CodeBlock code={renderingEvidence} lang="json" title="evidence/rendering-budget-rendering.json" label="Excerpt" />
+  </Split>
+
+  <Split
+    index="03"
+    title="Reduced motion and compositor use"
+    lead="`reduced_motion_safe` loads the page with `prefers-reduced-motion: reduce`, scrolls through it and reports endless animations without a pause control and content that stays at `opacity: 0` because a reveal never ran. `css_compositor_audit` reports animations of layout and paint properties, permanent `will-change` and large `backdrop-filter` surfaces."
+    points={[
+      'Both findings name the element: a CSS path for content that stays hidden, the class for the animated element.',
+      'Non-passive scroll listeners and long sections without `content-visibility` are listed as notes and do not change the result.',
+    ]}
+    links={[
+      { label: 'Skill aqk-motion-rendering-audit', href: url('docs/reference/skills/#motion-and-rendering-audit') },
+      { label: 'Workflow web-experience-review', href: url('docs/reference/workflows/#web-experience-review') },
+    ]}
+    align="start"
+  >
+    <CodeBlock code={compositorEvidence} lang="json" title="evidence/css-compositor-audit-compositor.json" label="Excerpt" />
+    <CodeBlock code={reducedMotionEvidence} lang="json" title="evidence/reduced-motion-safe-reduced_motion.json" label="Excerpt" />
+  </Split>
 
   <Tradeoffs
     title="What AQK does not do yet"
