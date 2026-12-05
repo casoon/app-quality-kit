@@ -1,0 +1,41 @@
+id: reduced-motion-and-idle
+title: Reduced motion and idle behavior
+objective: With prefers-reduced-motion set to reduce, confirm all content is visible and motion is removed, and that the page stops animating when left idle. The reduced-motion preference and idle sampling are applied by hand until the adapter automates them.
+category: other
+preconditions:
+  - id: reduced_motion_emulated
+    description: The browser or test run emulates prefers-reduced-motion reduce.
+steps:
+  - action: navigate
+    value: /
+    expect:
+      type: visible
+      target:
+        role: main
+    caption: Open the page with reduced motion requested.
+  - action: scroll
+    value: bottom
+    note: Scroll the whole page so entrance animations would have run.
+    expect:
+      type: no_console_errors
+  - action: assert
+    note: Every section's text, images, and controls are visible; nothing stays at opacity 0 or visibility hidden.
+    expect: All content is visible and no parallax or looping motion plays.
+    caption: Content is visible and motion is removed.
+  - action: screenshot
+    value: reduced-motion-bottom.png
+  - action: wait
+    value: 30000
+    note: Leave the page idle for 30 seconds and sample CPU and frame activity.
+  - action: assert
+    note: Animation loops (requestAnimationFrame, GSAP ticker, Canvas/WebGL) and autoplay media have stopped.
+    expect: The idle page does no continuous rendering work.
+assertions:
+  - id: reduced_motion_visual
+    type: visual_baseline
+    description: The reduced-motion rendering matches the approved baseline.
+    checks: [mot-01, mot-03]
+  - id: reduced_motion_a11y
+    type: a11y_no_violations
+    description: The page passes accessibility checks with reduced motion.
+review: [accessibility, performance, visual_consistency]

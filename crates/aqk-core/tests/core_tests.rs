@@ -31,8 +31,19 @@ fn repo_root() -> PathBuf {
 
 #[test]
 fn validates_all_workflows_against_schema() {
-    let workflows = list_workflows(&repo_root()).expect("all 10 workflows should validate");
-    assert_eq!(workflows.len(), 10);
+    let workflows = list_workflows(&repo_root()).expect("all 11 workflows should validate");
+    assert_eq!(workflows.len(), 11);
+
+    let web = workflows
+        .iter()
+        .find(|w| w.id == "web-experience-review")
+        .expect("web-experience-review workflow");
+    assert!(
+        web.steps
+            .iter()
+            .any(|s| s.target == "aqk-motion-rendering-audit"),
+        "web-experience-review must include the motion rendering audit"
+    );
 }
 
 #[test]
@@ -47,7 +58,36 @@ fn validates_all_bundled_scenarios_against_schema() {
             count += 1;
         }
     }
-    assert!(count >= 12);
+    assert!(count >= 15);
+    for id in [
+        "scroll-and-motion",
+        "reduced-motion-and-idle",
+        "mobile-throttled-scroll",
+    ] {
+        assert!(
+            scenarios_dir_has(&repo_root().join("scenarios/web"), id),
+            "missing web scenario {id}"
+        );
+    }
+}
+
+fn scenarios_dir_has(dir: &std::path::Path, id: &str) -> bool {
+    dir.join(format!("{id}.yaml")).is_file()
+}
+
+#[test]
+fn motion_rendering_audit_has_mot_01_to_12_and_an_eval() {
+    let root = repo_root();
+    let skill = root.join("skills/aqk-motion-rendering-audit");
+    let ids: Vec<String> = parse_checklist(&skill.join("CHECKLIST.md"))
+        .unwrap()
+        .into_iter()
+        .map(|i| i.id)
+        .collect();
+    let expected: Vec<String> = (1..=12).map(|n| format!("mot-{n:02}")).collect();
+    assert_eq!(ids, expected);
+    assert!(skill.join("evals/motion-page/case.yaml").is_file());
+    assert!(skill.join("references/thresholds.md").is_file());
 }
 
 #[test]
@@ -60,10 +100,10 @@ fn validates_finding_template_and_rejects_legacy_id() {
 }
 
 #[test]
-fn discovers_all_19_skills_and_installs_for_codex_and_claude() {
+fn discovers_all_20_skills_and_installs_for_codex_and_claude() {
     let root = repo_root();
     let skills = list_skills(&root).unwrap();
-    assert_eq!(skills.len(), 19);
+    assert_eq!(skills.len(), 20);
     for s in &skills {
         assert!(s.name.starts_with("aqk-"));
         let items = parse_checklist(&s.path.join("CHECKLIST.md")).unwrap();
@@ -75,7 +115,7 @@ fn discovers_all_19_skills_and_installs_for_codex_and_claude() {
 
     let tmp = tempdir().unwrap();
     let codex = install_skills(&root, tmp.path(), AgentTarget::Codex).unwrap();
-    assert_eq!(codex.len(), 19);
+    assert_eq!(codex.len(), 20);
     assert!(
         tmp.path()
             .join(".agents/skills/aqk-usability-review/SKILL.md")
@@ -83,7 +123,7 @@ fn discovers_all_19_skills_and_installs_for_codex_and_claude() {
     );
 
     let claude = install_skills(&root, tmp.path(), AgentTarget::Claude).unwrap();
-    assert_eq!(claude.len(), 19);
+    assert_eq!(claude.len(), 20);
     assert!(
         tmp.path()
             .join(".claude/skills/aqk-usability-review/SKILL.md")

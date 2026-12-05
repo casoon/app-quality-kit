@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Motion fixture</title>
+<style>
+  * { will-change: transform; }
+  body { font: 16px/1.5 system-ui, sans-serif; margin: 0; }
+  section { min-height: 100vh; padding: 2rem; }
+  .reveal { opacity: 0; transform: translateY(40px); }
+  .reveal.in { opacity: 1; transform: none; transition: opacity 0.6s, transform 0.6s; }
+  .slider { position: relative; left: 0; animation: slide 2s infinite alternate; }
+  @keyframes slide { to { left: 200px; width: 300px; margin-left: 40px; } }
+  .glass { position: sticky; top: 0; backdrop-filter: blur(24px); background: rgba(255, 255, 255, 0.4); height: 60vh; }
+  html { scroll-behavior: smooth; }
+</style>
+</head>
+<body>
+<section>
+  <h1>Motion fixture</h1>
+  <p class="reveal">This paragraph is revealed by script only, never when reduced motion is requested.</p>
+  <div class="slider">Slides by animating left, width and margin.</div>
+  <canvas id="c" width="300" height="150"></canvas>
+</section>
+<section>
+  <div class="glass">Full-width backdrop blur</div>
+  <p class="reveal">Second revealed paragraph.</p>
+</section>
+<script>
+  // Reveal runs only when motion is allowed; with reduce the content stays at opacity 0.
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const io = new IntersectionObserver((es) => es.forEach((e) => e.isIntersecting && e.target.classList.add('in')));
+    document.querySelectorAll('.reveal').forEach((el) => io.observe(el));
+  }
+  // Render loop never stops: not when idle, offscreen or hidden.
+  const ctx = document.getElementById('c').getContext('2d');
+  (function loop(t) {
+    ctx.clearRect(0, 0, 300, 150);
+    ctx.fillRect(150 + Math.sin(t / 300) * 100, 60, 30, 30);
+    requestAnimationFrame(loop);
+  })(0);
+  addEventListener('wheel', () => {});
+</script>
+</body>
+</html>

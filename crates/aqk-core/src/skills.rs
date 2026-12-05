@@ -125,6 +125,7 @@ pub fn resolve_skill(kit_root: &Path, query: &str) -> Result<SkillInfo> {
         ("edge-case", "aqk-edge-case-testing"),
         ("cross-platform", "aqk-cross-platform-testing"),
         ("performance", "aqk-performance-review"),
+        ("motion", "aqk-motion-rendering-audit"),
         ("regression", "aqk-regression-testing"),
         ("release", "aqk-release-validation"),
         ("video", "aqk-tutorial-video"),

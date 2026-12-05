@@ -1,0 +1,35 @@
+id: scroll-and-motion
+title: Scroll and motion sweep
+objective: Scroll an animation-heavy page from top to bottom on desktop and confirm it stays free of console errors, accessibility violations, and visual regressions. Frame-budget and compositor checks are recorded by hand until the adapter automates them.
+category: other
+steps:
+  - action: navigate
+    value: /
+    expect:
+      type: visible
+      target:
+        role: main
+    caption: Open the page and wait for the main content.
+  - action: screenshot
+    value: motion-top.png
+  - action: scroll
+    value: down
+    note: Scroll in steps through every section so entrance animations and pinned sections run.
+    expect:
+      type: no_console_errors
+  - action: assert
+    note: Record long animation frames (> 50 ms) and dropped frames during the sweep; look at layout properties animated in the trace.
+    expect: Scrolling stays smooth with no long animation frames and no layout-property animation.
+  - action: scroll
+    value: bottom
+  - action: screenshot
+    value: motion-bottom.png
+assertions:
+  - id: motion_console_clean
+    type: no_console_errors
+    description: Scrolling the page raises no console errors.
+    checks: [mot-04, mot-07, mot-08]
+  - id: motion_a11y_clean
+    type: a11y_no_violations
+    description: The fully scrolled page passes accessibility checks.
+review: [performance, visual_consistency, accessibility]
