@@ -1,0 +1,14 @@
+{
+  "id": "fixture-motion-fixed",
+  "title": "Motion fixed page",
+  "objective": "The fixed twin passes both audits: transform-only animation, little will-change, a small backdrop blur and content that is visible under reduced motion.",
+  "steps": [
+    { "action": "emulate", "value": { "reduced_motion": "no-preference" } },
+    { "action": "navigate", "value": "motion-fixed.html" },
+    { "action": "scroll_sweep", "value": { "step_px": 400, "pause_ms": 50 } }
+  ],
+  "assertions": [
+    { "id": "compositor", "type": "css_compositor_audit" },
+    { "id": "reduced", "type": "reduced_motion_safe" }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "id": "fixture-motion-clean",
+  "title": "Clean scroll handler",
+  "objective": "A passive, cheap scroll handler stays within the rendering budget.",
+  "steps": [
+    { "action": "navigate", "value": "motion.html?mode=clean" },
+    { "action": "scroll_sweep", "value": { "step_px": 600, "pause_ms": 50 } }
+  ],
+  "assertions": [
+    { "id": "rendering", "type": "rendering_budget", "max_loaf_ms": 200, "max_loaf_count": 3, "max_cls": 0.1, "max_heap_growth_bytes": 20000000 }
+  ]
+}

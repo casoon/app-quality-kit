@@ -5,7 +5,8 @@
  * Reads a scenario from AQK_SCENARIO_JSON, launches the app binary AQK_APP_BINARY (a debug/test
  * build containing tauri-plugin-wdio-webdriver) through @wdio/tauri-service with the embedded
  * WebDriver provider, runs the steps and assertions (specs/aqk-scenario.spec.mjs) and writes
- * CheckResult[] JSON to stdout (the contract `aqk` reads; same as the Playwright adapter).
+ * `{ checks: CheckResult[], warnings: string[] }` JSON to stdout (the contract `aqk` reads; the
+ * Playwright adapter writes the bare CheckResult[] array, which `aqk` accepts as well).
  *
  * Rules (AGENTS.md): never report `passed` without evaluating; whatever cannot be evaluated
  * here is `not_checked` with a note saying why.

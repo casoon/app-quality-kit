@@ -538,6 +538,7 @@ mod tests {
         run_once(dir, [255, 255, 255, 255], 4);
         let check = setup(dir, [0, 0, 0, 255], 4);
         let mut run = RunRecord {
+            warnings: Vec::new(),
             run_id: "run-1".into(),
             project: "p".into(),
             started_at: chrono::Utc::now(),

@@ -1,0 +1,17 @@
+{
+  "run_id": "run-20260101-100000-ready01",
+  "project": "release-gate-fixture-ready",
+  "started_at": "2026-01-01T10:00:00Z",
+  "finished_at": "2026-01-01T10:05:00Z",
+  "mode": "manual",
+  "checks": [
+    {
+      "id": "fixture-01",
+      "category": "functional",
+      "title": "Fixture check that passed",
+      "outcome": "passed",
+      "note": "Synthetic fixture for the release-gate smoke workflow; not a real quality run."
+    }
+  ],
+  "findings": []
+}

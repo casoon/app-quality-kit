@@ -50,6 +50,7 @@
       <div class="narrow">Export all contacts now</div>
       <div class="wide">Fixed-width panel</div>
       <div id="count">2 contacts</div>
+      <button type="button" id="sync">Sync contacts</button>
     </main>
     <div id="overlay">Cookie notice</div>
     <script>
@@ -72,6 +73,18 @@
         const store = undefined;
         store.push(value);
       }
+      document.getElementById("sync").addEventListener("click", () => {
+        const end = Date.now() + 1500;
+        while (Date.now() < end) {}
+        document.querySelector(".muted").textContent = "Last synced just now.";
+      });
+      setTimeout(() => {
+        const promo = document.createElement("div");
+        promo.id = "promo";
+        promo.style.cssText = "height: 48px; background: #ffe9a8; padding: 12px";
+        promo.textContent = "New: contacts sync is faster";
+        document.querySelector("main").prepend(promo);
+      }, 1500);
       document.getElementById("delete").addEventListener("click", () => {
         document.querySelector("#list li").remove();
         document.getElementById("count").textContent = "removed";

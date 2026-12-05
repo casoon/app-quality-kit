@@ -9,6 +9,41 @@ use std::path::Path;
 use std::process::Command;
 use uuid::Uuid;
 
+/// What an adapter writes to stdout: the checks as a bare array, or, when it has warnings about
+/// the run itself, `{"checks": [...], "warnings": ["..."]}`.
+#[derive(Debug, serde::Deserialize)]
+#[serde(untagged)]
+enum AdapterOutputWire {
+    Checks(Vec<CheckResult>),
+    WithWarnings {
+        checks: Vec<CheckResult>,
+        #[serde(default)]
+        warnings: Vec<String>,
+    },
+}
+
+#[derive(Debug)]
+struct AdapterOutput {
+    checks: Vec<CheckResult>,
+    warnings: Vec<String>,
+}
+
+fn parse_adapter_output(stdout: &str) -> Option<AdapterOutput> {
+    Some(match serde_json::from_str(stdout).ok()? {
+        AdapterOutputWire::Checks(checks) => AdapterOutput {
+            checks,
+            warnings: Vec::new(),
+        },
+        AdapterOutputWire::WithWarnings { checks, warnings } => AdapterOutput {
+            checks,
+            warnings: warnings
+                .into_iter()
+                .filter(|w| !w.trim().is_empty())
+                .collect(),
+        },
+    })
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AutomatedDriver {
     WebdriverIo,
@@ -122,6 +157,7 @@ pub fn run_automated_scenario_recorded(
     tool_versions.insert("driver".to_string(), driver.as_str().to_string());
 
     let mut checks = Vec::new();
+    let mut warnings = Vec::new();
 
     let blocked = if !command_exists("node") {
         Some("Node.js not installed; automated driver could not execute.".to_string())
@@ -155,6 +191,7 @@ pub fn run_automated_scenario_recorded(
             });
         }
         return Ok(RunRecord {
+            warnings: Vec::new(),
             run_id,
             project: project.project.name.clone(),
             started_at,
@@ -174,7 +211,8 @@ pub fn run_automated_scenario_recorded(
 
     let _reset_note = run_fixture_reset(project_root, project)?;
 
-    let adapter_dir = kit_root.join("adapters").join(driver.as_str());
+    let (adapter_dir, adapter_source) =
+        crate::kit::resolve_adapter_dir(Some(kit_root), driver.as_str())?;
     let runner_script = adapter_dir.join("run-scenario.mjs");
     if !runner_script.is_file() {
         checks.push(CheckResult {
@@ -197,6 +235,14 @@ pub fn run_automated_scenario_recorded(
             .iter()
             .fold(adapter_dir.join("node_modules"), |p, part| p.join(part))
             .is_dir();
+        if !deps_installed && !dry_run {
+            eprintln!(
+                "aqk: {} dependencies are not installed ({}); every check will be not_checked. Run `npm install` in {} (see `aqk doctor`).",
+                driver.as_str(),
+                adapter_source.describe(),
+                adapter_dir.display()
+            );
+        }
         let mut cmd = Command::new("node");
         cmd.arg(&runner_script)
             .env("AQK_SCENARIO_JSON", scenario_json)
@@ -227,8 +273,9 @@ pub fn run_automated_scenario_recorded(
 
         if output.status.success() {
             let stdout = String::from_utf8_lossy(&output.stdout);
-            if let Ok(parsed) = serde_json::from_str::<Vec<CheckResult>>(&stdout) {
-                checks = parsed;
+            if let Some(parsed) = parse_adapter_output(&stdout) {
+                checks = parsed.checks;
+                warnings = parsed.warnings;
                 crate::visual::apply_baselines(
                     project_root,
                     &scenario.id,
@@ -275,7 +322,11 @@ pub fn run_automated_scenario_recorded(
     for check in &mut checks {
         crate::redact::redact_opt(&mut check.note);
     }
+    for w in &mut warnings {
+        *w = crate::redact::redact(w).into_owned();
+    }
     Ok(RunRecord {
+        warnings,
         run_id,
         project: project.project.name.clone(),
         started_at,
@@ -291,4 +342,35 @@ pub fn run_automated_scenario_recorded(
         checks,
         findings: Vec::new(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const CHECK: &str =
+        r#"{"id":"step-01","category":"functional","title":"Step 1: click","outcome":"passed"}"#;
+
+    #[test]
+    fn adapter_output_as_bare_array_has_no_warnings() {
+        let out = parse_adapter_output(&format!("[{CHECK}]")).unwrap();
+        assert_eq!(out.checks.len(), 1);
+        assert!(out.warnings.is_empty());
+    }
+
+    #[test]
+    fn adapter_output_with_warnings_keeps_them_and_drops_blank_ones() {
+        let out = parse_adapter_output(&format!(
+            r#"{{"checks":[{CHECK}],"warnings":["App window not visible"," "]}}"#
+        ))
+        .unwrap();
+        assert_eq!(out.checks.len(), 1);
+        assert_eq!(out.warnings, vec!["App window not visible".to_string()]);
+    }
+
+    #[test]
+    fn adapter_output_that_is_neither_shape_is_rejected() {
+        assert!(parse_adapter_output(r#"{"warnings":["x"]}"#).is_none());
+        assert!(parse_adapter_output("not json").is_none());
+    }
 }

@@ -6,10 +6,36 @@ schemas and CLI behaviour.
 
 ## [Unreleased]
 
+### Added
+
+- **Skills:** `aqk-motion-rendering-audit` (checks `mot-01` to `mot-12`, alias `motion`) audits animation-heavy web pages for rendering bottlenecks, idle work and `prefers-reduced-motion` failures ([#23](https://github.com/casoon/app-quality-kit/issues/23)). Details: [Skills](https://casoon.github.io/app-quality-kit/docs/reference/skills/#motion-and-rendering-audit).
+- **Workflows:** `web-experience-review` combines visual, accessibility, performance and motion-rendering review across desktop, mobile and reduced-motion passes, with the three web scenarios, a report and the release gate ([#23](https://github.com/casoon/app-quality-kit/issues/23)). Details: [Workflows](https://casoon.github.io/app-quality-kit/docs/reference/workflows/#web-experience-review).
+- **Scenarios:** category `web` with the templates `scroll-and-motion`, `reduced-motion-and-idle` and `mobile-throttled-scroll` ([#23](https://github.com/casoon/app-quality-kit/issues/23)). Details: [Scenarios](https://casoon.github.io/app-quality-kit/docs/guides/scenarios/#bundled-scenarios).
+- **Adapters:** the Playwright adapter has the steps `emulate` (reduced motion, CPU throttle, viewport), `scroll_sweep` and `idle_wait`, and the assertions `rendering_budget` and `idle_budget` with JSON evidence ([#24](https://github.com/casoon/app-quality-kit/issues/24)). Details: [Automated runs](https://casoon.github.io/app-quality-kit/docs/guides/automated-runs/#motion-and-rendering).
+- **Adapters:** the Playwright assertions `reduced_motion_safe` and `css_compositor_audit` check stuck content, infinite animations, layout-property animations, `will-change` and large `backdrop-filter` surfaces ([#25](https://github.com/casoon/app-quality-kit/issues/25)). Details: [Automated runs](https://casoon.github.io/app-quality-kit/docs/guides/automated-runs/#motion-and-rendering).
+- **Adapters:** the Playwright and WebdriverIO adapter scripts ship inside the `aqk` binary, so `aqk scenario run --automated` works without a checkout or `AQK_HOME`; `aqk doctor` names the adapter directory that needs `npm install`. Details: [Installation](https://casoon.github.io/app-quality-kit/docs/getting-started/installation/#kit-directory-and-adapters).
+- **Adapters:** the WebdriverIO adapter is verified live against a Tauri v2 debug app on macOS (fixture included) and restarts the app itself for `restart_app`, so `persisted_after_restart` is evaluated; still a preview because Linux and Windows are not verified. Details: [Automated runs](https://casoon.github.io/app-quality-kit/docs/guides/automated-runs/#webdriverio-tauri-desktop-preview).
+- **Adapters:** the WebdriverIO adapter warns when the app window does not render (hidden or covered on macOS, `requestAnimationFrame` paused) at session start, after `navigate` or after `restart_app` ([#22](https://github.com/casoon/app-quality-kit/issues/22)). Details: [Automated runs](https://casoon.github.io/app-quality-kit/docs/guides/automated-runs/#window-visibility-macos).
+- **CLI:** `aqk install --agent cursor|gemini|agents [--global]` installs the skills into `.cursor/skills/`, `.gemini/skills/` or `.agents/skills/` (project or home directory). Details: [Agent skills](https://casoon.github.io/app-quality-kit/docs/guides/agent-skills/#install).
+- **Runs:** `run.json` has an optional `warnings` list for conditions of the run itself; `aqk scenario run` prints them and the Markdown and HTML reports list them. Adapters may write `{"checks": [...], "warnings": [...]}` instead of the bare check array. Details: [Schemas](https://casoon.github.io/app-quality-kit/docs/reference/schemas/#values).
+- **Release gate:** the GitHub Action reports the gate status (`READY`, `BLOCKED`, `INCOMPLETE`) as the `verdict` output, also when the gate fails. Details: [Release gate action](https://github.com/casoon/app-quality-kit/tree/main/integrations/github-actions/release-gate#outputs).
+- **Site:** the project page has a German start page at [/de/](https://casoon.github.io/app-quality-kit/de/), with a language switch in the header; the documentation stays in English.
+- **Skills:** eval cases for seven more skills, from `aqk-edge-case-testing` to `aqk-release-validation`, with new defects in the fixture page and a `release-candidate` fixture. Details: [Agent skills](https://casoon.github.io/app-quality-kit/docs/guides/agent-skills/#evals).
+
 ### Changed
 
+- **CLI:** the interactive menu (`aqk` without arguments) creates tutorial videos like `aqk video create` and runs the full review like `aqk workflow run full-review`; it used to only list the workflow's steps.
 - **Pages:** the project site uses the current shared theme (0.23.2).
+- **Videos:** `render-tutorial.mjs` checks its input and exits non-zero unless a video was rendered; verified with HyperFrames 0.10.15. Details: [Tutorial videos](https://casoon.github.io/app-quality-kit/docs/guides/tutorial-videos/#composition-with-hyperframes).
+- **Contributors:** the `release-gate-smoke` workflow runs the release-gate action against a `READY` and a `BLOCKED` fixture run and checks the `verdict` of each. Details: [Release gate action](https://github.com/casoon/app-quality-kit/tree/main/integrations/github-actions/release-gate).
+- **Contributors:** CI runs the unit tests of the Playwright, WebdriverIO and HyperFrames adapters.
 
+### Fixed
+
+- **Adapters:** the WebdriverIO adapter drives elements with raw W3C commands and pointer actions instead of WebdriverIO's element path, which took 5-70 s per step against the embedded Tauri driver; steps now take milliseconds ([#20](https://github.com/casoon/app-quality-kit/issues/20)). Details: [Automated runs](https://casoon.github.io/app-quality-kit/docs/guides/automated-runs/#webdriverio-tauri-desktop-preview).
+- **Adapters:** the WebdriverIO `select` step verifies the value, applies it in the page with `input` and `change` events when the driver does not, and fails if it still is not applied ([#21](https://github.com/casoon/app-quality-kit/issues/21)); `check` and `uncheck` verify their state.
+- **Adapters:** the WebdriverIO session limit is 60 minutes and set with `AQK_SESSION_TIMEOUT_MS`; when the session ends or times out, the remaining checks are `not_checked` with the reason instead of a misleading error.
+- **Release gate:** the GitHub Action writes the gate output to the job summary also when the gate is not `READY`; the step used to stop at the failing check. Details: [Release gate action](https://github.com/casoon/app-quality-kit/tree/main/integrations/github-actions/release-gate).
 
 ## [0.4.0] - 2026-12-04
 

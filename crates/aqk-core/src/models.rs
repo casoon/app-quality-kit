@@ -265,6 +265,10 @@ pub struct RunRecord {
     pub git_commit: Option<String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub tool_versions: BTreeMap<String, String>,
+    /// Conditions of the run itself that can affect its checks, reported by the adapter (for
+    /// example an app window that was not visible). They never change a check's outcome.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub warnings: Vec<String>,
     pub checks: Vec<CheckResult>,
     pub findings: Vec<Finding>,
 }

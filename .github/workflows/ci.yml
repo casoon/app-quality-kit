@@ -46,6 +46,11 @@ jobs:
           node-version: 22
           cache: pnpm
           cache-dependency-path: site/pnpm-lock.yaml
+      - name: Run adapter unit tests
+        run: |
+          node --test adapters/playwright/step-cache.test.mjs
+          node --test adapters/webdriverio/test/*.test.mjs
+          node --test adapters/hyperframes/render-tutorial.test.mjs
       - name: Check and build site
         working-directory: site
         run: |

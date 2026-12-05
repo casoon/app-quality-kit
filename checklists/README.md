@@ -15,6 +15,7 @@ Checklists of the skills, for example:
 - Visual: [aqk-visual-ui-audit](../skills/aqk-visual-ui-audit/CHECKLIST.md) (`vis-*`)
 - Accessibility: [aqk-accessibility-audit](../skills/aqk-accessibility-audit/CHECKLIST.md) (`a11y-*`) and
   [aqk-keyboard-navigation](../skills/aqk-keyboard-navigation/CHECKLIST.md) (`kbd-*`)
+- Motion and rendering: [aqk-motion-rendering-audit](../skills/aqk-motion-rendering-audit/CHECKLIST.md) (`mot-*`)
 - Release: [aqk-release-validation](../skills/aqk-release-validation/CHECKLIST.md) (`rel-*`)
 
 An item whose ID is followed by `` `real-backend` `` (for example `` - [ ] `data-01` `real-backend` … ``)

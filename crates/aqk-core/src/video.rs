@@ -191,6 +191,9 @@ fn derive_caption(step: &crate::models::ScenarioStep, target: Option<&str>) -> S
             None => "Upload a file".to_string(),
         },
         "resize_window" => "Resize the window".to_string(),
+        "emulate" => "Change the environment".to_string(),
+        "scroll_sweep" => "Scroll through the page".to_string(),
+        "idle_wait" => "Wait without interacting".to_string(),
         "restart_app" => "Restart the app".to_string(),
         "screenshot" => "Take a screenshot".to_string(),
         "assert" => "Check the result".to_string(),
@@ -693,6 +696,7 @@ mod tests {
 
     fn run() -> RunRecord {
         RunRecord {
+            warnings: Vec::new(),
             run_id: "run-1".to_string(),
             project: "P".to_string(),
             started_at: Utc::now(),

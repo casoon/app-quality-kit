@@ -1,0 +1,48 @@
+id: scroll-and-motion
+title: Scroll and motion sweep
+objective: Scroll an animation-heavy page from top to bottom on desktop and confirm it stays within the rendering budget, animates only compositor-friendly properties, and stays free of console errors and accessibility violations. Passive listeners and content-visibility on heavy sections are checked by hand.
+category: web
+steps:
+  - action: emulate
+    value:
+      reduced_motion: no-preference
+      viewport: desktop
+  - action: navigate
+    value: /
+    expect:
+      type: visible
+      target:
+        role: main
+    caption: Open the page and wait for the main content.
+  - action: screenshot
+    value: motion-top.png
+  - action: scroll_sweep
+    value:
+      step_px: 200
+      pause_ms: 100
+    note: Scroll in steps through every section so entrance animations and pinned sections run.
+    caption: Scroll through the whole page.
+  - action: screenshot
+    value: motion-bottom.png
+  - action: assert
+    note: List scroll, wheel, and touch listeners (for example with the browser's event listener inspector) and check heavy offscreen sections for content-visibility.
+    expect: All scroll, wheel, and touch listeners are passive and heavy offscreen sections use content-visibility auto.
+assertions:
+  - id: motion_rendering_budget
+    type: rendering_budget
+    description: The scroll sweep produces no long animation frames over budget and no layout shift.
+    max_loaf_ms: 100
+    max_loaf_count: 5
+    max_cls: 0.1
+    checks: [mot-07]
+  - id: motion_compositor_audit
+    type: css_compositor_audit
+    description: Animations use compositor-friendly properties, will-change is used sparingly, and no large backdrop-filter covers the viewport.
+    checks: [mot-04, mot-05, mot-06]
+  - id: motion_console_clean
+    type: no_console_errors
+    description: Scrolling the page raises no console errors.
+  - id: motion_a11y_clean
+    type: a11y_no_violations
+    description: The fully scrolled page passes accessibility checks.
+review: [performance, visual_consistency, accessibility]

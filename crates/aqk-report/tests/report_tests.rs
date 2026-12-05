@@ -12,6 +12,7 @@ use std::collections::BTreeMap;
 
 fn sample_run(id: &str, checks: Vec<CheckResult>, findings: Vec<Finding>) -> RunRecord {
     RunRecord {
+        warnings: Vec::new(),
         run_id: id.to_string(),
         project: "DemoApp".to_string(),
         started_at: Utc::now(),
@@ -631,4 +632,24 @@ fn reports_count_step_resolutions() {
 
     let none = sample_run("run-none", vec![check("x", CheckOutcome::Passed)], vec![]);
     assert!(!render_markdown(&none, false).contains("Step Resolution"));
+}
+
+#[test]
+fn run_warnings_are_listed_in_markdown_and_html_without_changing_the_counts() {
+    let mut run = sample_run(
+        "run-w",
+        vec![check("step-01", CheckOutcome::Passed)],
+        vec![],
+    );
+    run.warnings = vec!["App window not visible <at start>".to_string()];
+    let md = render_markdown(&run, false);
+    assert!(md.contains("## Run Warnings\n\n- App window not visible <at start>\n"));
+    let de = render_markdown_lang(&run, &WorkflowReleaseGate::default(), false, Lang::De);
+    assert!(de.contains("## Hinweise zum Lauf"));
+    let html = render_html(&run, false);
+    assert!(html.contains("<li>App window not visible &lt;at start&gt;</li>"));
+    assert_eq!(summarize_run(&run, false).total_passed, 1);
+
+    run.warnings.clear();
+    assert!(!render_markdown(&run, false).contains("Run Warnings"));
 }
