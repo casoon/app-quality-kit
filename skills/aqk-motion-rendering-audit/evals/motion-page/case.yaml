@@ -1,5 +1,5 @@
 description: Motion and rendering audit of the motion fixture (reduced motion, layout-property animation, will-change, idle loop, content stuck hidden)
-target: adapters/playwright/fixtures/motion.html
+target: adapters/playwright/fixtures/motion-defects.html
 mode: agent
 expected_checks:
   - mot-01
