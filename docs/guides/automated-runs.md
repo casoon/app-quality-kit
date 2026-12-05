@@ -32,7 +32,7 @@ every check is `not_checked`.
 
 **Steps** run as browser actions: `navigate`, `click`, `double_click`, `right_click`, `fill`, `clear`,
 `select`, `check`, `uncheck`, `press`, `hover`, `scroll`, `wait`, `upload`, `resize_window`,
-`open_navigation` (a click on the navigation entry), `screenshot` (saved under `.aqk/runs/<run-id>/evidence/`) and `assert`. A step's `expect` is
+`open_navigation` (a click on the navigation entry), `emulate`, `scroll_sweep` and `idle_wait` (see [Motion and rendering](#motion-and-rendering)), `screenshot` (saved under `.aqk/runs/<run-id>/evidence/`) and `assert`. A step's `expect` is
 evaluated right after it; an unmet expectation or a failing action marks the step `failed`, the
 remaining steps `not_checked`. `restart_app` unloads the page and opens `application.url` again in
 the same browser profile: in-memory state and `sessionStorage` are gone, cookies, `localStorage` and
@@ -45,7 +45,8 @@ tries label, button, link and exact text in that order.
 **Assertions** evaluated for real: `visible`, `hidden`, `text_contains`, `text_equals`,
 `count_equals`, `count_gte`, `persisted_after_restart` (after a `restart_app` step: `target` is
 visible, or contains `value`), `no_console_errors` (console errors and uncaught exceptions of the whole
-session) and `a11y_no_violations`. Step expectations additionally support `url_contains`, `enabled`,
+session), `a11y_no_violations`, `rendering_budget`, `idle_budget`, `reduced_motion_safe` and
+`css_compositor_audit` (see [Motion and rendering](#motion-and-rendering)). Step expectations additionally support `url_contains`, `enabled`,
 `disabled` and `attribute_equals`.
 
 **Stay `not_checked`, with a note:** `persisted_after_restart` without a preceding `restart_app`
@@ -71,6 +72,85 @@ shell commands), `custom` expectations and plain-string assertions (no machine-e
 
 Baselines belong in version control. Fonts and anti-aliasing differ between browsers and operating
 systems, so run the comparison on the same browser and OS that created the baselines.
+
+### Motion and rendering
+
+For animation-heavy pages the adapter measures scroll and idle behavior in Chromium. All of it uses
+the Chrome DevTools Protocol (CDP) or Chromium-only browser APIs; where a metric cannot be measured
+the assertion is `not_checked` with the reason, never `passed`. The matching skill is
+[`aqk-motion-rendering-audit`](../../reference/skills/#motion-and-rendering-audit), the scenario
+templates are listed under [bundled scenarios](../scenarios/#bundled-scenarios).
+
+**Steps.** They set up the page state that the assertions then measure.
+
+| Step | `value` | Behavior |
+| --- | --- | --- |
+| `emulate` | object with at least one of `reduced_motion` (`reduce` or `no-preference`), `cpu_throttle` (number >= 1, `1` = off, via `Emulation.setCPUThrottlingRate`), `viewport` (`desktop` = 1440x900, `mobile` = 390x844, or `{ width, height }`) | Sets the environment for later steps and budget assertions. If `cpu_throttle` cannot be applied (no CDP) the step is `not_checked` and `rendering_budget` and `idle_budget` become `not_checked`. Emulate before `navigate` so the page loads under it. |
+| `scroll_sweep` | optional object `{ step_px: 200, pause_ms: 100, cycles: 1 }` | Scrolls in steps from the top to the bottom and back, `cycles` times. |
+| `idle_wait` | number (ms) or `{ duration_ms: 3000 }` | Quiet observation window without input; `idle_budget` evaluates the last one. |
+
+**Assertions.** Budgets are flat fields of the assertion. An omitted budget uses its default;
+"opt-in" budgets are only checked when set. `checks` maps the assertion to checklist items.
+
+| Assertion | Budget fields (default) |
+| --- | --- |
+| `rendering_budget` | `max_loaf_ms` (100): longest long animation frame; `max_loaf_count` (5); `max_style_layout_ms` (opt-in): longest style-and-layout phase of a long frame; `max_cls` (0.1): largest layout-shift session window, input-caused shifts excluded; `max_heap_growth_bytes` (opt-in): JS heap growth since the document loaded |
+| `idle_budget` | `max_raf_per_second` (2); `max_running_animations` (0): running infinite animations; `max_script_ms` (50): script time in the idle window; `duration_ms` (3000): own window when no `idle_wait` step ran |
+| `reduced_motion_safe` | `max_infinite_animations` (0); `max_hidden_elements` (0); `max_raf_per_second` (2); `selector` (`main, section, article, h1`-`h6, p, li, img, figure, blockquote`): content that must be visible after scrolling into view; `settle_ms` (500): wait after the sweep |
+| `css_compositor_audit` | `max_layout_animations` (0): animations and transitions on layout or paint properties (`top`, `left`, `width`, `height`, `margin`, `padding`, `box-shadow`, `filter`; `transform`, `opacity` and `clip-path` are allowed); `max_will_change` (10); `max_backdrop_filter_area_ratio` (0.25): largest `backdrop-filter` surface as a share of the viewport |
+
+```yaml
+assertions:
+  - id: motion_rendering_budget
+    type: rendering_budget
+    max_loaf_ms: 100
+    max_cls: 0.1
+    checks: [mot-07]
+  - id: idle_budget
+    type: idle_budget
+    checks: [mot-09]
+  - id: reduced_motion_safe
+    type: reduced_motion_safe
+    checks: [mot-01, mot-02, mot-03]
+  - id: motion_compositor_audit
+    type: css_compositor_audit
+    checks: [mot-04, mot-05, mot-06]
+```
+
+**Outcome rules.** A budget over its limit makes the assertion `failed`. A budget that could not be
+measured (no long-animation-frame support, no CDP session, a requested CPU throttle that was not
+applied, no element matching `selector` in view) makes it `not_checked` with that reason. Only an
+assertion in which every budget was measured and met is `passed`.
+
+**`reduced_motion_safe`** applies `prefers-reduced-motion: reduce` itself and reloads the page
+once if the emulation was not already active (a page decides at load time); the reload resets page
+state, so `emulate` before `navigate` to avoid it. It then scrolls through the page in half-viewport
+steps and counts elements left at opacity about 0 or `visibility: hidden`, infinite animations and
+`requestAnimationFrame` callbacks per second. A visible pause or stop control (an element marked
+`data-aqk-pause-control`, or a visible button, link or switch whose name matches pause, stop, halt,
+freeze or turn off/disable animation or motion) exempts infinite animations and the rAF loop.
+
+**`css_compositor_audit`** inspects running animations and declared transitions, so run it after a
+`scroll_sweep` or another interaction that triggers them. It also reports non-passive scroll
+listeners, `content-visibility` candidates and `transition: all`; these never change the outcome.
+
+**Evidence.** Each assertion writes a JSON report next to the other evidence in
+`.aqk/runs/<run-id>/evidence/`: `rendering-budget-<id>.json`, `idle-budget-<id>.json`,
+`reduced-motion-safe-<id>.json` and `css-compositor-audit-<id>.json`. All have `version`, `type`,
+`url`, `outcome`, `emulation` and a `budgets` list; the rest depends on the assertion, for example
+the worst long frames with script attribution, the layout shifts, the hidden elements, the infinite
+animations and the `pause_control` result.
+
+**Limits.**
+
+- Script attribution (`sourceURL`, `invoker`) of long animation frames is only reported for
+  http(s) pages, not `file://`; serve the page from a local server.
+- Heap growth is noisy: there is no forced garbage collection, so set `max_heap_growth_bytes`
+  generously and compare repeated runs.
+- Leaked GSAP or ScrollTrigger instances, passive listeners and JS-driven motion beyond
+  `requestAnimationFrame` loops are not measured; the scenario templates leave them as manual
+  `assert` steps.
+- Only Chromium is supported.
 
 ### axe-core
 

@@ -1,6 +1,6 @@
 ---
 title: Agent skills
-description: Install the 19 aqk-* skills for Codex, Claude Code, Cursor, Gemini CLI or any agent that reads .agents/skills and hand a review to an agent.
+description: Install the 20 aqk-* skills for Codex, Claude Code, Cursor, Gemini CLI or any agent that reads .agents/skills and hand a review to an agent.
 order: 2
 ---
 

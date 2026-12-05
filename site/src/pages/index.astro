@@ -36,8 +36,8 @@ const alternates = [
 
 <Base lang="en" alternates={alternates}>
   <Hero
-    title="Review checklists, agent skills and a release gate for Tauri and web apps."
-    lead="aqk is a Rust CLI. It takes you or an agent through 19 review checklists (usability, accessibility, visual UI, error handling, data integrity and more), stores every answer in a run.json, writes reports from it and exits with 1 when the release should wait."
+    title="Review checklists, agent skills and a release gate for Tauri apps, web apps and animation-heavy websites."
+    lead="aqk is a Rust CLI. It takes you or an agent through 20 review checklists (usability, accessibility, visual UI, motion and rendering, error handling, data integrity and more), stores every answer in a run.json, writes reports from it and exits with 1 when the release should wait."
   >
     <Install
       commands={[
@@ -76,7 +76,7 @@ const alternates = [
       },
       {
         label: 'Agents',
-        title: '19 aqk-* skills',
+        title: '20 aqk-* skills',
         body: 'aqk install --agent claude (or codex, cursor, gemini) copies the skills into the project. The agent checks the same items and writes the same run.json.',
         href: url('docs/guides/agent-skills/'),
         tone: 'accent',
@@ -141,8 +141,12 @@ const alternates = [
         body: 'aqk refuses a project with allow_production_data: true, runs open only local hosts and testing.allowed_hosts, and aqk doctor fails when a Tauri MCP bridge is a regular dependency. Issue export needs --approve.',
       },
       {
+        title: 'Rendering budgets for animated sites',
+        body: 'For GSAP, scroll-driven CSS and parallax pages the Playwright adapter emulates mobile, CPU throttling and reduced motion, then checks long frames, layout shift, idle work and compositor use against budgets.',
+      },
+      {
         title: 'YAML and JSON in your repository',
-        body: 'Project config, scenarios and workflows are YAML in .aqk/, runs are JSON. The kit ships 12 sample scenarios and 10 workflow profiles.',
+        body: 'Project config, scenarios and workflows are YAML in .aqk/, runs are JSON. The kit ships 15 sample scenarios and 11 workflow profiles.',
       },
     ]}
   />
@@ -187,7 +191,7 @@ const alternates = [
       },
       {
         q: 'Is it only for Tauri?',
-        a: 'Tauri v2 gets extra support: the Tauri MCP driver, the WebdriverIO adapter and the bridge check in aqk doctor. Checklists, scenarios, reports and the release gate work for any web or desktop app.',
+        a: 'No. Tauri v2 gets extra support: the Tauri MCP driver, the WebdriverIO adapter and the bridge check in aqk doctor. Checklists, scenarios, reports and the release gate work for any web or desktop app, including interactive websites with heavy animation.',
       },
       {
         q: 'Where do results go?',

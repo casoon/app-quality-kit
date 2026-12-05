@@ -1,8 +1,9 @@
 # App Quality Kit (AQK)
 
 Reusable review procedures, agent skills and a Rust CLI for testing, usability, visual QA,
-accessibility, documentation and tutorial videos of desktop and web apps. Built for
-**Tauri v2**, usable for any web or desktop application.
+accessibility, documentation and tutorial videos of desktop apps (**Tauri v2**), web apps and
+interactive, animation-heavy websites (GSAP, CSS scroll-driven animations, mobile and desktop
+rendering budgets). Usable for any web or desktop application.
 
 > Test it. Experience it. Document it.
 
@@ -27,7 +28,7 @@ AQK is built for workflows where AI helps with volume and automation, while test
 
 ## What you get
 
-- **19 `aqk-*` skills** for Codex, Claude Code, Cursor, Gemini CLI and other agents. Each skill defines its procedure
+- **20 `aqk-*` skills** for Codex, Claude Code, Cursor, Gemini CLI and other agents. Each skill defines its procedure
   once (`PROCEDURE.md`) and its manual checklist once (`CHECKLIST.md`), so humans and agents check
   against the same standard.
 - **`aqk` CLI** for guided manual reviews, scenario runs, reports, a release gate and
@@ -38,8 +39,10 @@ AQK is built for workflows where AI helps with volume and automation, while test
   scenario runs in which every step was verified.
 
 Automated runs use the **Playwright** adapter: scenarios run live in Chromium against your app,
-with axe-core scans, visual baselines, fixtures and an optional video recording. Steps a browser
-cannot perform stay `not_checked`. The **WebdriverIO** adapter (Tauri desktop, embedded WebDriver) is a preview: it runs
+with axe-core scans, visual baselines, fixtures and an optional video recording. For animation-heavy
+sites it also emulates reduced motion, CPU throttling and mobile viewports and checks rendering,
+idle and compositor budgets (skill `aqk-motion-rendering-audit`, workflow `web-experience-review`).
+Steps a browser cannot perform stay `not_checked`. The **WebdriverIO** adapter (Tauri desktop, embedded WebDriver) is a preview: it runs
 scenarios live in a debug build of your app. Verified against a real Tauri v2 debug app on macOS, including `restart_app`/`persisted_after_restart` (the adapter restarts the app process itself); Linux and Windows are not verified.
 
 ## Quick start
