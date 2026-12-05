@@ -230,7 +230,7 @@ const alternates = [
   <Tradeoffs
     title="What AQK does not do yet"
     items={[
-      'The WebdriverIO adapter for Tauri desktop builds is a preview: implemented, but not yet run against a real Tauri app. Playwright runs web scenarios live, and only web runs can be recorded for videos.',
+      'The WebdriverIO adapter for Tauri desktop builds is a preview: verified live against a Tauri v2 debug app on macOS, including restart_app; Linux and Windows are not verified yet. Playwright runs web scenarios live, and only web runs can be recorded for videos.',
       'Automated runs need a checkout. The binary embeds skills, schemas, workflows and scenarios; the Node adapters in adapters/ stay in the repository and are found through AQK_HOME.',
       'aqk does not call a model. aqk review --agent prints the skill, procedure and schemas for your agent, and the agent writes the run.',
     ]}
