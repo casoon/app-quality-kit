@@ -3,9 +3,10 @@ use aqk_core::models::{
     Severity, WorkflowReleaseGate,
 };
 use aqk_report::{
-    Lang, ReleaseStatus, compare_runs, evaluate_release, evaluate_release_with_gate,
-    export_finding_to_github_issue, render_html, render_html_lang, render_json, render_json_lang,
-    render_markdown, render_markdown_lang, summarize_run,
+    Lang, ReleaseStatus, TrendMetric, build_trend, compare_runs, evaluate_release,
+    evaluate_release_with_gate, export_finding_to_github_issue, render_html, render_html_lang,
+    render_json, render_json_lang, render_markdown, render_markdown_lang, render_trend_html,
+    render_trend_json, render_trend_markdown, summarize_run,
 };
 use chrono::Utc;
 use std::collections::BTreeMap;
@@ -652,4 +653,136 @@ fn run_warnings_are_listed_in_markdown_and_html_without_changing_the_counts() {
 
     run.warnings.clear();
     assert!(!render_markdown(&run, false).contains("Run Warnings"));
+}
+
+fn trend_run(
+    id: &str,
+    day: i64,
+    checks: Vec<CheckResult>,
+    findings: Vec<Finding>,
+) -> (RunRecord, WorkflowReleaseGate) {
+    let mut run = sample_run(id, checks, findings);
+    run.started_at = chrono::DateTime::parse_from_rfc3339("2026-12-01T10:00:00Z")
+        .unwrap()
+        .with_timezone(&Utc)
+        + chrono::Duration::days(day);
+    (run, WorkflowReleaseGate::default())
+}
+
+#[test]
+fn trend_with_zero_or_one_run_has_no_delta_and_a_clear_message() {
+    let empty = build_trend(&[], Lang::En);
+    assert!(empty.runs.is_empty() && empty.delta.is_none());
+    assert!(render_trend_markdown(&empty, Lang::En).contains("No runs match"));
+    assert!(render_trend_html(&empty, Lang::En).contains("No runs match"));
+    assert!(
+        render_trend_json(&empty, Lang::En)
+            .unwrap()
+            .contains("\"delta\": null")
+    );
+
+    let one = build_trend(
+        &[trend_run(
+            "a",
+            0,
+            vec![check("c1", CheckOutcome::Passed)],
+            vec![],
+        )],
+        Lang::En,
+    );
+    assert_eq!(one.runs.len(), 1);
+    assert!(one.delta.is_none());
+    let md = render_trend_markdown(&one, Lang::En);
+    assert!(md.contains("needs at least two runs") && md.contains("| a |"));
+    assert!(!md.contains("Change, oldest to newest"));
+    assert!(render_trend_markdown(&one, Lang::De).contains("mindestens zwei"));
+}
+
+#[test]
+fn trend_pass_rate_excludes_not_checked_and_na_and_orders_chronologically() {
+    // The newer run is passed first: input order must not matter.
+    let newer = trend_run(
+        "new",
+        2,
+        vec![
+            check("c1", CheckOutcome::Passed),
+            check("c2", CheckOutcome::Failed),
+            check("c3", CheckOutcome::NotChecked),
+            check("c4", CheckOutcome::Na),
+        ],
+        vec![finding_for(None, Severity::Major, FindingStatus::Open)],
+    );
+    let older = trend_run(
+        "old",
+        0,
+        vec![
+            check("c1", CheckOutcome::Passed),
+            check("c3", CheckOutcome::Na),
+        ],
+        vec![],
+    );
+    let trend = build_trend(&[newer, older], Lang::En);
+    assert_eq!(trend.runs[0].run_id, "old");
+    assert_eq!(trend.runs[0].pass_rate_percent, Some(100.0));
+    assert_eq!(trend.runs[1].pass_rate_percent, Some(50.0));
+    assert_eq!(trend.runs[1].not_checked, 1);
+    assert_eq!(trend.runs[1].open_major, 1);
+
+    let delta = trend.delta.clone().unwrap();
+    assert_eq!(delta.pass_rate_delta, Some(-50.0));
+    assert_eq!(delta.failed_delta, 1);
+    assert_eq!(delta.open_major_delta, 1);
+    assert_eq!(delta.gate_from, ReleaseStatus::Ready);
+    assert_eq!(delta.gate_to, ReleaseStatus::Blocked);
+    for m in [
+        TrendMetric::PassRate,
+        TrendMetric::Failed,
+        TrendMetric::NotChecked,
+        TrendMetric::OpenMajor,
+        TrendMetric::Gate,
+    ] {
+        assert!(delta.regressions.contains(&m), "{m:?}");
+    }
+    assert!(!delta.regressions.contains(&TrendMetric::OpenCritical));
+
+    let md = render_trend_markdown(&trend, Lang::En);
+    assert!(md.contains("**REGRESSION**") && md.contains("BLOCKED"));
+    let de = render_trend_markdown(&trend, Lang::De);
+    assert!(de.contains("VERSCHLECHTERUNG") && de.contains("Qualitätsverlauf"));
+    let html = render_trend_html(&trend, Lang::De);
+    assert!(html.contains("lang=\"de\"") && html.contains("class=\"regression\""));
+}
+
+#[test]
+fn trend_improvement_is_not_a_regression_and_evidence_does_not_change_pass_rate() {
+    let mut motion_failed = check("loaf-budget", CheckOutcome::Failed);
+    motion_failed.category = "performance".into();
+    let mut old = trend_run(
+        "old",
+        0,
+        vec![motion_failed, check("c1", CheckOutcome::Passed)],
+        vec![],
+    );
+    old.0.warnings = vec!["window hidden".into(), "slow start".into()];
+    let mut motion_ok = check("rendering-budget", CheckOutcome::Passed);
+    motion_ok.category = "performance".into();
+    let new = trend_run(
+        "new",
+        1,
+        vec![motion_ok, check("c1", CheckOutcome::Passed)],
+        vec![],
+    );
+    let trend = build_trend(&[old, new], Lang::En);
+    assert_eq!(trend.runs[0].motion_checks, 1);
+    assert_eq!(trend.runs[0].motion_failed, 1);
+    assert_eq!(trend.runs[0].warnings, 2);
+    // Warnings and motion checks leave the pass rate at passed / (passed + failed).
+    assert_eq!(trend.runs[0].pass_rate_percent, Some(50.0));
+    assert_eq!(trend.runs[1].pass_rate_percent, Some(100.0));
+    let delta = trend.delta.clone().unwrap();
+    assert!(delta.regressions.is_empty());
+    assert_eq!(delta.warnings_delta, -2);
+    assert!(render_trend_markdown(&trend, Lang::En).contains("No regressions"));
+    let json = render_trend_json(&trend, Lang::En).unwrap();
+    assert!(json.contains("\"motion_failed\": 1") && json.contains("\"language\": \"en\""));
 }

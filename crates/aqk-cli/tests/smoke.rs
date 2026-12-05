@@ -1151,3 +1151,109 @@ fn step_cache_is_filled_by_verified_agent_steps_and_managed_by_cache_command() {
     let out = aqk(tmp.path(), &["scenario", "cache", "list"]);
     assert!(stdout(&out).contains("No cached step resolutions"));
 }
+
+fn write_trend_run(dir: &Path, id: &str, day: u32, workflow: &str, outcomes: &[&str]) {
+    let run_dir = dir.join(".aqk/runs").join(id);
+    fs::create_dir_all(&run_dir).unwrap();
+    let checks: Vec<_> = outcomes
+        .iter()
+        .enumerate()
+        .map(|(i, o)| {
+            let mut c = serde_json::json!({
+                "id": format!("c-{i}"), "category": "usability", "title": "Check", "outcome": o
+            });
+            if *o == "not_checked" {
+                c["reason"] = "other".into();
+            }
+            c
+        })
+        .collect();
+    let run = serde_json::json!({
+        "run_id": id,
+        "project": "smoke",
+        "started_at": format!("2026-12-{day:02}T10:00:00Z"),
+        "mode": "manual",
+        "workflow": workflow,
+        "checks": checks,
+        "findings": []
+    });
+    fs::write(run_dir.join("run.json"), run.to_string()).unwrap();
+}
+
+#[test]
+fn report_trend_handles_zero_one_and_many_runs() {
+    let tmp = tempfile::tempdir().unwrap();
+    init(tmp.path());
+
+    // No runs: clear message, success, nothing written.
+    let out = aqk(tmp.path(), &["report", "--trend"]);
+    assert!(out.status.success());
+    assert!(stdout(&out).contains("No runs match"));
+    assert!(!tmp.path().join(".aqk/trend").exists());
+
+    // One run: timeline plus a note, no delta.
+    write_trend_run(tmp.path(), "r1", 1, "wf-a", &["passed", "passed"]);
+    let out = aqk(tmp.path(), &["report", "--trend", "--format", "md"]);
+    assert!(out.status.success());
+    assert!(stdout(&out).contains("needs at least two runs"));
+
+    // Several runs: regression is flagged, files are written, `--last` and filters apply.
+    write_trend_run(
+        tmp.path(),
+        "r2",
+        2,
+        "wf-a",
+        &["passed", "failed", "not_checked"],
+    );
+    write_trend_run(tmp.path(), "r3", 3, "wf-b", &["passed"]);
+    let out = aqk(tmp.path(), &["report", "--trend"]);
+    assert!(out.status.success());
+    for f in ["trend.md", "trend.html", "trend.json"] {
+        assert!(tmp.path().join(".aqk/trend").join(f).is_file());
+    }
+    let json: serde_json::Value = serde_json::from_str(
+        &fs::read_to_string(tmp.path().join(".aqk/trend/trend.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(json["runs"].as_array().unwrap().len(), 3);
+    assert_eq!(json["runs"][0]["run_id"], "r1");
+
+    let out = aqk(
+        tmp.path(),
+        &["report", "--trend", "--workflow", "wf-a", "--format", "md"],
+    );
+    let md = stdout(&out);
+    assert!(md.contains("**REGRESSION**") && md.contains("| r2 |") && !md.contains("| r3 |"));
+    // Pass rate over executed checks only: 1 passed of 2 executed, the not_checked one is ignored.
+    assert!(md.contains("50.0%"));
+
+    let out = aqk(
+        tmp.path(),
+        &["report", "--trend", "--last", "2", "--format", "json"],
+    );
+    let js: serde_json::Value =
+        serde_json::from_str(stdout(&out).split("\nSaved:").next().unwrap()).unwrap();
+    assert_eq!(js["runs"].as_array().unwrap().len(), 2);
+    assert_eq!(js["runs"][0]["run_id"], "r2");
+
+    // A filter without matches is a message, not an error.
+    let out = aqk(tmp.path(), &["report", "--trend", "--scenario", "none"]);
+    assert!(out.status.success() && stdout(&out).contains("No runs match"));
+}
+
+#[test]
+fn report_trend_flags_are_validated() {
+    let tmp = tempfile::tempdir().unwrap();
+    init(tmp.path());
+    assert!(!aqk(tmp.path(), &["report", "--last", "3"]).status.success());
+    assert!(
+        !aqk(tmp.path(), &["report", "--trend", "--last", "0"])
+            .status
+            .success()
+    );
+    assert!(
+        !aqk(tmp.path(), &["report", "--trend", "--compare"])
+            .status
+            .success()
+    );
+}

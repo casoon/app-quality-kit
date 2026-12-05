@@ -24,6 +24,34 @@ nothing was executed shows *not checked* instead of a percentage.
 
 `--compare` prints the change in pass rate and the findings that are new or no longer open.
 
+### Trend across runs
+
+```sh
+aqk report --trend                           # last 10 runs, chronological
+aqk report --trend --last 5 --workflow web-experience-review
+aqk report --trend --scenario login --format md
+```
+
+`--trend` writes `trend.md`, `trend.html` and `trend.json` to `.aqk/trend/` (or the one `--format`
+you ask for). `--last N` takes the N most recent runs that match `--workflow` and `--scenario`;
+the report lists them oldest first. It contains:
+
+- a **timeline** per run: run ID, start time, mode, pass rate over executed checks, failed,
+  not checked, open findings by severity (P0 critical to P3 improvement; `open` and `confirmed`
+  count as open) and the gate verdict of the run's workflow;
+- a **change summary** from the oldest to the newest run of the window. Regressions are flagged:
+  a lower pass rate, more failed or not-checked checks, more open findings of any severity, more
+  warnings, more failed motion/rendering checks, or a worse gate verdict;
+- the number of **run warnings** and of **motion/rendering checks** per run (checks whose ID,
+  category or title names motion, rendering, LoAF, CLS, animation, compositor or jank), and how
+  many of them failed. These counts are informational: they never change the pass rate, which
+  stays `passed / (passed + failed)` and ignores `not_checked` and `na`.
+
+With no matching run the command prints a message and writes nothing; with one run it writes the
+timeline and says that a trend needs at least two runs. The report language follows
+`review.language` like the single-run reports. `--trend` cannot be combined with a run ID or
+`--compare`.
+
 ## Release gate
 
 ```sh

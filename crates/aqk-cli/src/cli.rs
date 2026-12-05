@@ -102,6 +102,18 @@ pub(crate) enum Commands {
         /// Compare against the previous run if available
         #[arg(long)]
         compare: bool,
+        /// Trend report across recent runs instead of a single-run report
+        #[arg(long, conflicts_with_all = ["run_id", "compare"])]
+        trend: bool,
+        /// Number of most recent matching runs in the trend (default: 10)
+        #[arg(long, requires = "trend", value_parser = clap::value_parser!(u32).range(1..))]
+        last: Option<u32>,
+        /// Only runs of this workflow id
+        #[arg(long, requires = "trend")]
+        workflow: Option<String>,
+        /// Only runs of this scenario id
+        #[arg(long, requires = "trend")]
+        scenario: Option<String>,
         #[command(subcommand)]
         action: Option<ReportAction>,
     },

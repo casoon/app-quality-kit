@@ -73,11 +73,22 @@ fn run_cli() -> Result<()> {
             run_id,
             format,
             compare,
+            trend,
+            last,
+            workflow,
+            scenario,
             action,
         }) => match action {
             Some(ReportAction::Latest { format, compare }) => {
                 report::cmd_report(&cwd, None, format, compare)
             }
+            None if trend => report::cmd_trend(
+                &cwd,
+                format,
+                last.unwrap_or(10) as usize,
+                workflow.as_deref(),
+                scenario.as_deref(),
+            ),
             None => report::cmd_report(&cwd, run_id.as_deref(), format, compare),
         },
         Some(Commands::Release { action }) => match action {
