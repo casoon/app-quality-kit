@@ -9,6 +9,7 @@ import {
   evaluatePersisted,
   findAllInPage,
   hostAllowed,
+  installErrorHook,
   normalizeExpect,
   parseAllowedHosts,
   parseSize,
@@ -320,4 +321,65 @@ test("actionability needs two consecutive equal rects", () => {
   assert.equal(st.ready, true);
   assert.deepEqual(actionabilityStep([1, 1, 1, 1], { reason: "covered" }), { ready: false, prev: null });
   assert.ok(!rectsEqual(null, [1, 1, 1, 1]));
+});
+
+/** Runs installErrorHook against a fake page; `webview` stands in for WebView2's chrome.webview. */
+function hookedPage(webview) {
+  const page = { addEventListener() {}, chrome: webview ? { webview } : undefined };
+  const realError = console.error;
+  const logged = [];
+  console.error = (...a) => logged.push(a);
+  globalThis.window = page;
+  installErrorHook();
+  const hooked = console.error;
+  delete globalThis.window;
+  console.error = realError;
+  return {
+    page,
+    logged,
+    error: (...a) => {
+      globalThis.window = page;
+      try {
+        hooked(...a);
+      } finally {
+        delete globalThis.window;
+      }
+    },
+  };
+}
+
+const DRIVER_MSG = JSON.stringify({ handler: "webdriver_async", id: "a1", result: [{ label: "main" }], error: null });
+const TAURI_PARSE_ERROR = "JSON error: invalid type: null, expected u32 at line 1 column 166";
+
+test("error hook: each WebView2 driver result message cancels one Tauri parse error (Windows)", () => {
+  const posted = [];
+  const webview = { postMessage(m) { posted.push(m); } };
+  const p = hookedPage(webview);
+  webview.postMessage(DRIVER_MSG);
+  webview.postMessage(DRIVER_MSG.replace('"error":null', '"error":"boom"'));
+  p.error(TAURI_PARSE_ERROR);
+  p.error('JSON error: invalid type: string "boom", expected u32 at line 1 column 180');
+  assert.deepEqual(p.page.__aqkErrors, []);
+  assert.equal(posted.length, 2, "messages still reach the driver");
+  assert.equal(p.logged.length, 2, "the console still shows them");
+  // No driver message left: the same text is recorded.
+  p.error(TAURI_PARSE_ERROR);
+  assert.deepEqual(p.page.__aqkErrors, [TAURI_PARSE_ERROR]);
+});
+
+test("error hook: app errors and app IPC messages are never suppressed", () => {
+  const webview = { postMessage() {} };
+  const p = hookedPage(webview);
+  webview.postMessage(JSON.stringify({ cmd: "save", callback: 1, error: 2 })); // the app's own IPC
+  p.error(TAURI_PARSE_ERROR);
+  webview.postMessage(DRIVER_MSG);
+  p.error("TypeError: x is undefined");
+  p.error(TAURI_PARSE_ERROR, "extra");
+  assert.deepEqual(p.page.__aqkErrors, [TAURI_PARSE_ERROR, "TypeError: x is undefined", `${TAURI_PARSE_ERROR} extra`]);
+});
+
+test("error hook: without chrome.webview (macOS, Linux) every console error is recorded", () => {
+  const p = hookedPage(null);
+  p.error(TAURI_PARSE_ERROR);
+  assert.deepEqual(p.page.__aqkErrors, [TAURI_PARSE_ERROR]);
 });

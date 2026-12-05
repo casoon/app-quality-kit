@@ -299,14 +299,39 @@ export function findAllInPage(target) {
   return find().map(cssPath);
 }
 
-/** Page-side hook collecting console errors and uncaught exceptions. */
+/**
+ * Page-side hook collecting console errors and uncaught exceptions. Self-contained (it is serialized).
+ *
+ * Windows (WebView2): tauri-plugin-wdio-webdriver returns async script results with
+ * `chrome.webview.postMessage('{"handler":"webdriver_async",...,"error":null}')`. Tauri's own IPC
+ * handler receives every web message too, fails to parse that one as an invoke request and evals
+ * `console.error("JSON error: invalid type: ..., expected u32 at line 1 column N")`. Each such
+ * driver message is counted here and cancels exactly one matching console error; anything else,
+ * including the same text without a preceding driver message, is still recorded.
+ */
 export function installErrorHook() {
   if (window.__aqkErrors) return;
   window.__aqkErrors = [];
+  let driverMessages = 0;
+  const wv = window.chrome && window.chrome.webview;
+  if (wv && typeof wv.postMessage === "function") {
+    const post = wv.postMessage;
+    try {
+      wv.postMessage = function (m) {
+        if (typeof m === "string" && m.startsWith('{"handler":"webdriver_async",')) driverMessages++;
+        return post.apply(this, arguments);
+      };
+    } catch {
+      // not patchable: the driver's parse errors stay recorded
+    }
+  }
+  const driverIpcNoise = (args) =>
+    args.length === 1 && /^JSON error: invalid type: .+, expected u32 at line 1 column \d+$/.test(String(args[0]));
   const orig = console.error;
   console.error = function (...args) {
     try {
-      window.__aqkErrors.push(args.map((a) => (a && a.message) || String(a)).join(" "));
+      if (driverMessages > 0 && driverIpcNoise(args)) driverMessages--;
+      else window.__aqkErrors.push(args.map((a) => (a && a.message) || String(a)).join(" "));
     } catch {
       // never break the app under test
     }
