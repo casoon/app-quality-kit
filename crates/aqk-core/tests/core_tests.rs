@@ -136,7 +136,7 @@ fn discovers_all_20_skills_and_installs_for_codex_and_claude() {
             AgentTarget::Gemini
         };
         let installed = install_skills(&root, tmp.path(), target).unwrap();
-        assert_eq!(installed.len(), 19);
+        assert_eq!(installed.len(), 20);
         assert!(
             tmp.path()
                 .join(dir)
