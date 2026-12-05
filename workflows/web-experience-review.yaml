@@ -1,0 +1,35 @@
+id: web-experience-review
+title: Web Experience Review
+description: Review an animation-heavy website across desktop, mobile, and reduced-motion passes for visual quality, accessibility, performance, and motion rendering.
+default_mode: hybrid
+release_gate:
+  block_on: [critical, major]
+  require_all_checked: true
+steps:
+  - kind: skill
+    target: aqk-visual-ui-audit
+    description: Check layout, typography, and spacing on desktop and mobile viewports.
+  - kind: skill
+    target: aqk-accessibility-audit
+    description: Verify WCAG AA semantics, contrast, and labels, including a reduced-motion pass.
+  - kind: skill
+    target: aqk-performance-review
+    description: Measure Core Web Vitals and responsiveness on desktop and throttled mobile.
+  - kind: skill
+    target: aqk-motion-rendering-audit
+    description: Audit scroll and animation performance, compositor use, idle work, and prefers-reduced-motion on desktop, mobile, and reduced-motion passes.
+  - kind: scenario
+    target: scroll-and-motion
+    description: Sweep the page on desktop and check for console errors and accessibility violations.
+  - kind: scenario
+    target: mobile-throttled-scroll
+    description: Repeat scroll cycles at a mobile viewport under CPU throttling.
+  - kind: scenario
+    target: reduced-motion-and-idle
+    description: Verify content visibility with reduced motion and the idle behavior.
+  - kind: report
+    target: latest
+    description: Summarize the web experience review across all passes.
+  - kind: release_gate
+    target: default
+    description: Evaluate release readiness against P0/P1 findings.

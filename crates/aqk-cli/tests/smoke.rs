@@ -732,14 +732,14 @@ fn install_works_from_embedded_kit_without_kit_root() {
         "{}",
         String::from_utf8_lossy(&out.stderr)
     );
-    assert!(String::from_utf8_lossy(&out.stdout).contains("Installed 19 AQK skills"));
+    assert!(String::from_utf8_lossy(&out.stdout).contains("Installed 20 AQK skills"));
 
     let skills_dir = project.path().join(".claude/skills");
     let skills: Vec<_> = fs::read_dir(&skills_dir)
         .unwrap()
         .map(|e| e.unwrap().path())
         .collect();
-    assert_eq!(skills.len(), 19);
+    assert_eq!(skills.len(), 20);
     for skill in skills {
         assert!(skill.join("SKILL.md").is_file(), "{}", skill.display());
     }
