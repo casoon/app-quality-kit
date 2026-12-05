@@ -21,6 +21,9 @@
  *                      a step tries its cached target first, see step-cache.mjs
  *   AQK_STEP_HOLD_MS   pause after each step while recording so the result is visible (default 700)
  *
+ * Motion/rendering: `emulate`, `scroll_sweep` and `idle_wait` steps and `rendering_budget` / `idle_budget`
+ * assertions (see motion-metrics.mjs). Their evidence JSON lands next to the other evidence.
+ *
  * axe impact -> AQK severity: critical -> critical, serious -> major, moderate -> minor,
  * minor -> improvement.
  */
@@ -28,6 +31,14 @@ import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { StaleCacheError, parseStepCache, performCacheFirst } from "./step-cache.mjs";
+import {
+  CDP_METRICS,
+  DEFAULT_IDLE_MS,
+  VIEWPORT_PRESETS,
+  evaluateIdle,
+  evaluateRendering,
+  installCollector,
+} from "./motion-metrics.mjs";
 
 const raw = process.env.AQK_SCENARIO_JSON;
 if (!raw) {
@@ -73,6 +84,11 @@ const IMPACT_TO_SEVERITY = {
   minor: "improvement",
 };
 
+const MOTION_ASSERTIONS = ["rendering_budget", "idle_budget"];
+const needsMotion =
+  steps.some((s) => s.action === "idle_wait") ||
+  assertions.some((a) => a && typeof a === "object" && MOTION_ASSERTIONS.includes(a.type));
+
 const stepId = (i) => `step-${String(i + 1).padStart(2, "0")}`;
 const assertId = (a, i) => `assert-${typeof a === "string" ? a : a.id || i + 1}`;
 
@@ -113,9 +129,10 @@ function stepResult(i, outcome, note, evidence = [], { target, ...extra } = {}) 
 function assertionResult(a, i, outcome, note, evidence = []) {
   const id = typeof a === "string" ? a : a.id || `assertion-${i + 1}`;
   const isA11y = typeof a === "object" && a.type === "a11y_no_violations";
+  const isMotion = typeof a === "object" && MOTION_ASSERTIONS.includes(a.type);
   return {
     id: assertId(a, i),
-    category: isA11y ? "accessibility" : category,
+    category: isA11y ? "accessibility" : isMotion ? "performance" : category,
     title: isA11y ? `axe-core accessibility check: ${id}` : `Assertion: ${id}`,
     outcome,
     note,
@@ -199,6 +216,7 @@ const context = await browser.newContext({
   viewport: VIEWPORT,
   ...(record ? { recordVideo: { dir: join(recordingDir, "tmp"), size: VIEWPORT } } : {}),
 });
+if (needsMotion) await context.addInitScript(installCollector);
 const page = await context.newPage();
 const sinceStart = () => Date.now() - videoT0;
 const consoleErrors = [];
@@ -232,6 +250,193 @@ function byLabelOrText(s) {
 }
 
 const locate = (target) => locateAll(target).first();
+
+// ---- motion / rendering measurement -------------------------------------------------------
+
+const emulation = { reduced_motion: null, viewport: null, cpu_throttle: null };
+const idleWindows = []; // measured by `idle_wait` steps; `idle_budget` uses the last one
+let cdpPromise = null;
+let cdpBaseline = null; // CDP metrics at the start of the current document
+
+/** One CDP session per run (Chromium only); `{ error }` when it cannot be had. */
+function getCdp() {
+  cdpPromise ??= (async () => {
+    try {
+      const session = await context.newCDPSession(page);
+      await session.send("Performance.enable");
+      return { session };
+    } catch (e) {
+      return { error: firstLine(e) };
+    }
+  })();
+  return cdpPromise;
+}
+
+async function sampleCdp() {
+  const { session } = await getCdp();
+  if (!session) return null;
+  try {
+    const { metrics } = await session.send("Performance.getMetrics");
+    const all = Object.fromEntries(metrics.map((m) => [m.name, m.value]));
+    return Object.fromEntries(CDP_METRICS.filter((k) => k in all).map((k) => [k, all[k]]));
+  } catch {
+    return null;
+  }
+}
+
+const hasAllMetrics = (m) => m && CDP_METRICS.every((k) => k in m);
+
+async function readCollector() {
+  return page.evaluate(
+    () =>
+      new Promise((resolve) =>
+        (window.__aqk?.rawRaf ?? requestAnimationFrame)(() => {
+          const s = window.__aqk;
+          if (!s) return resolve(null);
+          s.flush();
+          resolve({
+            now: performance.now(),
+            raf: s.rafCount,
+            loafSupported: s.loafSupported,
+            shiftSupported: s.shiftSupported,
+            loaf: s.loaf,
+            shifts: s.shifts,
+          });
+        }),
+      ),
+  );
+}
+
+function runningAnimations() {
+  return page.evaluate(() =>
+    document
+      .getAnimations()
+      .filter((a) => a.playState === "running")
+      .map((a) => {
+        const t = a.effect && a.effect.getComputedTiming ? a.effect.getComputedTiming() : null;
+        const el = a.effect && a.effect.target;
+        return {
+          type: a.constructor.name,
+          name: a.animationName || a.transitionProperty || a.id || "",
+          target: el && el.tagName ? el.tagName.toLowerCase() + (el.id ? `#${el.id}` : "") : null,
+          infinite: t ? t.iterations === Infinity : false,
+        };
+      }),
+  );
+}
+
+async function cdpSupport() {
+  const c = await getCdp();
+  return c.session ? { cdp: true } : { cdp: false, cdp_reason: c.error };
+}
+
+/** Observes `ms` without any input; the result is what `idle_budget` evaluates. */
+async function measureIdleWindow(ms) {
+  const c0 = await readCollector();
+  const cdp0 = await sampleCdp();
+  await page.waitForTimeout(ms);
+  const c1 = await readCollector();
+  const cdp1 = await sampleCdp();
+  const win =
+    c0 && c1
+      ? {
+          duration_ms: c1.now - c0.now,
+          raf_callbacks: c1.raf - c0.raf,
+          animations: await runningAnimations(),
+          loaf: c1.loaf.filter((f) => f.start_ms >= c0.now),
+        }
+      : null;
+  return { window: win, cdp: { start: cdp0, end: cdp1 }, support: { long_animation_frame: Boolean(c1?.loafSupported), ...(await cdpSupport()) } };
+}
+
+async function applyEmulation(v) {
+  if (v == null || typeof v !== "object" || Array.isArray(v)) {
+    throw new Error("emulate needs an object `value`: { reduced_motion, cpu_throttle, viewport }");
+  }
+  const unknown = Object.keys(v).filter((k) => !["reduced_motion", "cpu_throttle", "viewport"].includes(k));
+  if (unknown.length) throw new Error(`emulate: unknown field(s) ${unknown.join(", ")}`);
+  const notes = [];
+  if (v.reduced_motion != null) {
+    if (!["reduce", "no-preference"].includes(v.reduced_motion)) throw new Error('reduced_motion must be "reduce" or "no-preference"');
+    await page.emulateMedia({ reducedMotion: v.reduced_motion });
+    emulation.reduced_motion = v.reduced_motion;
+  }
+  if (v.viewport != null) {
+    const vp = typeof v.viewport === "string" ? VIEWPORT_PRESETS[v.viewport] : v.viewport;
+    if (!vp || !(vp.width > 0) || !(vp.height > 0)) throw new Error('viewport must be "desktop", "mobile" or { width, height }');
+    await page.setViewportSize({ width: vp.width, height: vp.height });
+    emulation.viewport = { preset: typeof v.viewport === "string" ? v.viewport : null, width: vp.width, height: vp.height };
+  }
+  if (v.cpu_throttle != null) {
+    if (typeof v.cpu_throttle !== "number" || !(v.cpu_throttle >= 1)) throw new Error("cpu_throttle must be a number >= 1 (1 = no throttling)");
+    const c = await getCdp();
+    if (c.session) {
+      await c.session.send("Emulation.setCPUThrottlingRate", { rate: v.cpu_throttle });
+      emulation.cpu_throttle = { requested: v.cpu_throttle, applied: true };
+    } else {
+      emulation.cpu_throttle = { requested: v.cpu_throttle, applied: false, reason: `no CDP session: ${c.error}` };
+      notes.push(`CPU throttling x${v.cpu_throttle} could not be applied (${emulation.cpu_throttle.reason}); budget assertions will be not_checked.`);
+    }
+  }
+  return notes;
+}
+
+async function scrollSweep(v) {
+  const o = typeof v === "object" && v && !Array.isArray(v) ? v : {};
+  const stepPx = o.step_px ?? 200;
+  const pauseMs = o.pause_ms ?? 100;
+  const cycles = o.cycles ?? 1;
+  if (!(stepPx > 0) || !(pauseMs >= 0) || !Number.isInteger(cycles) || cycles < 1) {
+    throw new Error("scroll_sweep: step_px > 0, pause_ms >= 0, cycles integer >= 1");
+  }
+  const maxY = () => page.evaluate(() => Math.max(0, document.documentElement.scrollHeight - window.innerHeight));
+  const goto = async (y) => {
+    await page.evaluate((top) => window.scrollTo(0, top), y);
+    await page.waitForTimeout(pauseMs);
+  };
+  let moves = 0;
+  for (let c = 0; c < cycles; c++) {
+    await goto(0);
+    for (let y = stepPx; ; y += stepPx) {
+      const max = await maxY();
+      await goto(Math.min(y, max));
+      if (y >= max || ++moves > 5000) break;
+    }
+    for (let y = (await maxY()) - stepPx; ; y -= stepPx) {
+      await goto(Math.max(y, 0));
+      if (y <= 0 || ++moves > 5000) break;
+    }
+  }
+}
+
+async function sweepEvidence(cond, kind, result) {
+  const name = `${kind.replace("_", "-")}-${String(cond.id || kind).replace(/[^A-Za-z0-9._-]/g, "_")}.json`;
+  return { outcome: result.outcome, note: result.note, evidence: [writeEvidence(name, JSON.stringify(result.report, null, 2))] };
+}
+
+async function evalRenderingBudget(cond) {
+  const c = await readCollector();
+  if (!c) return { outcome: "not_checked", note: "The page collector is not installed in this document, so rendering was not measured." };
+  const cdpEnd = await sampleCdp();
+  return sweepEvidence(
+    cond,
+    "rendering_budget",
+    evaluateRendering({
+      url: page.url(),
+      budgets: cond,
+      support: { long_animation_frame: c.loafSupported, layout_shift: c.shiftSupported, ...(await cdpSupport()) },
+      loaf: c.loaf,
+      shifts: c.shifts,
+      cdp: { start: hasAllMetrics(cdpBaseline) ? cdpBaseline : null, end: cdpEnd },
+      emulation,
+    }),
+  );
+}
+
+async function evalIdleBudget(cond) {
+  const m = idleWindows.length ? idleWindows[idleWindows.length - 1] : await measureIdleWindow(cond.duration_ms ?? DEFAULT_IDLE_MS);
+  return sweepEvidence(cond, "idle_budget", evaluateIdle({ url: page.url(), budgets: cond, emulation, ...m }));
+}
 
 // ---- condition evaluation ----------------------------------------------------------------
 // Shared by step `expect` and scenario assertions. Returns {outcome, note, evidence?}.
@@ -320,6 +525,10 @@ async function evaluate(cond) {
           : fail(`${consoleErrors.length} console error(s): ${consoleErrors.slice(0, 3).join(" | ").slice(0, 300)}`);
       case "a11y_no_violations":
         return await runAxe();
+      case "rendering_budget":
+        return await evalRenderingBudget(cond);
+      case "idle_budget":
+        return await evalIdleBudget(cond);
       case "visual_baseline": {
         // The adapter only captures; `aqk` compares against .aqk/baselines/ after the run.
         const shot = { animations: "disabled", caret: "hide" };
@@ -435,6 +644,18 @@ async function runStep(step, i, T = { timeout: 5000 }) {
       if (!w || !h) throw new Error('resize_window needs a value like "800x600"');
       return void (await page.setViewportSize({ width: w, height: h }));
     }
+    case "emulate": {
+      const notes = await applyEmulation(v);
+      return notes.length ? { notChecked: notes.join(" ") } : undefined;
+    }
+    case "scroll_sweep":
+      return void (await scrollSweep(v));
+    case "idle_wait": {
+      const ms = typeof v === "number" ? v : v && typeof v === "object" ? (v.duration_ms ?? DEFAULT_IDLE_MS) : DEFAULT_IDLE_MS;
+      if (!(ms > 0)) throw new Error("idle_wait needs a duration_ms > 0");
+      idleWindows.push(await measureIdleWindow(ms));
+      return;
+    }
     case "screenshot":
       return { evidence: [writeEvidence(`${stepId(i)}.png`, await page.screenshot())] };
     case "assert":
@@ -465,6 +686,14 @@ const results = [];
 let aborted = null;
 let notPerformed = null; // first step whose action could not be performed
 let restarted = false; // a restart_app step ran: persisted_after_restart can be evaluated
+
+if (needsMotion) {
+  // CDP metrics per document: baseline taken when the main frame commits a navigation.
+  page.on("framenavigated", (f) => {
+    if (f === page.mainFrame()) sampleCdp().then((m) => { cdpBaseline = m; });
+  });
+  await getCdp();
+}
 
 // Reachability: never run steps against a dead server.
 try {
@@ -519,6 +748,11 @@ async function execStep(step, i) {
       return;
     }
     if (r && r.evidence) evidence = r.evidence;
+    if (r && r.notChecked) {
+      // Performed only in part: the rest of the scenario still runs, budget assertions say why they cannot pass.
+      results.push(stepResult(i, "not_checked", `Action only partly performed: ${r.notChecked}`, evidence, { resolution: how.resolution }));
+      return;
+    }
   } catch (e) {
     if (e instanceof StaleCacheError) {
       // Never a pass: an agent has to resolve this step again (`aqk run check --action/--target`).

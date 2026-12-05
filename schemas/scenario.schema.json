@@ -182,7 +182,10 @@
             "resize_window",
             "restart_app",
             "screenshot",
-            "assert"
+            "assert",
+            "emulate",
+            "scroll_sweep",
+            "idle_wait"
           ]
         },
         "target": { "$ref": "#/$defs/target" },
@@ -191,13 +194,82 @@
             { "type": "string" },
             { "type": "number" },
             { "type": "boolean" },
-            { "type": "array" }
-          ]
+            { "type": "array" },
+            { "type": "object" }
+          ],
+          "description": "Action input. Objects: emulate { reduced_motion, cpu_throttle, viewport }, scroll_sweep { step_px, pause_ms, cycles }, idle_wait { duration_ms } (or a number of ms)."
         },
         "expect": { "$ref": "#/$defs/expectation" },
         "note": { "type": "string" },
         "caption": { "type": "string" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "action": { "const": "emulate" } }, "required": ["action"] },
+          "then": { "required": ["value"], "properties": { "value": { "$ref": "#/$defs/emulateValue" } } }
+        },
+        {
+          "if": { "properties": { "action": { "const": "scroll_sweep" } }, "required": ["action"] },
+          "then": { "properties": { "value": { "$ref": "#/$defs/scrollSweepValue" } } }
+        },
+        {
+          "if": { "properties": { "action": { "const": "idle_wait" } }, "required": ["action"] },
+          "then": { "properties": { "value": { "$ref": "#/$defs/idleWaitValue" } } }
+        }
+      ]
+    },
+    "emulateValue": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "description": "Environment emulation for later steps and budget assertions. cpu_throttle needs Chromium (CDP); where it cannot be applied the step is not_checked and rendering_budget/idle_budget become not_checked.",
+      "properties": {
+        "reduced_motion": {
+          "type": "string",
+          "enum": ["reduce", "no-preference"],
+          "description": "prefers-reduced-motion media feature."
+        },
+        "cpu_throttle": {
+          "type": "number",
+          "minimum": 1,
+          "description": "CPU slowdown factor (4 = 4x slower, 1 = off)."
+        },
+        "viewport": {
+          "oneOf": [
+            { "type": "string", "enum": ["desktop", "mobile"], "description": "desktop = 1440x900, mobile = 390x844." },
+            {
+              "type": "object",
+              "required": ["width", "height"],
+              "additionalProperties": false,
+              "properties": {
+                "width": { "type": "integer", "minimum": 1 },
+                "height": { "type": "integer", "minimum": 1 }
+              }
+            }
+          ]
+        }
       }
+    },
+    "scrollSweepValue": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Stepped scroll from top to bottom and back.",
+      "properties": {
+        "step_px": { "type": "number", "exclusiveMinimum": 0, "default": 200 },
+        "pause_ms": { "type": "number", "minimum": 0, "default": 100 },
+        "cycles": { "type": "integer", "minimum": 1, "default": 1 }
+      }
+    },
+    "idleWaitValue": {
+      "description": "Quiet observation window without input; idle_budget evaluates the last one.",
+      "oneOf": [
+        { "type": "number", "exclusiveMinimum": 0, "description": "Duration in ms." },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": { "duration_ms": { "type": "number", "exclusiveMinimum": 0, "default": 3000 } }
+        }
+      ]
     },
     "assertion": {
       "oneOf": [
@@ -221,7 +293,9 @@
                 "no_console_errors",
                 "a11y_no_violations",
                 "visual_baseline",
-                "command_exit_zero"
+                "command_exit_zero",
+                "rendering_budget",
+                "idle_budget"
               ]
             },
             "target": { "$ref": "#/$defs/target" },
@@ -232,6 +306,51 @@
               "minimum": 0,
               "maximum": 1,
               "description": "visual_baseline: share of changed pixels that still passes (default 0.001 = 0.1 %)."
+            },
+            "max_loaf_ms": {
+              "type": "number",
+              "minimum": 0,
+              "description": "rendering_budget: longest long-animation-frame in ms (default 100)."
+            },
+            "max_loaf_count": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "rendering_budget: number of long animation frames (default 5)."
+            },
+            "max_style_layout_ms": {
+              "type": "number",
+              "minimum": 0,
+              "description": "rendering_budget: longest style-and-layout phase of a long frame in ms (opt-in)."
+            },
+            "max_cls": {
+              "type": "number",
+              "minimum": 0,
+              "description": "rendering_budget: cumulative layout shift, largest session window, input-caused shifts excluded (default 0.1)."
+            },
+            "max_heap_growth_bytes": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "rendering_budget: JS heap growth since the document loaded, via CDP (opt-in)."
+            },
+            "max_raf_per_second": {
+              "type": "number",
+              "minimum": 0,
+              "description": "idle_budget: requestAnimationFrame callbacks per second while idle (default 2)."
+            },
+            "max_running_animations": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "idle_budget: running infinite animations (document.getAnimations) while idle (default 0)."
+            },
+            "max_script_ms": {
+              "type": "number",
+              "minimum": 0,
+              "description": "idle_budget: script time in ms during the idle window, via CDP (default 50)."
+            },
+            "duration_ms": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "idle_budget: own observation window when no idle_wait step ran (default 3000)."
             },
             "description": { "type": "string" },
             "checks": {
