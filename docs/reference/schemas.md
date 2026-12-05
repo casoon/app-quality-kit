@@ -27,6 +27,10 @@ All files AQK reads or writes are validated against the schemas in `schemas/` (J
 - **Execution mode:** `manual`, `guided`, `agent`, `automated`, `hybrid`.
 - **Run warnings** (optional): `warnings`, a list of texts about the run itself, for example an app window that did not render ([Automated runs](../../guides/automated-runs/#window-visibility-macos)). They never change a check's outcome. An adapter writes the checks as a bare array or as `{"checks": [...], "warnings": [...]}`.
 
+- **Scenario category:** `authentication`, `crud`, `tables`, `forms`, `navigation`, `permissions`, `files`, `import-export`, `desktop`, `settings`, `database`, `network`, `search`, `web`, `other`.
+- **Scenario step actions:** `open_navigation`, `navigate`, `click`, `double_click`, `right_click`, `fill`, `clear`, `select`, `check`, `uncheck`, `press`, `hover`, `scroll`, `wait`, `upload`, `resize_window`, `restart_app`, `screenshot`, `assert`, `emulate`, `scroll_sweep`, `idle_wait`. The last three take an object `value`: `emulate` `{ reduced_motion, cpu_throttle, viewport }` (at least one field), `scroll_sweep` `{ step_px, pause_ms, cycles }`, `idle_wait` a number of ms or `{ duration_ms }`; see [Motion and rendering](../../guides/automated-runs/#motion-and-rendering).
+- **Scenario assertion types:** `visible`, `hidden`, `text_contains`, `text_equals`, `count_equals`, `count_gte`, `persisted_after_restart`, `no_console_errors`, `a11y_no_violations`, `visual_baseline`, `command_exit_zero`, `rendering_budget`, `idle_budget`, `reduced_motion_safe`, `css_compositor_audit`. The budget fields of the last four are flat fields of the assertion (`max_loaf_ms`, `max_raf_per_second`, ...); `checks` lists the checklist item IDs an assertion covers.
+
 The template `templates/bug-report/finding.yaml` shows a complete finding.
 - **`finding.check`:** optional ID of the run check a finding belongs to. A failed check tied to a
   finding does not block on its own; the finding's severity decides.

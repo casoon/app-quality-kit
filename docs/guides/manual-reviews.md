@@ -14,7 +14,7 @@ aqk review aqk-keyboard-navigation
 
 The skill can be named in full, by its short name (`usability-review`), by a prefix, or by an
 alias: `usability`, `discovery`, `visual`, `accessibility`, `a11y`, `keyboard`, `edge-case`,
-`cross-platform`, `performance`, `regression`, `release`, `video`, `docs`, `publishing`.
+`cross-platform`, `performance`, `motion`, `regression`, `release`, `video`, `docs`, `publishing`.
 
 ## Outcomes
 

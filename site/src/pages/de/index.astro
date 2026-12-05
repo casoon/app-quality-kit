@@ -36,12 +36,12 @@ const alternates = [
 <Base
   lang="de"
   alternates={alternates}
-  description="Rust-CLI mit 19 Prüf-Checklisten und Agent-Skills für Tauri-, Web- und Desktop-Apps: speichert jedes Ergebnis als run.json, schreibt Berichte und sperrt das Release bei offenen schweren Befunden."
+  description="Rust-CLI mit 20 Prüf-Checklisten und Agent-Skills für Tauri-Apps, Web-Apps und animationsreiche Websites: speichert jedes Ergebnis als run.json, schreibt Berichte und sperrt das Release bei offenen schweren Befunden."
 >
   <Hero
     lang="de"
-    title="Prüf-Checklisten, Agent-Skills und ein Release-Gate für Tauri- und Web-Apps."
-    lead="aqk ist eine Rust-CLI. Sie führt Sie oder einen Agenten durch 19 Prüf-Checklisten (Usability, Barrierefreiheit, visuelle Oberfläche, Fehlerbehandlung, Datenintegrität und weitere), speichert jede Antwort in einer run.json, schreibt daraus Berichte und endet mit 1, wenn das Release warten sollte."
+    title="Prüf-Checklisten, Agent-Skills und ein Release-Gate für Tauri-Apps, Web-Apps und animationsreiche Websites."
+    lead="aqk ist eine Rust-CLI. Sie führt Sie oder einen Agenten durch 20 Prüf-Checklisten (Usability, Barrierefreiheit, visuelle Oberfläche, Bewegung und Rendering, Fehlerbehandlung, Datenintegrität und weitere), speichert jede Antwort in einer run.json, schreibt daraus Berichte und endet mit 1, wenn das Release warten sollte."
   >
     <Install
       commands={[
@@ -81,7 +81,7 @@ const alternates = [
       },
       {
         label: 'Agenten',
-        title: '19 aqk-*-Skills',
+        title: '20 aqk-*-Skills',
         body: 'aqk install --agent claude (oder codex, cursor, gemini) kopiert die Skills ins Projekt. Der Agent prüft dieselben Punkte und schreibt dieselbe run.json.',
         href: url('docs/guides/agent-skills/'),
         tone: 'accent',
@@ -148,8 +148,12 @@ const alternates = [
         body: 'aqk lädt kein Projekt mit allow_production_data: true, Läufe öffnen nur lokale Hosts und testing.allowed_hosts, und aqk doctor schlägt fehl, wenn eine Tauri-MCP-Bridge eine normale Abhängigkeit ist. Der Issue-Export braucht --approve.',
       },
       {
+        title: 'Render-Budgets für animierte Websites',
+        body: 'Für Seiten mit GSAP, scrollgesteuertem CSS und Parallax emuliert der Playwright-Adapter Mobilgerät, CPU-Drosselung und reduzierte Bewegung und prüft lange Frames, Layout-Verschiebungen, Leerlauf-Last und Compositor-Nutzung gegen Budgets.',
+      },
+      {
         title: 'YAML und JSON im eigenen Repo',
-        body: 'Projektkonfiguration, Szenarien und Workflows liegen als YAML in .aqk/, Läufe als JSON. Das Kit bringt 12 Beispielszenarien und 10 Workflow-Profile mit.',
+        body: 'Projektkonfiguration, Szenarien und Workflows liegen als YAML in .aqk/, Läufe als JSON. Das Kit bringt 15 Beispielszenarien und 11 Workflow-Profile mit.',
       },
     ]}
   />
@@ -196,7 +200,7 @@ const alternates = [
       },
       {
         q: 'Ist das nur für Tauri?',
-        a: 'Tauri v2 hat zusätzliche Unterstützung: den Tauri-MCP-Treiber, den WebdriverIO-Adapter und die Bridge-Prüfung in aqk doctor. Checklisten, Szenarien, Berichte und das Release-Gate funktionieren für jede Web- oder Desktop-App.',
+        a: 'Nein. Tauri v2 hat zusätzliche Unterstützung: den Tauri-MCP-Treiber, den WebdriverIO-Adapter und die Bridge-Prüfung in aqk doctor. Checklisten, Szenarien, Berichte und das Release-Gate funktionieren für jede Web- oder Desktop-App, auch für interaktive Websites mit viel Animation.',
       },
       {
         q: 'Wo landen die Ergebnisse?',
