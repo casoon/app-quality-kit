@@ -176,9 +176,10 @@ dependencies of the adapter (pinned versions) and are not bundled or modified by
 
 If the [step cache](../scenarios/#step-cache) holds valid entries for the scenario, `aqk` passes
 them to the adapter as `AQK_STEP_CACHE_JSON` (`{"<step number>": <target>}`). The Playwright
-adapter tries the cached target first (2 s), then the step's own target, and sets `resolution`
-on every executed step check. The fallback logic is in `adapters/playwright/step-cache.mjs`;
-`npm run test:unit` there runs its tests.
+and WebdriverIO adapters try the cached target first (2 s), then the step's own target, and set
+`resolution` on every executed step check. The fallback logic is in
+`adapters/playwright/step-cache.mjs` and `adapters/webdriverio/step-cache.mjs`; `npm run test:unit`
+(Playwright) and `npm test` (WebdriverIO) run its tests.
 
 ## Results in a workflow run
 

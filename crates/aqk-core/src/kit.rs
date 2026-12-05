@@ -65,6 +65,10 @@ const ADAPTER_FILES: &[(&str, &[u8])] = &[
         include_bytes!("../../../adapters/webdriverio/specs/aqk-scenario.spec.mjs"),
     ),
     (
+        "webdriverio/step-cache.mjs",
+        include_bytes!("../../../adapters/webdriverio/step-cache.mjs"),
+    ),
+    (
         "webdriverio/wdio.conf.mjs",
         include_bytes!("../../../adapters/webdriverio/wdio.conf.mjs"),
     ),

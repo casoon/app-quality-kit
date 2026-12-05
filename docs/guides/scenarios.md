@@ -144,12 +144,11 @@ aqk scenario cache clear [<scenario>]
 - **App state:** an entry is only valid for the `application.url` and `project.version` of
   `project.yaml` it was recorded with. AQK cannot see changes of the app under the same URL
   and version: bump `project.version` or run `aqk scenario cache clear` after UI changes.
-- **Replay:** `aqk scenario run <id> --automated --driver playwright` tries the cached target of
+- **Replay:** `aqk scenario run <id> --automated` (Playwright or WebdriverIO driver) tries the cached target of
   a step first. If it works, the check has `resolution: cache`. If not, the step's own target is
   used (`resolution: scenario`, with a note). If that fails too, the step is `not_checked`, its
   note says an agent has to resolve it again, and later steps are `not_checked`: it is never `passed`.
   The agent then records the step again as above, which overwrites the entry.
-  Only the Playwright driver replays the cache; the WebdriverIO driver ignores it.
 - **Reports** count the checks by `resolution` (`cache`, `agent`, `scenario`).
 
 ## Guided run

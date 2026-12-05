@@ -42,12 +42,14 @@ import {
   textMatches,
   visualEvidenceName,
 } from "../lib.mjs";
+import { StaleCacheError, parseStepCache, performCacheFirst } from "../step-cache.mjs";
 import { cleanupRespawned, createRelaunch } from "../restart.mjs";
 import { driverProvider } from "../wdio.conf.mjs";
 
 const scenario = prepareScenario(process.env.AQK_SCENARIO_JSON);
 const steps = scenario.steps;
 const assertions = scenario.assertions;
+const stepCache = parseStepCache(process.env.AQK_STEP_CACHE_JSON);
 const allowedHosts = parseAllowedHosts(process.env.AQK_ALLOWED_HOSTS);
 const projectRoot = process.env.AQK_PROJECT_ROOT || process.cwd();
 const runDir = process.env.AQK_RUN_ID ? join(projectRoot, ".aqk", "runs", process.env.AQK_RUN_ID) : null;
@@ -319,7 +321,7 @@ async function selectOptions(el, wanted) {
   if (!r.applied) throw new Error(`select had no effect: selected value is "${r.values.join(", ")}", expected ${wanted.map((w) => `"${w}"`).join(", ")}`);
 }
 
-async function runStep(step, i) {
+async function runStep(step, i, T = {}) {
   const t = step.target;
   const v = step.value;
   switch (step.action) {
@@ -336,19 +338,19 @@ async function runStep(step, i) {
       return;
     }
     case "open_navigation": // in a desktop webview a navigation entry is a link or a button
-    case "click": return void (await pointerClicks(await locate(t), 0, 1));
-    case "double_click": return void (await pointerClicks(await locate(t), 0, 2));
-    case "right_click": return void (await pointerClicks(await locate(t), 2, 1));
+    case "click": return void (await pointerClicks(await locate(t, T.timeout), 0, 1));
+    case "double_click": return void (await pointerClicks(await locate(t, T.timeout), 0, 2));
+    case "right_click": return void (await pointerClicks(await locate(t, T.timeout), 2, 1));
     case "fill": {
-      const el = await locate(t);
+      const el = await locate(t, T.timeout);
       await browser.elementClear(el);
       return void (await browser.elementSendKeys(el, String(v ?? "")));
     }
-    case "clear": return void (await browser.elementClear(await locate(t)));
-    case "select": return void (await selectOptions(await locate(t), (Array.isArray(v) ? v : [v]).map(String)));
+    case "clear": return void (await browser.elementClear(await locate(t, T.timeout)));
+    case "select": return void (await selectOptions(await locate(t, T.timeout), (Array.isArray(v) ? v : [v]).map(String)));
     case "check":
     case "uncheck": {
-      const el = await locate(t);
+      const el = await locate(t, T.timeout);
       const want = step.action === "check";
       if ((await browser.isElementSelected(el)) === want) return;
       await pointerClicks(el, 0, 1);
@@ -358,11 +360,11 @@ async function runStep(step, i) {
       return;
     }
     case "press":
-      if (t != null) await pointerClicks(await locate(t), 0, 1);
+      if (t != null) await pointerClicks(await locate(t, T.timeout), 0, 1);
       return void (await browser.keys(String(v)));
-    case "hover": return void (await pointerClicks(await locate(t), null, 0));
+    case "hover": return void (await pointerClicks(await locate(t, T.timeout), null, 0));
     case "scroll":
-      if (t != null) return void (await exec((e) => e.scrollIntoView({ block: "center" }), elementRef(await locate(t))));
+      if (t != null) return void (await exec((e) => e.scrollIntoView({ block: "center" }), elementRef(await locate(t, T.timeout))));
       return void (await exec((dy) => window.scrollBy(0, dy), typeof v === "number" ? v : 400));
     case "wait":
       if (typeof v === "number") return void (await sleep(v));
@@ -447,8 +449,10 @@ async function execStepInner(step, i) {
     return void record(stepResult(scenario, i, "not_checked", `Skipped: step ${notPerformed} was not performed, so the app is not in the state this step expects.`));
   }
   let evidence = [];
+  let how; // { resolution, target, note? } of the target that performed the action
   try {
-    const r = await runStep(step, i);
+    how = await performCacheFirst(step, stepCache.get(i), (s, t) => runStep(s, i, t));
+    const r = how.value;
     if (r && r.unsupported) {
       notPerformed = i + 1;
       return void record(stepResult(scenario, i, "not_checked", r.note || UNSUPPORTED_ACTION[step.action] || `Action "${step.action}" is not supported by the WebdriverIO adapter.`));
@@ -459,11 +463,20 @@ async function execStepInner(step, i) {
       ended = `session ended: ${describeDead(e)}`;
       return;
     }
+    if (e instanceof StaleCacheError) {
+      // Never a pass: an agent has to resolve this step again (`aqk run check --action/--target`).
+      notPerformed = i + 1;
+      return void record(
+        stepResult(scenario, i, "not_checked", `Step cache is stale and the step's own target failed: ${e.message}. An agent must resolve this step again.`, [], { reason: "other" }),
+      );
+    }
     aborted = i + 1;
-    return void record(stepResult(scenario, i, "failed", `Action failed: ${firstLine(e)}`));
+    return void record(stepResult(scenario, i, "failed", `Action failed: ${firstLine(e)}`, [], { resolution: "scenario" }));
   }
+  const extra = { resolution: how.resolution };
+  const lead = how.note ? `${how.note} ` : how.resolution === "cache" ? "Cached target used. " : "";
   const exp = normalizeExpect(step.expect);
-  if (!exp) return void record(stepResult(scenario, i, "passed", "Action executed.", evidence));
+  if (!exp) return void record(stepResult(scenario, i, "passed", `${lead}Action executed.`, evidence, extra));
   const ev = await evaluate(exp);
   if (ev.dead) {
     ended = ev.note;
@@ -471,11 +484,11 @@ async function execStepInner(step, i) {
   }
   if (ev.outcome === "failed") {
     aborted = i + 1;
-    record(stepResult(scenario, i, "failed", `Action executed; expectation failed: ${ev.note}`, evidence));
+    record(stepResult(scenario, i, "failed", `${lead}Action executed; expectation failed: ${ev.note}`, evidence, extra));
   } else if (ev.outcome === "passed") {
-    record(stepResult(scenario, i, "passed", `Action executed; expectation met: ${ev.note}`, [...evidence, ...(ev.evidence || [])]));
+    record(stepResult(scenario, i, "passed", `${lead}Action executed; expectation met: ${ev.note}`, [...evidence, ...(ev.evidence || [])], extra));
   } else {
-    record(stepResult(scenario, i, "not_checked", `Action executed; expectation not evaluated: ${ev.note}`, evidence));
+    record(stepResult(scenario, i, "not_checked", `${lead}Action executed; expectation not evaluated: ${ev.note}`, evidence, extra));
   }
 }
 
