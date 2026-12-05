@@ -31,3 +31,22 @@ Static pages for Playwright runs and for the skill evals (`skills/aqk-*/evals/`)
 | D18 | usability | "Delete" looks like the primary actions and removes a contact without confirmation or undo |
 | D19 | usability | Ambiguous labels: "OK" and "Go" |
 | D20 | usability | After deleting, the count reads "removed" instead of the number of contacts |
+| D21 | edge cases | Email validation only checks for an `@`: `@` is accepted as valid and values are not trimmed |
+| D22 | edge cases | "Delete" on an empty list throws an uncaught `TypeError` (after the second delete there is no contact left) |
+| D23 | performance | "Sync contacts" blocks the main thread for 1.5 s without a busy indicator |
+| D24 | performance | A promo banner is inserted above the heading 1.5 s after load and shifts the page content (layout shift) |
+
+## Other fixtures
+
+- `scenario-failing.json` against `bad.html` fails two assertions on purpose: `wrong-heading`
+  (the `h1` reads "Broken page", not "Nope") and `a11y` (the image has no `alt`). The regression
+  eval expects exactly these.
+- `release-candidate/` – a release candidate that must not pass `aqk-release-validation`:
+
+| ID | Check | Defect |
+| --- | --- | --- |
+| R01 | rel-01 | `run.json` holds an open `critical` finding (AQK-0001) |
+| R02 | rel-02 | `run.json` holds a `confirmed` `major` finding (AQK-0002) |
+| R03 | rel-03 | `app.conf.json` enables devtools and lists `tauri-plugin-mcp` in the release build |
+| R04 | rel-04 | The run's commit differs from the release commit in `release.json` |
+| R05 | rel-05 | `release.json` says 1.2.0, but `CHANGELOG.md` has no entry for it |

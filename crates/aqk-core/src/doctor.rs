@@ -282,18 +282,18 @@ fn check_adapter(
     package: &[&str],
     name: &str,
 ) -> DiagnosticItem {
-    let Some(adapter_dir) = kit_root
-        .map(|k| k.join("adapters").join(adapter))
-        .filter(|d| d.join("package.json").is_file())
-    else {
-        return item(
-            name,
-            "driver",
-            DiagnosticStatus::NotChecked,
-            format!(
-                "adapters/{adapter} not found; the adapters come with a kit checkout (set AQK_HOME)."
-            ),
-        );
+    let (adapter_dir, source) = match crate::kit::resolve_adapter_dir(kit_root, adapter) {
+        Ok(found) => found,
+        Err(err) => {
+            return item(
+                name,
+                "driver",
+                DiagnosticStatus::NotChecked,
+                format!(
+                    "adapters/{adapter} could not be resolved: {err:#}. Set AQK_HOME to a checkout, or check that the cache directory is writable."
+                ),
+            );
+        }
     };
     let package_dir = package
         .iter()
@@ -310,7 +310,11 @@ fn check_adapter(
                 name,
                 "driver",
                 DiagnosticStatus::Ok,
-                format!("{package_name} installed in {}", adapter_dir.display()),
+                format!(
+                    "{package_name} installed in {} ({})",
+                    adapter_dir.display(),
+                    source.describe()
+                ),
             )
         },
         None => item(
@@ -318,8 +322,14 @@ fn check_adapter(
             "driver",
             DiagnosticStatus::Warning,
             format!(
-                "{package_name} is not installed; run `npm install` in {}. Until then automated runs are not_checked.",
-                adapter_dir.display()
+                "{package_name} is not installed; adapters resolve from the {}. Run `npm install` in {}{}. Until then automated runs are not_checked.",
+                source.describe(),
+                adapter_dir.display(),
+                if adapter == "playwright" {
+                    " and then `npx playwright install chromium`"
+                } else {
+                    ""
+                }
             ),
         ),
     }
@@ -618,15 +628,5 @@ mod tests {
             .unwrap();
         assert_eq!(pw.status, DiagnosticStatus::Ok);
         assert_eq!(pw.version.as_deref(), Some("1.65.2"));
-
-        let items = check_drivers(&drivers, None);
-        assert_eq!(
-            items
-                .iter()
-                .find(|i| i.name == "driver-playwright")
-                .unwrap()
-                .status,
-            DiagnosticStatus::NotChecked
-        );
     }
 }

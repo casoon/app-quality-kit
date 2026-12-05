@@ -102,8 +102,28 @@ AQK falls back to a plain transcode and says so.
 
 `render-tutorial.mjs` builds a HyperFrames composition from the bundle (recording, step
 captions, click markers at the recorded element positions) in `<bundle>/hyperframes/` and
-renders it to `tutorial.mp4` with the HyperFrames CLI. Without the CLI it writes the
-composition, prints `"status": "not_available"` and renders nothing. See
-`adapters/hyperframes/README.md`.
+renders it to `tutorial.mp4` with the HyperFrames CLI (`hyperframes check --json`, then
+`hyperframes render --quality delivery`). It validates the interaction trace first and exits
+non-zero unless a video was rendered:
+
+| `status` | Exit | Meaning |
+| --- | --- | --- |
+| `rendered` | 0 | `tutorial.mp4` written; a previous FFmpeg transcode is kept as `tutorial-plain.mp4` |
+| `not_available` | 2 | no working HyperFrames CLI; composition written, nothing rendered |
+| `check_failed`, `render_failed` | 1 | the CLI reported errors or produced no video |
+
+Invalid input (missing trace or recorded video, malformed trace) exits `1` with a message.
+
+Setup, once: `cd adapters/hyperframes && npm install` installs the pinned HyperFrames CLI
+(0.10.15) into that directory only. The script uses `AQK_HYPERFRAMES_CMD` if set, else
+`hyperframes` on `PATH`, else that local copy. AQK itself never installs it. Prerequisites:
+Node.js 22.19+, FFmpeg, and network access (the composition loads a pinned GSAP from jsDelivr;
+the CLI fetches its Chrome on first use).
+
+**Verification status:** verified end to end with HyperFrames 0.10.15 on macOS (arm64): a
+recorded Playwright run of a three-step scenario passed `hyperframes check` without findings and
+rendered to a 1280x720 H.264 `tutorial.mp4` with captions and click markers. Other versions,
+platforms and larger recordings are not verified; preview the result in the HyperFrames preview
+before use. Details: `adapters/hyperframes/README.md`.
 
 Nothing is uploaded. Publishing stays a manual step behind `publishing.require_approval`.

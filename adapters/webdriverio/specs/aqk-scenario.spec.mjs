@@ -13,6 +13,7 @@ import {
   UNSUPPORTED_ACTION,
   assertionResult,
   countMatches,
+  evaluatePersisted,
   findAllInPage,
   firstLine,
   hostAllowed,
@@ -21,11 +22,14 @@ import {
   parseAllowedHosts,
   parseSize,
   prepareScenario,
+  restartApp,
   stepId,
   stepResult,
   textMatches,
   visualEvidenceName,
 } from "../lib.mjs";
+import { cleanupRespawned, createRelaunch } from "../restart.mjs";
+import { driverProvider } from "../wdio.conf.mjs";
 
 const scenario = prepareScenario(process.env.AQK_SCENARIO_JSON);
 const steps = scenario.steps;
@@ -63,8 +67,8 @@ async function poll(deadline, check) {
 
 async function locateAll(target) {
   if (target == null) throw new Error("target required");
-  const refs = await browser.execute(findAllInPage, target);
-  return Promise.all((refs || []).map((r) => (typeof r.click === "function" ? r : $(r))));
+  const paths = await browser.execute(findAllInPage, target);
+  return Promise.all((paths || []).map((p) => $(p)));
 }
 
 async function locate(target, timeout = 5000) {
@@ -87,6 +91,18 @@ async function evaluate(cond) {
   const skip = (note) => ({ outcome: "not_checked", note });
   try {
     switch (type) {
+      case "persisted_after_restart": {
+        const { evidence, ...rest } = await evaluatePersisted(cond, {
+          restarted,
+          evaluate,
+          capture: async () => {
+            const p = evidencePath(`persisted-${String(cond.id || "check").replace(/[^A-Za-z0-9._-]/g, "_")}.png`);
+            await browser.saveScreenshot(p.abs);
+            return p.rel;
+          },
+        });
+        return evidence ? { ...rest, evidence } : rest;
+      }
       case "visible":
       case "hidden": {
         const want = type === "visible";
@@ -263,6 +279,19 @@ async function runStep(step, i) {
     case "assert":
       if (!step.expect) throw new Error("assert step needs `expect`");
       return;
+    case "restart_app": {
+      const relaunch = createRelaunch({
+        binary: browser.capabilities?.["tauri:options"]?.application || process.env.AQK_APP_BINARY,
+        port: browser.options?.port,
+        provider: driverProvider,
+        state: restartState,
+      });
+      const r = await restartApp(browser, undefined, { relaunch });
+      if (!r.ok) return { unsupported: true, note: r.note };
+      restarted = true;
+      await browser.execute(installErrorHook);
+      return;
+    }
     default:
       return { unsupported: true };
   }
@@ -271,6 +300,8 @@ async function runStep(step, i) {
 const results = [];
 let aborted = null;
 let notPerformed = null;
+const restartState = { child: null }; // app process respawned by restart_app, stopped in after()
+let restarted = false; // a restart_app step was confirmed: persisted_after_restart can be evaluated
 
 async function execStep(step, i) {
   if (aborted) return void results.push(stepResult(scenario, i, "not_checked", `Skipped: step ${aborted} failed.`));
@@ -306,7 +337,21 @@ function persist() {
   writeFileSync(process.env.AQK_RESULTS_FILE, JSON.stringify(results, null, 2));
 }
 
+// The service only knows the original app PID, so the respawned process is stopped here.
+process.on("exit", () => {
+  try {
+    if (restartState.child?.pid) process.kill(restartState.child.pid, "SIGKILL");
+  } catch {
+    // already gone
+  }
+});
+
 describe("AQK scenario", () => {
+  after(async () => {
+    const r = await cleanupRespawned(restartState);
+    if (!r.ok) console.error(`AQK: ${r.note}`);
+  });
+
   it(`runs ${scenario.id || "scenario"}`, async () => {
     await browser.execute(installErrorHook);
     for (let i = 0; i < steps.length; i++) await execStep(steps[i], i);

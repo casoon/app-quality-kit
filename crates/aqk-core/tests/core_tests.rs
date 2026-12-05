@@ -89,6 +89,21 @@ fn discovers_all_19_skills_and_installs_for_codex_and_claude() {
             .join(".claude/skills/aqk-usability-review/SKILL.md")
             .is_file()
     );
+    for dir in [".cursor/skills", ".gemini/skills"] {
+        let target = if dir.starts_with(".cursor") {
+            AgentTarget::Cursor
+        } else {
+            AgentTarget::Gemini
+        };
+        let installed = install_skills(&root, tmp.path(), target).unwrap();
+        assert_eq!(installed.len(), 19);
+        assert!(
+            tmp.path()
+                .join(dir)
+                .join("aqk-usability-review/SKILL.md")
+                .is_file()
+        );
+    }
     assert!(
         root.join("skills/aqk-usability-review/evals").is_dir(),
         "the kit has evals for this skill"
@@ -117,6 +132,16 @@ fn init_project_and_tauri_mcp_safety_guard() {
     let global_codex =
         resolve_install_dir(tmp.path(), AgentTarget::Codex, InstallScope::Global).unwrap();
     assert!(global_codex.ends_with(".agents/skills"));
+    for (target, dir) in [
+        (AgentTarget::Agents, ".agents/skills"),
+        (AgentTarget::Cursor, ".cursor/skills"),
+        (AgentTarget::Gemini, ".gemini/skills"),
+    ] {
+        let project = resolve_install_dir(tmp.path(), target, InstallScope::Project).unwrap();
+        assert_eq!(project, tmp.path().join(dir));
+        let global = resolve_install_dir(tmp.path(), target, InstallScope::Global).unwrap();
+        assert!(global.ends_with(dir), "{}", global.display());
+    }
 
     // Unguarded tauri-plugin-mcp in src-tauri/Cargo.toml must trigger Error
     let src_tauri = tmp.path().join("src-tauri");

@@ -1,6 +1,6 @@
 ---
 title: Agent skills
-description: Install the 19 aqk-* skills for Codex or Claude Code and hand a review to an agent.
+description: Install the 19 aqk-* skills for Codex, Claude Code, Cursor, Gemini CLI or any agent that reads .agents/skills and hand a review to an agent.
 order: 2
 ---
 
@@ -13,8 +13,25 @@ procedure and the checklist exist once; humans and agents use the same item IDs.
 ```sh
 aqk install --agent claude            # .claude/skills/aqk-*/ in this project
 aqk install --agent codex             # .agents/skills/aqk-*/ in this project
+aqk install --agent cursor            # .cursor/skills/aqk-*/ in this project
+aqk install --agent gemini            # .gemini/skills/aqk-*/ in this project
+aqk install --agent agents            # .agents/skills/aqk-*/ (same as codex)
 aqk install --agent claude --global   # ~/.claude/skills/aqk-*/
 ```
+
+| `--agent` | Project directory | With `--global` |
+| --- | --- | --- |
+| `codex`, `agents` | `.agents/skills/` | `~/.agents/skills/` |
+| `claude` | `.claude/skills/` | `~/.claude/skills/` |
+| `cursor` | `.cursor/skills/` | `~/.cursor/skills/` |
+| `gemini` | `.gemini/skills/` | `~/.gemini/skills/` |
+
+Cursor and Gemini CLI both load the Agent Skills layout (a folder with `SKILL.md`) from these
+directories, so the skills are installed unchanged; the directories follow the
+[Cursor skills docs](https://cursor.com/docs/skills) and the
+[Gemini CLI skills docs](https://geminicli.com/docs/cli/skills/). Both tools also read
+`.agents/skills/`, so `--agent agents` is the one install for several of them. `codex` and
+`agents` write to the same directory; `agents` is the neutral name for it.
 
 All skills carry the `aqk-` prefix, so they do not collide with your own. Installing again
 overwrites the AQK skills with the version from the kit.
@@ -58,7 +75,8 @@ After changing a skill, an eval shows whether an agent still uses it as intended
   recommendation text).
 
 The target is `adapters/playwright/fixtures/defects.html`, a small contacts page with deliberate
-defects listed in `adapters/playwright/fixtures/README.md`. Evals are not installed by
+defects listed in `adapters/playwright/fixtures/README.md`; the regression and release cases use
+the failing scenario and the `release-candidate` fixture described there. Evals are not installed by
 `aqk install` and not part of the embedded kit; they need a checkout (or `AQK_HOME`).
 
 Running the agent is up to you; AQK only grades the result:

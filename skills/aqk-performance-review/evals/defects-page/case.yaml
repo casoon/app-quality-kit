@@ -1,0 +1,14 @@
+description: Performance review of the defect fixture (blocking sync without busy state, layout shift)
+target: adapters/playwright/fixtures/defects.html
+mode: agent
+expected_checks:
+  - perf-02
+  - perf-03
+  - perf-06
+expected_findings:
+  - category: performance
+    severity: [major, minor, critical]
+    keywords_any: ["no feedback", "busy", "progress", "loading indicator", "freez", "blocks", "long task", "unresponsive", "sync"]
+  - category: performance
+    severity: [major, minor]
+    keywords_any: ["layout shift", "cls", "shifts", "shifted", "banner"]

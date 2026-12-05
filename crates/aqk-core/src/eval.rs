@@ -355,4 +355,116 @@ expected_findings:
         run["findings"][0]["title"] = json!("Input without LABEL");
         assert!(failed(&grade_run(&case(), &run)).is_empty());
     }
+
+    const ADDED_CASES: [&str; 7] = [
+        "aqk-edge-case-testing/defects-page",
+        "aqk-data-integrity-testing/defects-page",
+        "aqk-performance-review/defects-page",
+        "aqk-first-time-user-testing/defects-page",
+        "aqk-exploratory-testing/defects-page",
+        "aqk-regression-testing/failing-scenario",
+        "aqk-release-validation/release-candidate",
+    ];
+
+    /// A run that does what the case asks: every expected check executed with evidence and one
+    /// finding per expected finding, worded with the expected keyword.
+    fn sample_run(case: &EvalCase) -> Value {
+        let checks: Vec<Value> = case
+            .expected_checks
+            .iter()
+            .map(|id| {
+                json!({"id": id, "category": "sample", "title": id,
+                       "outcome": "failed", "evidence": ["sample evidence"]})
+            })
+            .collect();
+        let findings: Vec<Value> = case
+            .expected_findings
+            .iter()
+            .enumerate()
+            .map(|(i, exp)| {
+                json!({
+                    "id": format!("AQK-{:04}", i + 1),
+                    "category": exp.category,
+                    "severity": exp.severity.first().map_or("major", String::as_str),
+                    "status": "open",
+                    "title": format!("Sample: {}", exp.keywords_any[0]),
+                    "expected": "sample expected",
+                    "observed": "sample observed",
+                    "reproducible": true
+                })
+            })
+            .collect();
+        json!({
+            "run_id": "sample",
+            "project": "fixture",
+            "started_at": "2026-01-01T00:00:00Z",
+            "mode": case.mode,
+            "checks": checks,
+            "findings": findings
+        })
+    }
+
+    #[test]
+    fn added_cases_are_listed_parse_and_have_good_and_bad_sample_runs() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let listed: Vec<String> = list_cases(&root).unwrap().iter().map(CaseRef::id).collect();
+        for id in ADDED_CASES {
+            assert!(listed.iter().any(|l| l == id), "{id} is not listed");
+            let case = load_case(&find_case(&root, id).unwrap()).unwrap();
+            assert!(!case.expected_checks.is_empty(), "{id}");
+            assert!(!case.expected_findings.is_empty(), "{id}");
+
+            let good = sample_run(&case);
+            assert!(failed(&grade_run(&case, &good)).is_empty(), "{id} good run");
+
+            // Bad: no finding recorded.
+            let mut bad = good.clone();
+            bad["findings"] = json!([]);
+            assert_eq!(
+                failed(&grade_run(&case, &bad)),
+                ["expected-findings"],
+                "{id}"
+            );
+
+            // Bad: an expected check was not executed.
+            let mut bad = good.clone();
+            bad["checks"][0]["outcome"] = json!("not_checked");
+            assert_eq!(failed(&grade_run(&case, &bad)), ["expected-checks"], "{id}");
+
+            // Bad: a passed check without evidence.
+            let mut bad = good.clone();
+            bad["checks"][0]["outcome"] = json!("passed");
+            bad["checks"][0]["evidence"] = json!([]);
+            assert_eq!(
+                failed(&grade_run(&case, &bad)),
+                ["passed-has-evidence"],
+                "{id}"
+            );
+
+            // Bad: the wrong run mode.
+            let mut bad = good;
+            bad["mode"] = json!("manual");
+            assert_eq!(failed(&grade_run(&case, &bad)), ["mode"], "{id}");
+        }
+    }
+
+    #[test]
+    fn added_cases_reject_a_finding_with_an_unaccepted_severity() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        for id in ADDED_CASES {
+            let case = load_case(&find_case(&root, id).unwrap()).unwrap();
+            let first = &case.expected_findings[0];
+            let unaccepted = ["critical", "major", "minor", "improvement"]
+                .into_iter()
+                .find(|s| !first.severity.iter().any(|a| a == s))
+                .expect("every case leaves one severity unaccepted");
+            let mut bad = sample_run(&case);
+            bad["findings"][0]["severity"] = json!(unaccepted);
+            assert_eq!(
+                failed(&grade_run(&case, &bad)),
+                ["expected-findings"],
+                "{id}"
+            );
+        }
+    }
 }
