@@ -13,6 +13,25 @@ Static pages for Playwright runs and for the skill evals (`skills/aqk-*/evals/`)
   `scenario-idle-clean.json`, `scenario-emulate.json` – the matching scenarios (`emulate`, `scroll_sweep`,
   `idle_wait`, `rendering_budget`, `idle_budget`). Long-animation-frame script attribution (`sourceURL`,
   `invoker`) is only reported for http(s) pages, so the live tests serve the fixtures from a loopback port.
+- `motion-defects.html` – a page with deliberate motion defects, also the target of the
+  `aqk-motion-rendering-audit` eval. `motion-fixed.html` is its fixed twin (`?mode=ambient` keeps an
+  infinite animation under reduced motion but adds a visible "Pause background animation" button).
+  Used by `reduced_motion_safe` and `css_compositor_audit`:
+
+  | Defect (`motion-defects.html`) | Detected by | Evidence |
+  | --- | --- | --- |
+  | `.reveal` paragraphs stay at `opacity: 0` under reduced motion (reveal script only runs without it) | `reduced_motion_safe` | `hidden_elements` |
+  | `.slider` loops forever, no pause control | `reduced_motion_safe` | `infinite_animations`, `pause_control.found: false` |
+  | endless `requestAnimationFrame` canvas loop | `reduced_motion_safe` | `raf.per_second` |
+  | keyframes animate `left`, `top`, `width`, `margin-left` | `css_compositor_audit` | `layout_animations` (`css_animation`) |
+  | `.panel` transitions `height` and `box-shadow` | `css_compositor_audit` | `layout_animations` (`declared_transition`) |
+  | `* { will-change: transform }` on 17 elements | `css_compositor_audit` | `will_change` |
+  | sticky full-width `backdrop-filter: blur(24px)` (60 % of the viewport) | `css_compositor_audit` | `backdrop_filter.surfaces` |
+  | non-passive `wheel` listener on `window`, long section without `content-visibility` | `css_compositor_audit` | `informational` (never changes the outcome) |
+
+  `scenario-motion-defects.json` (both assertions fail), `scenario-motion-fixed.json` (both pass),
+  `scenario-motion-ambient.json` (pause control exempts the infinite animation, reduced motion already
+  emulated by a step) and `scenario-motion-nomatch.json` (selector matches nothing, so `not_checked`).
 - `defects.html` – a small contacts page with deliberate defects. Eval cases expect exactly
   these, so changing this file means checking the cases in `skills/*/evals/`.
 

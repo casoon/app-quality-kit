@@ -1,11 +1,12 @@
 id: reduced-motion-and-idle
 title: Reduced motion and idle behavior
-objective: With prefers-reduced-motion set to reduce, confirm all content is visible and motion is removed, and that the page stops animating when left idle. The reduced-motion preference and idle sampling are applied by hand until the adapter automates them.
-category: other
-preconditions:
-  - id: reduced_motion_emulated
-    description: The browser or test run emulates prefers-reduced-motion reduce.
+objective: With prefers-reduced-motion set to reduce, confirm all content is visible and continuous motion is removed or controllable, and that the page stops animating when left idle. JS-driven motion beyond requestAnimationFrame loops is checked by hand.
+category: web
 steps:
+  - action: emulate
+    value:
+      reduced_motion: reduce
+    caption: Request reduced motion before the page loads.
   - action: navigate
     value: /
     expect:
@@ -13,28 +14,33 @@ steps:
       target:
         role: main
     caption: Open the page with reduced motion requested.
-  - action: scroll
-    value: bottom
+  - action: scroll_sweep
+    value:
+      step_px: 300
+      pause_ms: 150
     note: Scroll the whole page so entrance animations would have run.
-    expect:
-      type: no_console_errors
-  - action: assert
-    note: Every section's text, images, and controls are visible; nothing stays at opacity 0 or visibility hidden.
-    expect: All content is visible and no parallax or looping motion plays.
-    caption: Content is visible and motion is removed.
+    caption: Scroll through the whole page.
   - action: screenshot
     value: reduced-motion-bottom.png
-  - action: wait
-    value: 30000
-    note: Leave the page idle for 30 seconds and sample CPU and frame activity.
+  - action: idle_wait
+    value:
+      duration_ms: 5000
+    caption: Leave the page idle.
   - action: assert
-    note: Animation loops (requestAnimationFrame, GSAP ticker, Canvas/WebGL) and autoplay media have stopped.
-    expect: The idle page does no continuous rendering work.
+    note: Check that GSAP/ScrollTrigger, Canvas/WebGL, and video animation is disabled or simplified under reduced motion, for example through gsap.matchMedia().
+    expect: No JS-driven parallax, canvas, or video motion plays.
 assertions:
+  - id: reduced_motion_safe
+    type: reduced_motion_safe
+    description: Content scrolled into view stays visible, and no infinite animation or requestAnimationFrame loop runs without a pause control.
+    checks: [mot-01, mot-02, mot-03]
+  - id: idle_budget
+    type: idle_budget
+    description: The idle page does no continuous rendering or script work.
+    checks: [mot-09]
   - id: reduced_motion_visual
     type: visual_baseline
     description: The reduced-motion rendering matches the approved baseline.
-    checks: [mot-01, mot-03]
   - id: reduced_motion_a11y
     type: a11y_no_violations
     description: The page passes accessibility checks with reduced motion.

@@ -179,13 +179,13 @@ function aggregateScripts(frames) {
     .slice(0, 10);
 }
 
-function budget(name, unit, limit, actual, reason) {
+export function budget(name, unit, limit, actual, reason) {
   if (limit == null) return null;
   if (actual == null) return { name, unit, limit, actual: null, status: "not_checked", reason };
   return { name, unit, limit, actual, status: actual > limit ? "failed" : "passed" };
 }
 
-function verdict(budgets, subject, extraNotChecked) {
+export function verdict(budgets, subject, extraNotChecked) {
   const failed = budgets.filter((b) => b.status === "failed");
   const unchecked = budgets.filter((b) => b.status === "not_checked");
   const notes = (list) => list.map((b) => `${b.name} ${b.actual}${b.unit} > ${b.limit}${b.unit}`).join("; ");
@@ -319,6 +319,6 @@ export function evaluateIdle(m) {
   };
 }
 
-function stripNull(o) {
+export function stripNull(o) {
   return Object.fromEntries(Object.entries(o ?? {}).filter(([, v]) => v != null));
 }

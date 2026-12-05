@@ -29,6 +29,7 @@
         "database",
         "network",
         "search",
+        "web",
         "other"
       ]
     },
@@ -295,7 +296,9 @@
                 "visual_baseline",
                 "command_exit_zero",
                 "rendering_budget",
-                "idle_budget"
+                "idle_budget",
+                "reduced_motion_safe",
+                "css_compositor_audit"
               ]
             },
             "target": { "$ref": "#/$defs/target" },
@@ -335,7 +338,7 @@
             "max_raf_per_second": {
               "type": "number",
               "minimum": 0,
-              "description": "idle_budget: requestAnimationFrame callbacks per second while idle (default 2)."
+              "description": "idle_budget, reduced_motion_safe: requestAnimationFrame callbacks per second while idle (default 2)."
             },
             "max_running_animations": {
               "type": "integer",
@@ -351,6 +354,41 @@
               "type": "number",
               "exclusiveMinimum": 0,
               "description": "idle_budget: own observation window when no idle_wait step ran (default 3000)."
+            },
+            "selector": {
+              "type": "string",
+              "minLength": 1,
+              "description": "reduced_motion_safe: CSS selector of the content elements that must not stay invisible after being scrolled into view (default: main, section, article, headings, p, li, img, figure, blockquote)."
+            },
+            "settle_ms": {
+              "type": "number",
+              "minimum": 0,
+              "description": "reduced_motion_safe: wait after the scroll sweep before measuring, so short fades can finish (default 500)."
+            },
+            "max_infinite_animations": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "reduced_motion_safe: infinite CSS/Web animations still running under prefers-reduced-motion: reduce without a visible pause/stop control (default 0)."
+            },
+            "max_hidden_elements": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "reduced_motion_safe: elements (or their invisible ancestors) left at opacity ~0 or visibility hidden after being scrolled into view under reduced motion (default 0)."
+            },
+            "max_layout_animations": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "css_compositor_audit: animations and transitions on layout or paint properties (top/left/width/height/margin/padding, box-shadow, filter); transform, opacity and clip-path are allowed (default 0)."
+            },
+            "max_will_change": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "css_compositor_audit: rendered elements with a computed will-change other than auto (default 10)."
+            },
+            "max_backdrop_filter_area_ratio": {
+              "type": "number",
+              "minimum": 0,
+              "description": "css_compositor_audit: largest backdrop-filter surface as a share of the viewport (default 0.25)."
             },
             "description": { "type": "string" },
             "checks": {
