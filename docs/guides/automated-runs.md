@@ -21,13 +21,18 @@ Live execution is the default. Setup once:
 cd adapters/playwright && npm install && npx playwright install chromium
 ```
 
+Without a checkout (standalone `aqk` binary, no `AQK_HOME`) the adapters are extracted from the
+binary to the cache directory. Run `aqk doctor` in the project: it reports where the adapters
+resolve from (kit directory or embedded copy) and the exact directory to run `npm install` in
+instead of `adapters/playwright`. See [Installation](../../getting-started/installation/#kit-directory-and-adapters).
+
 Start your dev server and set `application.url` in `.aqk/project.yaml` (e.g. `http://localhost:1420`);
 the adapter opens it in Chromium and does not start the server itself. If the URL is not reachable,
 every check is `not_checked`.
 
 **Steps** run as browser actions: `navigate`, `click`, `double_click`, `right_click`, `fill`, `clear`,
 `select`, `check`, `uncheck`, `press`, `hover`, `scroll`, `wait`, `upload`, `resize_window`,
-`open_navigation` (a click on the navigation entry), `screenshot` (saved under `.aqk/runs/<run-id>/evidence/`) and `assert`. A step's `expect` is
+`open_navigation` (a click on the navigation entry), `emulate`, `scroll_sweep` and `idle_wait` (see [Motion and rendering](#motion-and-rendering)), `screenshot` (saved under `.aqk/runs/<run-id>/evidence/`) and `assert`. A step's `expect` is
 evaluated right after it; an unmet expectation or a failing action marks the step `failed`, the
 remaining steps `not_checked`. `restart_app` unloads the page and opens `application.url` again in
 the same browser profile: in-memory state and `sessionStorage` are gone, cookies, `localStorage` and
@@ -40,7 +45,8 @@ tries label, button, link and exact text in that order.
 **Assertions** evaluated for real: `visible`, `hidden`, `text_contains`, `text_equals`,
 `count_equals`, `count_gte`, `persisted_after_restart` (after a `restart_app` step: `target` is
 visible, or contains `value`), `no_console_errors` (console errors and uncaught exceptions of the whole
-session) and `a11y_no_violations`. Step expectations additionally support `url_contains`, `enabled`,
+session), `a11y_no_violations`, `rendering_budget`, `idle_budget`, `reduced_motion_safe` and
+`css_compositor_audit` (see [Motion and rendering](#motion-and-rendering)). Step expectations additionally support `url_contains`, `enabled`,
 `disabled` and `attribute_equals`.
 
 **Stay `not_checked`, with a note:** `persisted_after_restart` without a preceding `restart_app`
@@ -66,6 +72,85 @@ shell commands), `custom` expectations and plain-string assertions (no machine-e
 
 Baselines belong in version control. Fonts and anti-aliasing differ between browsers and operating
 systems, so run the comparison on the same browser and OS that created the baselines.
+
+### Motion and rendering
+
+For animation-heavy pages the adapter measures scroll and idle behavior in Chromium. All of it uses
+the Chrome DevTools Protocol (CDP) or Chromium-only browser APIs; where a metric cannot be measured
+the assertion is `not_checked` with the reason, never `passed`. The matching skill is
+[`aqk-motion-rendering-audit`](../../reference/skills/#motion-and-rendering-audit), the scenario
+templates are listed under [bundled scenarios](../scenarios/#bundled-scenarios).
+
+**Steps.** They set up the page state that the assertions then measure.
+
+| Step | `value` | Behavior |
+| --- | --- | --- |
+| `emulate` | object with at least one of `reduced_motion` (`reduce` or `no-preference`), `cpu_throttle` (number >= 1, `1` = off, via `Emulation.setCPUThrottlingRate`), `viewport` (`desktop` = 1440x900, `mobile` = 390x844, or `{ width, height }`) | Sets the environment for later steps and budget assertions. If `cpu_throttle` cannot be applied (no CDP) the step is `not_checked` and `rendering_budget` and `idle_budget` become `not_checked`. Emulate before `navigate` so the page loads under it. |
+| `scroll_sweep` | optional object `{ step_px: 200, pause_ms: 100, cycles: 1 }` | Scrolls in steps from the top to the bottom and back, `cycles` times. |
+| `idle_wait` | number (ms) or `{ duration_ms: 3000 }` | Quiet observation window without input; `idle_budget` evaluates the last one. |
+
+**Assertions.** Budgets are flat fields of the assertion. An omitted budget uses its default;
+"opt-in" budgets are only checked when set. `checks` maps the assertion to checklist items.
+
+| Assertion | Budget fields (default) |
+| --- | --- |
+| `rendering_budget` | `max_loaf_ms` (100): longest long animation frame; `max_loaf_count` (5); `max_style_layout_ms` (opt-in): longest style-and-layout phase of a long frame; `max_cls` (0.1): largest layout-shift session window, input-caused shifts excluded; `max_heap_growth_bytes` (opt-in): JS heap growth since the document loaded |
+| `idle_budget` | `max_raf_per_second` (2); `max_running_animations` (0): running infinite animations; `max_script_ms` (50): script time in the idle window; `duration_ms` (3000): own window when no `idle_wait` step ran |
+| `reduced_motion_safe` | `max_infinite_animations` (0); `max_hidden_elements` (0); `max_raf_per_second` (2); `selector` (`main, section, article, h1`-`h6, p, li, img, figure, blockquote`): content that must be visible after scrolling into view; `settle_ms` (500): wait after the sweep |
+| `css_compositor_audit` | `max_layout_animations` (0): animations and transitions on layout or paint properties (`top`, `left`, `width`, `height`, `margin`, `padding`, `box-shadow`, `filter`; `transform`, `opacity` and `clip-path` are allowed); `max_will_change` (10); `max_backdrop_filter_area_ratio` (0.25): largest `backdrop-filter` surface as a share of the viewport |
+
+```yaml
+assertions:
+  - id: motion_rendering_budget
+    type: rendering_budget
+    max_loaf_ms: 100
+    max_cls: 0.1
+    checks: [mot-07]
+  - id: idle_budget
+    type: idle_budget
+    checks: [mot-09]
+  - id: reduced_motion_safe
+    type: reduced_motion_safe
+    checks: [mot-01, mot-02, mot-03]
+  - id: motion_compositor_audit
+    type: css_compositor_audit
+    checks: [mot-04, mot-05, mot-06]
+```
+
+**Outcome rules.** A budget over its limit makes the assertion `failed`. A budget that could not be
+measured (no long-animation-frame support, no CDP session, a requested CPU throttle that was not
+applied, no element matching `selector` in view) makes it `not_checked` with that reason. Only an
+assertion in which every budget was measured and met is `passed`.
+
+**`reduced_motion_safe`** applies `prefers-reduced-motion: reduce` itself and reloads the page
+once if the emulation was not already active (a page decides at load time); the reload resets page
+state, so `emulate` before `navigate` to avoid it. It then scrolls through the page in half-viewport
+steps and counts elements left at opacity about 0 or `visibility: hidden`, infinite animations and
+`requestAnimationFrame` callbacks per second. A visible pause or stop control (an element marked
+`data-aqk-pause-control`, or a visible button, link or switch whose name matches pause, stop, halt,
+freeze or turn off/disable animation or motion) exempts infinite animations and the rAF loop.
+
+**`css_compositor_audit`** inspects running animations and declared transitions, so run it after a
+`scroll_sweep` or another interaction that triggers them. It also reports non-passive scroll
+listeners, `content-visibility` candidates and `transition: all`; these never change the outcome.
+
+**Evidence.** Each assertion writes a JSON report next to the other evidence in
+`.aqk/runs/<run-id>/evidence/`: `rendering-budget-<id>.json`, `idle-budget-<id>.json`,
+`reduced-motion-safe-<id>.json` and `css-compositor-audit-<id>.json`. All have `version`, `type`,
+`url`, `outcome`, `emulation` and a `budgets` list; the rest depends on the assertion, for example
+the worst long frames with script attribution, the layout shifts, the hidden elements, the infinite
+animations and the `pause_control` result.
+
+**Limits.**
+
+- Script attribution (`sourceURL`, `invoker`) of long animation frames is only reported for
+  http(s) pages, not `file://`; serve the page from a local server.
+- Heap growth is noisy: there is no forced garbage collection, so set `max_heap_growth_bytes`
+  generously and compare repeated runs.
+- Leaked GSAP or ScrollTrigger instances, passive listeners and JS-driven motion beyond
+  `requestAnimationFrame` loops are not measured; the scenario templates leave them as manual
+  `assert` steps.
+- Only Chromium is supported.
 
 ### axe-core
 
@@ -128,9 +213,33 @@ The adapter launches your Tauri app and runs the same scenario semantics as the 
 secrets) through `@wdio/tauri-service` with the **embedded** WebDriver provider: a W3C server runs
 inside the app, so no external `tauri-driver` is needed, also on macOS.
 
-**Status: preview.** The runner is implemented and its pure parts are unit-tested, but it has not
-yet been run against a real Tauri app, so the adapter stays labeled preview. Anything it cannot do
-or cannot start is `not_checked`, never `passed`.
+**Status: preview, verified on macOS only.** Verified live against a real Tauri v2 debug app (fixture
+`adapters/webdriverio/fixtures/tauri-app/`; macOS 27.3 on Apple silicon, Tauri 2.11.6,
+`@wdio/tauri-service` 1.5.1 with `tauri-plugin-wdio` and `tauri-plugin-wdio-webdriver` 1.5.1,
+WebdriverIO 9.33.1): launching the app, `fill`, `click`, `screenshot`, step `expect`,
+`no_console_errors`, `restart_app` with `persisted_after_restart` (the app process had a new PID
+afterwards and the saved note was still there) and a schema-valid `run.json` with evidence. The label
+stays preview because Linux and Windows have not been run: the Linux path (same code, `lsof`/`ps`)
+is untested and Windows is not supported for `restart_app`. Anything the adapter cannot do or cannot
+start is `not_checked`, never `passed`.
+
+`restart_app` is managed by the adapter (`adapters/webdriverio/restart.mjs`), because
+`@wdio/tauri-service` starts the embedded app once per run and has no restart API (and
+`browser.reloadSession()` alone keeps the process). The adapter sets an in-memory marker in the page,
+looks up the app process that listens on the embedded WebDriver port (`lsof`) and checks that it is
+your binary, terminates it (SIGTERM, SIGKILL after 5 s), waits for the port to be free, starts the
+same binary again with the service's launch environment (`TAURI_WEBDRIVER_PORT`,
+`WDIO_EMBEDDED_SERVER=true`), waits until the WebDriver server answers, and opens a new session. It
+only counts as a restart when the marker is gone afterwards. The restarted process is stopped at the
+end of the run. The app data directory is never touched, so persistent storage stays.
+
+If any stage fails (process not found, not terminable, port not freed, app not starting or not ready,
+marker still there) the step and everything after it are `not_checked` with the precise reason.
+`restart_app` is `not_checked` with "adapter-managed restart not supported" on Windows and other
+platforms. Limitation: the launch mirrors the internals of `@wdio/tauri-service` 1.5.1 (isolated in
+`buildLaunch`); re-check it when the service is updated. `persisted_after_restart` then looks for its
+`target` (with `value`: containing that text) in the restarted app and is `passed` only with a
+screenshot as evidence, `failed` when the value is missing.
 
 ### Setup in your Tauri app
 
@@ -156,12 +265,15 @@ or cannot start is `not_checked`, never `passed`.
        .plugin(tauri_plugin_wdio_webdriver::init());
    ```
 
-   `tauri-plugin-wdio` also needs the permission `wdio:allow-execute` in a capability file; see the
+   `tauri-plugin-wdio` also needs permissions (`wdio:default`, `wdio-webdriver:default`). They must not
+   sit in `capabilities/*.json`, which Tauri loads in every build and which fails when the plugins
+   are absent; grant them only for the e2e build, for example with `--config tauri.e2e.conf.json`
+   (inline capability), as the fixture does. See the
    [plugin setup of @wdio/tauri-service](https://github.com/webdriverio/desktop-mobile/blob/main/packages/tauri-service/docs/plugin-setup.md).
 3. Build a test binary and point the project at it (relative paths are relative to the project root):
 
    ```sh
-   cargo tauri build --debug --features e2e --no-bundle    # or: cargo build --features e2e
+   cargo tauri build --debug --features e2e --no-bundle --config tauri.e2e.conf.json
    ```
 
    ```yaml
@@ -169,7 +281,8 @@ or cannot start is `not_checked`, never `passed`.
      binary: src-tauri/target/debug/my-app
    ```
 
-4. Install the adapter once: `cd adapters/webdriverio && npm install`, then
+4. Install the adapter once: `cd adapters/webdriverio && npm install` (with the standalone binary, in
+   the adapter directory `aqk doctor` prints), then
    `aqk scenario run <id> --automated --driver webdriverio`.
 
 The bridge opens the app to remote control, so it must exist only in debug/test builds. `aqk doctor`
@@ -188,11 +301,48 @@ Steps: `navigate` (needs a `value`; the app is already loaded), `click`, `double
 `attribute_equals`, `no_console_errors`, `a11y_no_violations` (axe-core injected into the webview),
 `visual_baseline` (viewport screenshot; compared by `aqk`).
 
-Stays `not_checked`: `upload`, `restart_app`, `persisted_after_restart`, `command_exit_zero`,
-`custom`. Differences to Playwright: `no_console_errors` only sees errors after the adapter's hook
+Also supported: `restart_app` and `persisted_after_restart` (see above).
+
+Elements are driven with raw W3C commands on element ids, not through WebdriverIO's `$(ref)` and
+`el.click()`: against the embedded driver those cost 5-70 s per call, the raw commands 5-100 ms.
+Clicks use pointer actions (the driver's own element click takes about 5 s whenever it changes the
+DOM). Before a pointer action the adapter waits, up to 2 s, until the element is visible, enabled, has the same position in two consecutive probes and is the element at its click point (`elementFromPoint`); otherwise the step fails and names what covers it. A typical step takes well under 100 ms; polling starts at 10 ms and backs off to 100 ms.
+`select` verifies `select.value` afterwards and, because the embedded driver's option click does not
+change it, sets the option in the page and dispatches bubbling `input` and `change` events; the step
+fails if the value is still not applied or the option does not exist. `check` and `uncheck` verify
+the state the same way. A command the driver aborts (`This operation was aborted`) is retried once
+for page scripts; if the session or app is gone, the check that hit it and everything after it is
+`not_checked` with `session ended: <error>`.
+
+The whole session may take 60 minutes by default; set `AQK_SESSION_TIMEOUT_MS` (milliseconds) in the
+environment of `aqk` to change it. When it runs out, the remaining checks are `not_checked` with
+`session ended: timeout after <duration>`.
+
+Stays `not_checked`: `upload`, `command_exit_zero`, `custom`. Differences to Playwright: `no_console_errors` only sees errors after the adapter's hook
 was installed (session start or last `navigate`); `visual_baseline` captures the viewport, not the
 full page; `--record` is not available.
 
+### Window visibility (macOS)
+
+On macOS the webview (WKWebView) stops rendering while the app window is hidden or completely
+covered: `document.visibilityState` is `hidden` and `requestAnimationFrame` callbacks do not run
+(`setTimeout` and `setInterval` keep running). The test app often opens behind the active
+application, so an app that defers work to the next frame (for example fitting a diagram after its
+nodes are measured) does not do that work, and steps that depend on the layout can fail or race.
+A real user, who sees the window, never hits this.
+
+The adapter cannot bring the window to the front: the embedded driver has no command for it, and
+macOS does not let a background process activate another app reliably. It checks instead, at
+session start, after `navigate` and after `restart_app`, whether the page renders (visibility state
+plus a short `requestAnimationFrame` probe, retried for about 2 s while the window opens). If not,
+the run gets a warning in `run.json` (`warnings`), printed by `aqk scenario run` and listed in the
+reports. A warning never changes the outcome of a check.
+
+Workaround: keep the app window visible and uncovered while the run is active, for example on its
+own display or desktop space, and do not cover it with a full-screen terminal. Polling with
+`setTimeout` in the app instead of `requestAnimationFrame` only hides the problem.
+
 The adapters stay in TypeScript and JavaScript; they are not reimplemented in Rust. Their configuration
 is in `adapters/webdriverio/wdio.conf.ts` and `adapters/playwright/playwright.config.ts`. A static
-example page and scenarios used by the tests live in `adapters/playwright/fixtures/`.
+example page and scenarios used by the tests live in `adapters/playwright/fixtures/`; the Tauri
+fixture app is in `adapters/webdriverio/fixtures/tauri-app/`.

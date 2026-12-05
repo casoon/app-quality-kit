@@ -1,0 +1,13 @@
+{
+  "id": "fixture-motion-jank",
+  "title": "Janky scroll handler",
+  "objective": "A long synchronous scroll handler with layout thrashing exceeds the rendering budget; the evidence names the script.",
+  "steps": [
+    { "action": "navigate", "value": "motion.html?mode=jank" },
+    { "action": "emulate", "value": { "reduced_motion": "no-preference", "cpu_throttle": 1 } },
+    { "action": "scroll_sweep", "value": { "step_px": 600, "pause_ms": 50 } }
+  ],
+  "assertions": [
+    { "id": "rendering", "type": "rendering_budget", "max_loaf_ms": 200, "max_loaf_count": 3, "max_cls": 0.1 }
+  ]
+}

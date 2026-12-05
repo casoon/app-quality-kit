@@ -1,0 +1,47 @@
+id: mobile-throttled-scroll
+title: Mobile throttled scroll cycles
+objective: At a mobile viewport with 4x CPU throttling, repeat full scroll cycles and confirm frames and memory stay within budget. CPU throttling needs Chromium; where it cannot be applied the budget is not_checked. Leaked animation instances (ScrollTrigger, gsap.context()) are counted by hand.
+category: web
+steps:
+  - action: emulate
+    value:
+      viewport: mobile
+      cpu_throttle: 4
+      reduced_motion: no-preference
+  - action: navigate
+    value: /
+    expect:
+      type: visible
+      target:
+        role: main
+    caption: Open the page at a mobile viewport.
+  - action: screenshot
+    value: mobile-top.png
+  - action: scroll_sweep
+    value:
+      step_px: 300
+      pause_ms: 100
+      cycles: 10
+    caption: Scroll to the bottom and back to the top, ten times.
+  - action: assert
+    note: Compare ScrollTrigger instance count and gsap.context() count before and after the cycles.
+    expect: Instance counts return to baseline.
+    caption: Repeated scrolling does not leak animation instances.
+  - action: screenshot
+    value: mobile-after-cycles.png
+assertions:
+  - id: mobile_rendering_budget
+    type: rendering_budget
+    description: Ten scroll cycles on a throttled mobile device keep long frames within budget and the JS heap from growing without bound.
+    max_loaf_ms: 200
+    max_loaf_count: 10
+    max_cls: 0.1
+    max_heap_growth_bytes: 20000000
+    checks: [mot-07, mot-11]
+  - id: mobile_console_clean
+    type: no_console_errors
+    description: Repeated scrolling at the mobile viewport raises no console errors.
+  - id: mobile_visual
+    type: visual_baseline
+    description: The mobile layout matches the approved baseline after the scroll cycles.
+review: [performance, visual_consistency]

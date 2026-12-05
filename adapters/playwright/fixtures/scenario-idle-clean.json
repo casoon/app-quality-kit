@@ -1,0 +1,12 @@
+{
+  "id": "fixture-idle-clean",
+  "title": "Idle page is quiet",
+  "objective": "Without input nothing runs: no rAF callbacks, no infinite animations, no script time.",
+  "steps": [
+    { "action": "navigate", "value": "idle.html" },
+    { "action": "idle_wait", "value": { "duration_ms": 1500 } }
+  ],
+  "assertions": [
+    { "id": "idle", "type": "idle_budget", "max_raf_per_second": 2, "max_running_animations": 0, "max_script_ms": 50 }
+  ]
+}

@@ -330,3 +330,420 @@ fn live_run_replays_cached_target_and_falls_back_without_ever_passing_a_stale_st
             .contains("An agent must resolve this step again")
     );
 }
+
+// ---- motion / rendering budgets ----------------------------------------------------------
+
+/// Serves `adapters/playwright/fixtures/` on a loopback port: long-animation-frame script
+/// attribution (sourceURL, invoker) is not reported for file:// pages.
+fn serve_fixtures() -> String {
+    use std::io::{Read, Write};
+    let dir = repo_root().join("adapters/playwright/fixtures");
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        for stream in listener.incoming().flatten() {
+            let dir = dir.clone();
+            std::thread::spawn(move || {
+                let mut stream = stream;
+                let mut buf = [0u8; 2048];
+                let n = stream.read(&mut buf).unwrap_or(0);
+                let request = String::from_utf8_lossy(&buf[..n]).to_string();
+                let path = request
+                    .split_whitespace()
+                    .nth(1)
+                    .unwrap_or("/")
+                    .split('?')
+                    .next()
+                    .unwrap()
+                    .trim_start_matches('/')
+                    .to_string();
+                let (status, mime, body) = match fs::read(dir.join(&path)) {
+                    Ok(b) if !path.contains("..") => (
+                        "200 OK",
+                        if path.ends_with(".js") {
+                            "text/javascript"
+                        } else {
+                            "text/html"
+                        },
+                        b,
+                    ),
+                    _ => ("404 Not Found", "text/plain", b"not found".to_vec()),
+                };
+                let head = format!(
+                    "HTTP/1.1 {status}\r\nContent-Type: {mime}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    body.len()
+                );
+                let _ = stream.write_all(head.as_bytes());
+                let _ = stream.write_all(&body);
+            });
+        }
+    });
+    format!("http://127.0.0.1:{port}/index.html")
+}
+
+fn run_fixture_at(scenario_file: &str, app_url: &str) -> (tempfile::TempDir, RunRecord) {
+    let fixtures = repo_root().join("adapters/playwright/fixtures");
+    let tmp = tempdir().unwrap();
+    init_project(tmp.path(), "FixtureApp", "tauri", "npm run dev").unwrap();
+    let mut cfg = load_project(tmp.path()).unwrap();
+    cfg.application.url = Some(app_url.to_string());
+    let scenario: Scenario =
+        serde_json::from_str(&fs::read_to_string(fixtures.join(scenario_file)).unwrap()).unwrap();
+    let run = run_automated_scenario_recorded(
+        &repo_root(),
+        tmp.path(),
+        &cfg,
+        &scenario,
+        AutomatedDriver::Playwright,
+        false,
+        false,
+    )
+    .unwrap();
+    (tmp, run)
+}
+
+/// The JSON evidence file of a check.
+fn evidence_json(tmp: &tempfile::TempDir, run: &RunRecord, id: &str) -> serde_json::Value {
+    let check = run.checks.iter().find(|c| c.id == id).unwrap();
+    assert_eq!(check.evidence.len(), 1, "{:?}", check.evidence);
+    let path = tmp.path().join(&check.evidence[0]);
+    assert!(path.is_file(), "missing {}", path.display());
+    serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap()
+}
+
+fn budget<'a>(report: &'a serde_json::Value, name: &str) -> &'a serde_json::Value {
+    report["budgets"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|b| b["name"] == name)
+        .unwrap_or_else(|| panic!("no budget {name}"))
+}
+
+#[test]
+fn live_rendering_budget_fails_on_janky_scroll_handler_with_script_attribution() {
+    let (tmp, run) = run_fixture_at("scenario-motion-jank.json", &serve_fixtures());
+    if !runnable(&run) {
+        return;
+    }
+    assert_eq!(outcome(&run, "step-02"), CheckOutcome::Passed);
+    assert_eq!(outcome(&run, "step-03"), CheckOutcome::Passed);
+    assert_eq!(outcome(&run, "assert-rendering"), CheckOutcome::Failed);
+    let report = evidence_json(&tmp, &run, "assert-rendering");
+    assert_eq!(report["type"], "rendering_budget");
+    assert_eq!(report["outcome"], "failed");
+    assert_eq!(budget(&report, "max_loaf_ms")["status"], "failed");
+    assert_eq!(budget(&report, "max_loaf_count")["status"], "failed");
+    assert_eq!(report["emulation"]["cpu_throttle"]["applied"], true);
+
+    let frames = report["worst_frames"].as_array().unwrap();
+    assert!(!frames.is_empty());
+    let durations: Vec<f64> = frames
+        .iter()
+        .map(|f| f["duration_ms"].as_f64().unwrap())
+        .collect();
+    assert!(durations.windows(2).all(|w| w[0] >= w[1]), "{durations:?}");
+    assert!(durations[0] >= 200.0, "{durations:?}");
+    let script = &frames[0]["scripts"][0];
+    assert!(
+        script["source_url"]
+            .as_str()
+            .unwrap()
+            .ends_with("/motion.js"),
+        "{script}"
+    );
+    assert_eq!(script["function"], "onScrollJank");
+    assert!(script["invoker"].as_str().unwrap().contains("onscroll"));
+    assert_eq!(report["top_scripts"][0]["function"], "onScrollJank");
+    assert!(!report["layout_shifts"].as_array().unwrap().is_empty());
+    assert!(report["cdp"]["delta"]["layout_count"].as_u64().unwrap() > 0);
+    assert!(report["cdp"]["delta"]["script_ms"].as_f64().unwrap() > 200.0);
+}
+
+#[test]
+fn live_rendering_budget_passes_on_clean_page() {
+    let (tmp, run) = run_fixture_at("scenario-motion-clean.json", &serve_fixtures());
+    if !runnable(&run) {
+        return;
+    }
+    assert_eq!(outcome(&run, "assert-rendering"), CheckOutcome::Passed);
+    let report = evidence_json(&tmp, &run, "assert-rendering");
+    assert_eq!(report["outcome"], "passed");
+    assert_eq!(budget(&report, "max_heap_growth_bytes")["status"], "passed");
+}
+
+#[test]
+fn live_rendering_budget_on_file_url_fails_but_says_attribution_is_unavailable() {
+    let fixtures = repo_root().join("adapters/playwright/fixtures");
+    let url = format!("file://{}", fixtures.join("index.html").display());
+    let (tmp, run) = run_fixture_at("scenario-motion-jank.json", &url);
+    if !runnable(&run) {
+        return;
+    }
+    assert_eq!(outcome(&run, "assert-rendering"), CheckOutcome::Failed);
+    let report = evidence_json(&tmp, &run, "assert-rendering");
+    assert!(report["notes"][0].as_str().unwrap().contains("file://"));
+}
+
+#[test]
+fn live_idle_budget_fails_on_perpetual_raf_loop_and_infinite_animation() {
+    let (tmp, run) = run_fixture_at("scenario-idle-loop.json", &serve_fixtures());
+    if !runnable(&run) {
+        return;
+    }
+    assert_eq!(outcome(&run, "assert-idle"), CheckOutcome::Failed);
+    let report = evidence_json(&tmp, &run, "assert-idle");
+    assert_eq!(report["type"], "idle_budget");
+    for name in [
+        "max_raf_per_second",
+        "max_running_animations",
+        "max_script_ms",
+    ] {
+        assert_eq!(budget(&report, name)["status"], "failed", "{name}");
+    }
+    assert!(report["window"]["raf_per_second"].as_f64().unwrap() > 20.0);
+    assert_eq!(report["window"]["running_infinite_animations"], 1);
+}
+
+#[test]
+fn live_idle_budget_passes_on_quiet_page() {
+    let (tmp, run) = run_fixture_at("scenario-idle-clean.json", &serve_fixtures());
+    if !runnable(&run) {
+        return;
+    }
+    assert_eq!(outcome(&run, "assert-idle"), CheckOutcome::Passed);
+    let report = evidence_json(&tmp, &run, "assert-idle");
+    assert_eq!(report["window"]["running_infinite_animations"], 0);
+}
+
+#[test]
+fn live_emulate_applies_reduced_motion_viewport_and_cpu_throttle() {
+    let (tmp, run) = run_fixture_at("scenario-emulate.json", &serve_fixtures());
+    if !runnable(&run) {
+        return;
+    }
+    // The page reads the emulated media feature and width back (step expectations).
+    assert_eq!(outcome(&run, "step-02"), CheckOutcome::Passed);
+    assert_eq!(outcome(&run, "step-03"), CheckOutcome::Passed);
+    assert_eq!(outcome(&run, "step-04"), CheckOutcome::Passed);
+    assert_eq!(outcome(&run, "assert-idle"), CheckOutcome::Passed);
+    let report = evidence_json(&tmp, &run, "assert-idle");
+    assert_eq!(report["emulation"]["reduced_motion"], "no-preference");
+    assert_eq!(report["emulation"]["viewport"]["width"], 1440);
+    assert_eq!(report["emulation"]["cpu_throttle"]["requested"], 4);
+    assert_eq!(report["emulation"]["cpu_throttle"]["applied"], true);
+}
+
+/// Entry of a budget list that is `failed`.
+fn failed_budgets(report: &serde_json::Value) -> Vec<String> {
+    report["budgets"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|b| b["status"] == "failed")
+        .map(|b| b["name"].as_str().unwrap().to_string())
+        .collect()
+}
+
+#[test]
+fn live_motion_audits_fail_on_the_defects_page_with_specific_evidence() {
+    let (tmp, run) = run_fixture_at("scenario-motion-defects.json", &serve_fixtures());
+    if !runnable(&run) {
+        return;
+    }
+    // reduced_motion_safe: the assertion applied reduced motion itself and reloaded the page.
+    assert_eq!(outcome(&run, "assert-reduced"), CheckOutcome::Failed);
+    let r = evidence_json(&tmp, &run, "assert-reduced");
+    assert_eq!(r["type"], "reduced_motion_safe");
+    assert_eq!(r["emulation"]["applied_by_assertion"], true);
+    assert_eq!(r["emulation"]["reloaded"], true);
+    assert_eq!(r["emulation"]["media_matches"], true);
+    let mut failed = failed_budgets(&r);
+    failed.sort();
+    assert_eq!(
+        failed,
+        [
+            "max_hidden_elements",
+            "max_infinite_animations",
+            "max_raf_per_second"
+        ]
+    );
+    let hidden: Vec<&str> = r["hidden_elements"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|h| h["selector"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        hidden,
+        [
+            "body > section:nth-of-type(1) > p",
+            "body > section:nth-of-type(2) > p"
+        ]
+    );
+    assert_eq!(r["hidden_elements"][0]["reason"], "opacity");
+    assert_eq!(r["hidden_elements"][0]["opacity"], 0.0);
+    assert_eq!(r["infinite_animations"][0]["name"], "slide");
+    assert_eq!(r["infinite_animations"][0]["label"], "div.slider");
+    assert_eq!(r["infinite_animations"][0]["controlled"], false);
+    assert_eq!(r["pause_control"]["found"], false);
+    assert!(r["raf"]["per_second"].as_f64().unwrap() > 20.0);
+
+    // css_compositor_audit
+    assert_eq!(outcome(&run, "assert-compositor"), CheckOutcome::Failed);
+    let c = evidence_json(&tmp, &run, "assert-compositor");
+    assert_eq!(c["type"], "css_compositor_audit");
+    let mut failed = failed_budgets(&c);
+    failed.sort();
+    assert_eq!(
+        failed,
+        [
+            "max_backdrop_filter_area_ratio",
+            "max_layout_animations",
+            "max_will_change"
+        ]
+    );
+    let layout = c["layout_animations"].as_array().unwrap();
+    let slider = layout.iter().find(|a| a["label"] == "div.slider").unwrap();
+    assert_eq!(slider["kind"], "css_animation");
+    assert_eq!(
+        slider["properties"],
+        serde_json::json!(["left", "margin-left", "top", "width"])
+    );
+    let panel = layout.iter().find(|a| a["label"] == "div.panel").unwrap();
+    assert_eq!(panel["kind"], "declared_transition");
+    assert_eq!(
+        panel["properties"],
+        serde_json::json!(["box-shadow", "height"])
+    );
+    assert_eq!(panel["categories"]["box-shadow"], "paint");
+    assert!(c["will_change"]["count"].as_u64().unwrap() > 10);
+    assert_eq!(
+        c["will_change"]["by_value"]["transform"],
+        c["will_change"]["count"]
+    );
+    let glass = &c["backdrop_filter"]["surfaces"][0];
+    assert_eq!(glass["label"], "div.glass");
+    assert_eq!(glass["position"], "sticky");
+    assert!(glass["area_ratio"].as_f64().unwrap() > 0.25);
+    // Informational signals are reported, not judged.
+    let info = &c["informational"];
+    assert_eq!(info["non_passive_scroll_listeners"]["instrumented"], true);
+    assert_eq!(
+        info["non_passive_scroll_listeners"]["items"][0]["type"],
+        "wheel"
+    );
+    assert_eq!(
+        info["non_passive_scroll_listeners"]["items"][0]["target"],
+        "window"
+    );
+    assert_eq!(info["content_visibility_candidates"]["count"], 1);
+}
+
+#[test]
+fn live_motion_audits_pass_on_the_fixed_page() {
+    let (tmp, run) = run_fixture_at("scenario-motion-fixed.json", &serve_fixtures());
+    if !runnable(&run) {
+        return;
+    }
+    assert_eq!(outcome(&run, "assert-compositor"), CheckOutcome::Passed);
+    let c = evidence_json(&tmp, &run, "assert-compositor");
+    // A transform animation was really running and inspected, and found fine.
+    assert!(c["animations_inspected"].as_u64().unwrap() >= 1);
+    assert_eq!(c["layout_animations"].as_array().unwrap().len(), 0);
+    assert_eq!(c["will_change"]["count"], 1);
+    assert!(c["backdrop_filter"]["max_area_ratio"].as_f64().unwrap() < 0.25);
+    assert_eq!(
+        c["informational"]["non_passive_scroll_listeners"]["count"],
+        0
+    );
+    assert_eq!(
+        c["informational"]["content_visibility_candidates"]["count"],
+        0
+    );
+
+    assert_eq!(outcome(&run, "assert-reduced"), CheckOutcome::Passed);
+    let r = evidence_json(&tmp, &run, "assert-reduced");
+    assert_eq!(r["emulation"]["applied_by_assertion"], true);
+    assert_eq!(r["hidden_elements"].as_array().unwrap().len(), 0);
+    assert_eq!(r["infinite_animations"].as_array().unwrap().len(), 0);
+    assert!(r["sweep"]["elements_checked"].as_u64().unwrap() >= 3);
+}
+
+#[test]
+fn live_reduced_motion_safe_accepts_an_infinite_animation_with_a_pause_control() {
+    let (tmp, run) = run_fixture_at("scenario-motion-ambient.json", &serve_fixtures());
+    if !runnable(&run) {
+        return;
+    }
+    assert_eq!(outcome(&run, "assert-reduced"), CheckOutcome::Passed);
+    let r = evidence_json(&tmp, &run, "assert-reduced");
+    // Reduced motion was emulated by a step: verified, not re-applied.
+    assert_eq!(r["emulation"]["applied_by_assertion"], false);
+    assert_eq!(r["emulation"]["reloaded"], false);
+    assert_eq!(r["infinite_animations"][0]["label"], "div#ambient");
+    assert_eq!(r["infinite_animations"][0]["controlled"], true);
+    assert_eq!(r["pause_control"]["found"], true);
+    assert_eq!(
+        r["pause_control"]["controls"][0]["selector"],
+        "button#toggle"
+    );
+}
+
+#[test]
+fn live_reduced_motion_safe_is_not_checked_when_nothing_measurable_was_in_view() {
+    let (tmp, run) = run_fixture_at("scenario-motion-nomatch.json", &serve_fixtures());
+    if !runnable(&run) {
+        return;
+    }
+    assert_eq!(outcome(&run, "assert-reduced"), CheckOutcome::NotChecked);
+    let r = evidence_json(&tmp, &run, "assert-reduced");
+    assert_eq!(budget(&r, "max_hidden_elements")["status"], "not_checked");
+}
+
+#[test]
+fn motion_scenario_fixtures_match_the_scenario_schema() {
+    use aqk_core::schema::{SchemaKind, validate_yaml_str};
+    let fixtures = repo_root().join("adapters/playwright/fixtures");
+    for name in [
+        "scenario-motion-jank.json",
+        "scenario-motion-clean.json",
+        "scenario-idle-loop.json",
+        "scenario-idle-clean.json",
+        "scenario-emulate.json",
+        "scenario-motion-defects.json",
+        "scenario-motion-fixed.json",
+        "scenario-motion-ambient.json",
+        "scenario-motion-nomatch.json",
+    ] {
+        let raw = fs::read_to_string(fixtures.join(name)).unwrap();
+        validate_yaml_str(SchemaKind::Scenario, &raw)
+            .unwrap_or_else(|e| panic!("{name} failed schema: {e}"));
+    }
+    // The new assertions accept their documented fields.
+    for good in [
+        r#"{"id":"x","title":"x","objective":"x","category":"web","steps":[{"action":"wait","value":1}],"assertions":[{"id":"a","type":"reduced_motion_safe","selector":"main p","settle_ms":300,"max_infinite_animations":1,"max_hidden_elements":0,"max_raf_per_second":3,"checks":["mot-03"]}]}"#,
+        r#"{"id":"x","title":"x","objective":"x","steps":[{"action":"wait","value":1}],"assertions":[{"id":"a","type":"css_compositor_audit","max_layout_animations":2,"max_will_change":20,"max_backdrop_filter_area_ratio":0.5,"checks":["mot-04"]}]}"#,
+    ] {
+        validate_yaml_str(SchemaKind::Scenario, good).unwrap_or_else(|e| panic!("{good}: {e}"));
+    }
+    // Unknown emulate fields and bad presets are rejected.
+    for bad in [
+        r#"{"id":"x","title":"x","objective":"x","steps":[{"action":"emulate","value":{"gpu":1}}]}"#,
+        r#"{"id":"x","title":"x","objective":"x","steps":[{"action":"emulate","value":{"viewport":"tablet"}}]}"#,
+        r#"{"id":"x","title":"x","objective":"x","steps":[{"action":"emulate"}]}"#,
+        r#"{"id":"x","title":"x","objective":"x","steps":[{"action":"scroll_sweep","value":{"step_px":0}}]}"#,
+        r#"{"id":"x","title":"x","objective":"x","steps":[{"action":"wait","value":1}],"assertions":[{"id":"a","type":"reduced_motion_safe","max_infinite_animations":-1}]}"#,
+        r#"{"id":"x","title":"x","objective":"x","steps":[{"action":"wait","value":1}],"assertions":[{"id":"a","type":"reduced_motion_safe","settle_ms":"slow"}]}"#,
+        r#"{"id":"x","title":"x","objective":"x","steps":[{"action":"wait","value":1}],"assertions":[{"id":"a","type":"reduced_motion_safe","selector":""}]}"#,
+        r#"{"id":"x","title":"x","objective":"x","steps":[{"action":"wait","value":1}],"assertions":[{"id":"a","type":"css_compositor_audit","max_will_change":1.5}]}"#,
+        r#"{"id":"x","title":"x","objective":"x","steps":[{"action":"wait","value":1}],"assertions":[{"id":"a","type":"css_compositor_audit","max_backdrop_filter_area_ratio":-0.1}]}"#,
+        r#"{"id":"x","title":"x","objective":"x","steps":[{"action":"wait","value":1}],"assertions":[{"id":"a","type":"css_compositor_audit","max_layout_animation":0}]}"#,
+        r#"{"id":"x","title":"x","objective":"x","steps":[{"action":"wait","value":1}],"assertions":[{"id":"a","type":"motion_audit"}]}"#,
+    ] {
+        assert!(
+            validate_yaml_str(SchemaKind::Scenario, bad).is_err(),
+            "{bad}"
+        );
+    }
+}

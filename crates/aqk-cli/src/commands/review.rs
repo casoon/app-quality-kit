@@ -153,6 +153,7 @@ pub(crate) fn cmd_review_manual(kit_root: &Path, cwd: &Path, skill_query: &str) 
 
     let doctor = run_doctor(cwd);
     let run = RunRecord {
+        warnings: Vec::new(),
         run_id: format!(
             "run-{}-{}",
             Utc::now().format("%Y%m%d-%H%M%S"),

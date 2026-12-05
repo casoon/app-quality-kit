@@ -32,7 +32,21 @@ steps:
 `{{fixture.<key>}}` is replaced with the fixture value. Targets are a string or an object with
 `label`, `role`, `test_id`, `selector` or `text`. Actions include `navigate`, `click`, `fill`,
 `select`, `press`, `resize_window`, `restart_app`, `screenshot` and `assert`; see the schema for
-the full list and the expectation types.
+the full list and the expectation types. The web steps `emulate`, `scroll_sweep` and `idle_wait`
+(see [Motion and rendering](../automated-runs/#motion-and-rendering)) take an object as `value`:
+
+```yaml
+steps:
+  - action: emulate
+    value:
+      viewport: mobile          # desktop (1440x900), mobile (390x844) or { width, height }
+      cpu_throttle: 4           # CPU slowdown factor >= 1 (Chromium only)
+      reduced_motion: reduce    # reduce | no-preference
+  - action: scroll_sweep
+    value: { step_px: 300, pause_ms: 100, cycles: 10 }
+  - action: idle_wait
+    value: { duration_ms: 5000 }
+```
 
 A `visual_baseline` assertion (`{ id, type: visual_baseline, target?, threshold? }`) captures a
 screenshot of the page or the `target` element and compares it with
@@ -60,11 +74,23 @@ screenshot of the page or the `target` element and compares it with
 | `settings` | `language-theme-persistence` | language, dark mode, persistence |
 | `database` | `data-survives-restart` | persistence, connection loss (needs a real backend) |
 | `network` | `offline-slow-timeout` | offline, slow network, reconnect (needs a real backend) |
+| `web` | `scroll-and-motion` | desktop scroll sweep: rendering budget, compositor-friendly animation, console and accessibility |
+| `web` | `reduced-motion-and-idle` | content stays visible and loops stop under reduced motion; idle page does no work |
+| `web` | `mobile-throttled-scroll` | ten scroll cycles at a mobile viewport with 4x CPU throttling: long frames and heap growth |
 
 The `database` and `network` scenarios need a real backend. A mock cannot prove persistence or
 fail realistically, so a run against a mock proves nothing; record it as `not_checked`. With
 `testing.backend: mock` in `.aqk/project.yaml`, workflow runs pre-fill the checklist items marked
 `real-backend` (`uj-04`, `data-01`, `err-02`, `err-04`) as `not_checked` with that reason.
+
+The three `web` scenarios are the building blocks of the
+[`web-experience-review`](../../reference/workflows/#web-experience-review) workflow and test an
+animation-heavy page at `application.url`. Their assertions carry `checks: [mot-..]` so
+`aqk run import` can set the matching items of the
+[`aqk-motion-rendering-audit`](../../reference/skills/#motion-and-rendering-audit) checklist. What a
+browser cannot measure (GSAP/ScrollTrigger instance counts, passive listeners,
+`content-visibility`, JS-driven motion) is an `assert` step with a plain-string `expect`, which stays
+`not_checked` and is checked by hand.
 
 Each scenario lists a `reset_before_run` precondition that corresponds to
 `testing.reset_before_run` in `.aqk/project.yaml`. Targets and fixtures are placeholders: copy a

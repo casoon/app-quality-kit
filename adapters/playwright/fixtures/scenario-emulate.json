@@ -1,0 +1,14 @@
+{
+  "id": "fixture-emulate",
+  "title": "Emulate reduced motion, CPU throttle and a mobile viewport",
+  "objective": "The emulate action changes the media feature, the viewport and the CPU rate; the page reads them back.",
+  "steps": [
+    { "action": "navigate", "value": "motion.html?mode=clean" },
+    { "action": "emulate", "value": { "reduced_motion": "reduce", "cpu_throttle": 4, "viewport": "mobile" }, "expect": { "type": "text_equals", "target": { "selector": "#env" }, "value": "reduced-motion:true width:390" } },
+    { "action": "emulate", "value": { "reduced_motion": "no-preference", "viewport": "desktop" }, "expect": { "type": "text_equals", "target": { "selector": "#env" }, "value": "reduced-motion:false width:1440" } },
+    { "action": "idle_wait", "value": 300 }
+  ],
+  "assertions": [
+    { "id": "idle", "type": "idle_budget", "max_raf_per_second": 2 }
+  ]
+}

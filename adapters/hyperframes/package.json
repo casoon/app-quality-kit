@@ -1,0 +1,13 @@
+{
+  "name": "@aqk/adapter-hyperframes",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "HyperFrames tutorial renderer for App Quality Kit (AQK). Optional: install the pinned CLI here with npm install.",
+  "scripts": {
+    "test": "node --test render-tutorial.test.mjs"
+  },
+  "devDependencies": {
+    "hyperframes": "0.10.15"
+  }
+}

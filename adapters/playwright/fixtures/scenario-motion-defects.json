@@ -1,0 +1,12 @@
+{
+  "id": "fixture-motion-defects",
+  "title": "Motion defects page",
+  "objective": "Content stuck at opacity 0 under reduced motion, an infinite animation without a pause control, animated layout properties, blanket will-change and a large backdrop blur fail both audits.",
+  "steps": [
+    { "action": "navigate", "value": "motion-defects.html" }
+  ],
+  "assertions": [
+    { "id": "reduced", "type": "reduced_motion_safe", "checks": ["mot-01", "mot-03"] },
+    { "id": "compositor", "type": "css_compositor_audit", "checks": ["mot-04", "mot-05", "mot-06"] }
+  ]
+}

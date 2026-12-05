@@ -1,0 +1,47 @@
+id: reduced-motion-and-idle
+title: Reduced motion and idle behavior
+objective: With prefers-reduced-motion set to reduce, confirm all content is visible and continuous motion is removed or controllable, and that the page stops animating when left idle. JS-driven motion beyond requestAnimationFrame loops is checked by hand.
+category: web
+steps:
+  - action: emulate
+    value:
+      reduced_motion: reduce
+    caption: Request reduced motion before the page loads.
+  - action: navigate
+    value: /
+    expect:
+      type: visible
+      target:
+        role: main
+    caption: Open the page with reduced motion requested.
+  - action: scroll_sweep
+    value:
+      step_px: 300
+      pause_ms: 150
+    note: Scroll the whole page so entrance animations would have run.
+    caption: Scroll through the whole page.
+  - action: screenshot
+    value: reduced-motion-bottom.png
+  - action: idle_wait
+    value:
+      duration_ms: 5000
+    caption: Leave the page idle.
+  - action: assert
+    note: Check that GSAP/ScrollTrigger, Canvas/WebGL, and video animation is disabled or simplified under reduced motion, for example through gsap.matchMedia().
+    expect: No JS-driven parallax, canvas, or video motion plays.
+assertions:
+  - id: reduced_motion_safe
+    type: reduced_motion_safe
+    description: Content scrolled into view stays visible, and no infinite animation or requestAnimationFrame loop runs without a pause control.
+    checks: [mot-01, mot-02, mot-03]
+  - id: idle_budget
+    type: idle_budget
+    description: The idle page does no continuous rendering or script work.
+    checks: [mot-09]
+  - id: reduced_motion_visual
+    type: visual_baseline
+    description: The reduced-motion rendering matches the approved baseline.
+  - id: reduced_motion_a11y
+    type: a11y_no_violations
+    description: The page passes accessibility checks with reduced motion.
+review: [accessibility, performance, visual_consistency]

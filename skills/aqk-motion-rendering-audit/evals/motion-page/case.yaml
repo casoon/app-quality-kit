@@ -1,0 +1,25 @@
+description: Motion and rendering audit of the motion fixture (reduced motion, layout-property animation, will-change, idle loop, content stuck hidden)
+target: adapters/playwright/fixtures/motion-defects.html
+mode: agent
+expected_checks:
+  - mot-01
+  - mot-03
+  - mot-04
+  - mot-05
+  - mot-09
+expected_findings:
+  - category: performance
+    severity: [major, minor]
+    keywords_any: ["reduced motion", "prefers-reduced-motion", "reduce"]
+  - category: performance
+    severity: [critical, major]
+    keywords_any: ["opacity", "hidden", "stuck", "invisible"]
+  - category: performance
+    severity: [major, minor]
+    keywords_any: ["layout", "left", "width", "margin", "compositor", "transform"]
+  - category: performance
+    severity: [major, minor, improvement]
+    keywords_any: ["will-change", "layer"]
+  - category: performance
+    severity: [major, minor]
+    keywords_any: ["idle", "requestanimationframe", "raf", "loop", "offscreen"]

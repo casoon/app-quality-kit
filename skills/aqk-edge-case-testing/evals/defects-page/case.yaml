@@ -1,0 +1,17 @@
+description: Edge case testing of the defect fixture (email validation classes, delete on an empty list)
+target: adapters/playwright/fixtures/defects.html
+mode: agent
+expected_checks:
+  - edge-01
+  - edge-04
+  - edge-06
+expected_findings:
+  - category: functional
+    severity: [major, critical, minor]
+    keywords_any: ["only @", "accepts @", "@ is accepted", "invalid email", "accepts invalid"]
+  - category: functional
+    severity: [major, critical, minor]
+    keywords_any: ["empty list", "no contacts", "zero contacts", "typeerror", "uncaught"]
+  - category: usability
+    severity: [minor, major]
+    keywords_any: ["field", "not tied", "unclear", "invalid input", "guidance"]
