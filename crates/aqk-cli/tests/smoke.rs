@@ -790,7 +790,7 @@ fn install_targets_use_their_own_directories_per_project_and_global() {
             "{agent}: {}",
             String::from_utf8_lossy(&out.stderr)
         );
-        assert!(String::from_utf8_lossy(&out.stdout).contains("Installed 19 AQK skills"));
+        assert!(String::from_utf8_lossy(&out.stdout).contains("Installed 20 AQK skills"));
         assert!(
             home.path()
                 .join(dir)
