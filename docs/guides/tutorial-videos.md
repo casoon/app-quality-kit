@@ -6,8 +6,8 @@ order: 5
 
 A tutorial must show what the app really does. AQK therefore builds video material only from
 a **recorded** run of the scenario in which every check passed. Video and interaction trace
-come straight from the Playwright run; nothing is synthesized. This applies to web UIs; the
-desktop (Tauri) app has no recorder yet.
+come straight from the recorded run; nothing is synthesized. Web UIs are recorded with
+Playwright, desktop (Tauri) apps with WebdriverIO and an FFmpeg window capture.
 
 ```sh
 aqk scenario run create-record --automated --driver playwright --record
@@ -27,6 +27,20 @@ Written to `.aqk/runs/<run-id>/recording/`:
 | --- | --- |
 | `recording.webm` | the browser session |
 | `interaction-trace.json` | per step: action, target, `start_ms`/`end_ms` since video start, outcome, screenshot path (for `screenshot` steps), element bounding box for markers |
+
+### Desktop (Tauri) apps
+
+```sh
+aqk scenario run create-record --automated --driver webdriverio --record
+```
+
+The WebdriverIO adapter captures the app window with FFmpeg (`avfoundation` on macOS, `x11grab` on
+Linux, `gdigrab` on Windows) and writes `recording.mp4` plus the same `interaction-trace.json`
+format; the video is the size of the app window. Prerequisites: FFmpeg on `PATH` and, on macOS,
+**Screen Recording** permission for the terminal or host app running `aqk` (see
+[Automated runs](automated-runs.md#recording-a-desktop-run---record)). Without them the run is
+unaffected, a warning notes that recording was skipped, and `aqk video create` has nothing to build
+from.
 
 Typed values are never written to the trace. A run without `--record`, a dry run, or a run
 whose browser session did not start has no recording.

@@ -44,6 +44,7 @@ import {
 } from "../lib.mjs";
 import { StaleCacheError, parseStepCache, performCacheFirst } from "../step-cache.mjs";
 import { cleanupRespawned, createRelaunch } from "../restart.mjs";
+import { buildTrace, createTraceRecorder, startCapture } from "../record.mjs";
 import { driverProvider } from "../wdio.conf.mjs";
 
 const scenario = prepareScenario(process.env.AQK_SCENARIO_JSON);
@@ -291,7 +292,7 @@ async function waitActionable(el, timeout = 2000) {
   for (let n = 0; ; n++) {
     cur = await exec(actionabilityInPage, elementRef(el));
     const st = actionabilityStep(prev, cur);
-    if (st.ready) return;
+    if (st.ready) return cur.rect ?? null;
     prev = st.prev;
     if (Date.now() > deadline) break;
     await sleep(pollDelay(n));
@@ -299,9 +300,11 @@ async function waitActionable(el, timeout = 2000) {
   throw new Error(`Element is not actionable after ${timeout} ms: ${cur.reason || "its position keeps changing"}`);
 }
 
+let clickRect = null; // [x, y, w, h] in CSS px of the element last clicked, for the recording trace
+
 /** Pointer actions on an element: `clicks` presses of `button` (null: only move over it). */
 async function pointerClicks(el, button, clicks) {
-  await waitActionable(el);
+  clickRect = await waitActionable(el);
   const actions = [{ type: "pointerMove", origin: elementRef(el), x: 0, y: 0 }];
   for (let k = 0; k < clicks; k++) actions.push({ type: "pointerDown", button }, { type: "pointerUp", button });
   await browser.performActions([{ type: "pointer", id: "mouse", parameters: { pointerType: "mouse" }, actions }]);
@@ -500,6 +503,78 @@ function persist(reason) {
 }
 let persisted = false;
 
+// ---- recording (AQK_RECORD=1): ffmpeg window capture + interaction trace ----------------------
+// A recording is only kept when ffmpeg really captured it; otherwise a warning says why and no
+// trace is written. Step results are never affected.
+const recordRequested = process.env.AQK_RECORD === "1";
+const recordingDir = runDir ? join(runDir, "recording") : null;
+const stepHoldMs = Number(process.env.AQK_STEP_HOLD_MS ?? 700) || 0;
+const traceRecorder = createTraceRecorder();
+let recording = null; // { stop, startedAtMs, viewport, chrome, file }
+const sinceStart = () => (recording ? Date.now() - recording.startedAtMs : 0);
+
+function recordingWarning(note) {
+  if (!warnings.includes(note)) warnings.push(note);
+}
+
+async function beginRecording() {
+  if (!recordRequested) return;
+  if (!recordingDir) return recordingWarning("Recording skipped, no video was captured: no run directory (AQK_RUN_ID is not set).");
+  try {
+    const rect = await browser.getWindowRect();
+    const m = await exec(() => ({ dpr: window.devicePixelRatio || 1, iw: window.innerWidth, ih: window.innerHeight, ow: window.outerWidth, oh: window.outerHeight }));
+    mkdirSync(recordingDir, { recursive: true });
+    const file = join(recordingDir, "recording.mp4");
+    const cap = await startCapture({ rect, scale: m.dpr, outFile: file });
+    if (!cap.ok) return recordingWarning(cap.note);
+    recording = {
+      stop: cap.stop,
+      kill: cap.kill,
+      startedAtMs: cap.startedAtMs,
+      file,
+      viewport: { width: Math.round(rect.width), height: Math.round(rect.height) },
+      // Window frame around the web content (title bar, borders): element boxes are relative to the content.
+      chrome: { x: Math.max(0, (m.ow - m.iw) / 2), y: Math.max(0, m.oh - m.ih) },
+    };
+  } catch (e) {
+    recordingWarning(`Recording skipped, no video was captured: ${firstLine(e)}`);
+  }
+}
+
+/** Element box ([x, y, w, h], CSS px in the page) in the coordinates of the recorded window. */
+function boxInVideo(r) {
+  if (!recording || !r) return null;
+  return { x: Math.round(r[0] + recording.chrome.x), y: Math.round(r[1] + recording.chrome.y), width: Math.round(r[2]), height: Math.round(r[3]) };
+}
+
+async function finishRecording() {
+  if (!recording) return;
+  const rec = recording;
+  recording = null;
+  const endMs = Date.now() - rec.startedAtMs;
+  try {
+    const stopped = await rec.stop();
+    if (!stopped.ok) return recordingWarning(stopped.note);
+    writeFileSync(
+      join(recordingDir, "interaction-trace.json"),
+      JSON.stringify(
+        buildTrace({
+          scenarioId: scenario.id || "scenario",
+          startedAtMs: rec.startedAtMs,
+          durationMs: endMs,
+          video: "recording.mp4",
+          viewport: rec.viewport,
+          events: traceRecorder.events,
+        }),
+        null,
+        2,
+      ),
+    );
+  } catch (e) {
+    recordingWarning(`Recording skipped, no video was captured: ${firstLine(e)}`);
+  }
+}
+
 // The service only knows the original app PID, so the respawned process is stopped here.
 process.on("exit", () => {
   try {
@@ -507,6 +582,7 @@ process.on("exit", () => {
   } catch {
     // already gone
   }
+  recording?.kill?.(); // a capture left running when the session was cut short
 });
 
 describe("AQK scenario", () => {
@@ -527,7 +603,28 @@ describe("AQK scenario", () => {
     try {
       await exec(installErrorHook);
       await probeVisibility("at session start");
-      for (let i = 0; i < steps.length; i++) await execStep(steps[i], i);
+      await beginRecording();
+      for (let i = 0; i < steps.length; i++) {
+        const skipped = Boolean(aborted || notPerformed || ended);
+        const before = results.length;
+        const startMs = sinceStart();
+        clickRect = null;
+        await execStep(steps[i], i);
+        if (recording && !skipped && results.length > before) {
+          if (stepHoldMs > 0) await sleep(stepHoldMs);
+          const res = results[before];
+          traceRecorder.add({
+            step: i + 1,
+            action: steps[i].action,
+            target: steps[i].target,
+            startMs,
+            endMs: sinceStart(),
+            outcome: res.outcome,
+            screenshot: (res.evidence || []).find((e) => e.endsWith(".png")) ?? null,
+            bbox: boxInVideo(clickRect),
+          });
+        }
+      }
 
       for (let i = 0; i < assertions.length && !ended; i++) {
         const a = assertions[i];
@@ -550,6 +647,7 @@ describe("AQK scenario", () => {
     } catch (e) {
       ended = ended || `session ended: ${describeDead(e)}`;
     } finally {
+      await finishRecording();
       if (!persisted) {
         persisted = true;
         persist("session ended before this check ran");

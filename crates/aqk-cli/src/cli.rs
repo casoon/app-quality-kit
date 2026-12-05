@@ -199,7 +199,7 @@ pub(crate) enum ScenarioAction {
         /// With --automated: start no session, record every check as not_checked
         #[arg(long)]
         dry_run: bool,
-        /// With --automated --driver playwright: record a video and an interaction trace
+        /// With --automated (playwright or webdriverio): record a video and an interaction trace
         /// (needed by `aqk video create`)
         #[arg(long)]
         record: bool,

@@ -65,7 +65,7 @@ pub fn assert_passing_run(run: &RunRecord, scenario_id: &str) -> Result<()> {
     Ok(())
 }
 
-/// Interaction trace as written by the Playwright adapter during a recorded run
+/// Interaction trace as written by the Playwright and WebdriverIO adapters during a recorded run
 /// (`.aqk/runs/<run-id>/recording/interaction-trace.json`). Times are milliseconds since the
 /// start of the video.
 #[derive(Debug, Clone, Deserialize)]
@@ -120,7 +120,7 @@ pub fn load_recorded_trace(
     let path = recording_dir(project_root, &run.run_id).join("interaction-trace.json");
     if !path.is_file() {
         bail!(
-            "Run '{}' has no recording ({} missing). Record it first: `aqk scenario run {} --automated --driver playwright --record`, then run `aqk video create` again.",
+            "Run '{}' has no recording ({} missing). Record it first: `aqk scenario run {} --automated --driver playwright --record` (or `--driver webdriverio --record` for a Tauri app), then run `aqk video create` again.",
             run.run_id,
             path.display(),
             scenario_id

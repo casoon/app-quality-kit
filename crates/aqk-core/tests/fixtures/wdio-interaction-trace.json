@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "scenario_id": "wdio-demo",
+  "viewport": {
+    "width": 1000,
+    "height": 700
+  },
+  "video": "recording.mp4",
+  "duration_ms": 6100,
+  "started_at": "2026-12-02T10:00:00.000Z",
+  "events": [
+    {
+      "step": 1,
+      "action": "navigate",
+      "target": null,
+      "selector": null,
+      "start_ms": 0,
+      "end_ms": 1200,
+      "outcome": "passed",
+      "screenshot": null,
+      "bbox": null
+    },
+    {
+      "step": 2,
+      "action": "click",
+      "target": "Add",
+      "selector": "#add",
+      "start_ms": 1900,
+      "end_ms": 2600,
+      "outcome": "passed",
+      "screenshot": null,
+      "bbox": {
+        "x": 24,
+        "y": 80,
+        "width": 96,
+        "height": 32
+      }
+    },
+    {
+      "step": 3,
+      "action": "fill",
+      "target": "name",
+      "selector": null,
+      "start_ms": 2600,
+      "end_ms": 4000,
+      "outcome": "passed",
+      "screenshot": null,
+      "bbox": null
+    },
+    {
+      "step": 4,
+      "action": "press",
+      "target": null,
+      "selector": null,
+      "start_ms": 4700,
+      "end_ms": 5400,
+      "outcome": "passed",
+      "screenshot": null,
+      "bbox": null
+    }
+  ]
+}

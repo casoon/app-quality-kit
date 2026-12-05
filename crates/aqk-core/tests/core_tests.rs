@@ -431,6 +431,87 @@ fn video_pipeline_blocks_failing_run_and_generates_bundle_for_passing_run() {
     assert!(bundle.video_object_path.is_file());
 }
 
+/// The trace written by the WebdriverIO adapter (`adapters/webdriverio/record.mjs`, fixture kept in
+/// sync by `record.test.mjs`) builds a video bundle like the Playwright one does.
+#[test]
+fn video_bundle_accepts_trace_written_by_the_webdriverio_adapter() {
+    use aqk_core::models::ScenarioStep;
+    let tmp = tempdir().unwrap();
+    init_project(tmp.path(), "DemoApp", "tauri", "npm run tauri dev").unwrap();
+    let cfg = load_project(tmp.path()).unwrap();
+    let mut scenario = load_scenario(tmp.path(), Some(&repo_root()), "create-record").unwrap();
+    scenario.id = "wdio-demo".to_string();
+    let step = |action: &str, target: Option<&str>| ScenarioStep {
+        action: action.to_string(),
+        target: target.map(|t| serde_json::json!({ "label": t })),
+        value: None,
+        expect: None,
+        note: None,
+        caption: None,
+    };
+    scenario.steps = vec![
+        step("navigate", None),
+        step("click", Some("Add")),
+        step("fill", Some("Name")),
+        step("press", None),
+    ];
+    let run = RunRecord {
+        warnings: Vec::new(),
+        run_id: "run-wdio-01".to_string(),
+        project: "DemoApp".to_string(),
+        started_at: Utc::now(),
+        finished_at: Some(Utc::now()),
+        mode: ExecutionMode::Automated,
+        workflow: None,
+        retest_of: None,
+        skill: None,
+        scenario: Some(scenario.id.clone()),
+        platform: Some("macos".to_string()),
+        git_commit: None,
+        tool_versions: BTreeMap::new(),
+        checks: (1..=4)
+            .map(|n| CheckResult {
+                reason: None,
+                id: format!("step-{n:02}"),
+                category: "crud".to_string(),
+                title: format!("Step {n}"),
+                outcome: CheckOutcome::Passed,
+                note: None,
+                evidence: Vec::new(),
+                step: None,
+                resolution: None,
+            })
+            .collect(),
+        findings: Vec::new(),
+    };
+    save_run(tmp.path(), &run).unwrap();
+
+    let rec = aqk_core::video::recording_dir(tmp.path(), &run.run_id);
+    fs::create_dir_all(&rec).unwrap();
+    fs::write(rec.join("recording.mp4"), b"not a real video").unwrap();
+    fs::copy(
+        repo_root().join("crates/aqk-core/tests/fixtures/wdio-interaction-trace.json"),
+        rec.join("interaction-trace.json"),
+    )
+    .unwrap();
+
+    let bundle = create_video_bundle(tmp.path(), &cfg, &scenario, &run, None).unwrap();
+    let trace: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&bundle.trace_path).unwrap()).unwrap();
+    assert_eq!(trace["video"], "recording-raw.mp4");
+    assert_eq!(trace["viewport"]["width"], 1000);
+    assert_eq!(trace["events"][1]["timestamp_ms"], 1900);
+    assert_eq!(trace["events"][1]["bbox"]["width"], 96);
+    // the adapter keeps steps monotonic: step 3 was clamped to start after step 2 ended
+    assert_eq!(trace["events"][2]["timestamp_ms"], 2600);
+    assert!(bundle.output_dir.join("recording-raw.mp4").is_file());
+    let vtt = fs::read_to_string(&bundle.vtt_path).unwrap();
+    assert!(vtt.contains("00:00:01.900 --> 00:00:02.600"), "{vtt}");
+    let chapters = fs::read_to_string(&bundle.youtube_chapters_path).unwrap();
+    assert!(chapters.starts_with("00:00 "), "{chapters}");
+    assert!(bundle.documentation_path.is_file());
+}
+
 #[test]
 fn automated_adapter_marks_missing_runtime_as_not_checked() {
     let tmp = tempdir().unwrap();

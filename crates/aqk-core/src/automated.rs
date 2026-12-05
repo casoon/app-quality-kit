@@ -128,10 +128,11 @@ pub fn run_automated_scenario_with(
     )
 }
 
-/// Like [`run_automated_scenario_with`]; with `record` the Playwright adapter also writes a
-/// screen recording and an interaction trace to `.aqk/runs/<run-id>/recording/`
-/// (`recording.webm`, `interaction-trace.json`). Recording is only available for the Playwright
-/// driver. The `CheckResult` contract is unchanged; trace and video are plain files.
+/// Like [`run_automated_scenario_with`]; with `record` the adapter also writes a screen recording
+/// and an interaction trace to `.aqk/runs/<run-id>/recording/` (`interaction-trace.json` and
+/// `recording.webm` for Playwright, `recording.mp4` for WebdriverIO, which captures the app
+/// window with ffmpeg and skips the video with a run warning if that is not possible). The
+/// `CheckResult` contract is unchanged; trace and video are plain files.
 pub fn run_automated_scenario_recorded(
     kit_root: &Path,
     project_root: &Path,
@@ -141,11 +142,6 @@ pub fn run_automated_scenario_recorded(
     dry_run: bool,
     record: bool,
 ) -> Result<RunRecord> {
-    if record && driver != AutomatedDriver::Playwright {
-        anyhow::bail!(
-            "--record is only supported with the Playwright driver (`--driver playwright`)."
-        );
-    }
     let run_id = format!(
         "run-{}-{}",
         Utc::now().format("%Y%m%d-%H%M%S"),
