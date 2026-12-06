@@ -13,6 +13,10 @@ schemas and CLI behaviour.
 - **Adapters:** the WebdriverIO adapter replays the verified step cache (`AQK_STEP_CACHE_JSON`) cache first, falls back to the scenario target and records `resolution` per check ([#29](https://github.com/casoon/app-quality-kit/issues/29)). Details: [Scenarios](https://casoon.github.io/app-quality-kit/docs/guides/scenarios/).
 - **Adapters:** `--record` works with the WebdriverIO driver: it writes an `interaction-trace.json` for `aqk video create` and captures the app window with `ffmpeg`; without `ffmpeg` or screen-recording permission the capture is skipped with a warning ([#30](https://github.com/casoon/app-quality-kit/issues/30)). Details: [Automated runs](https://casoon.github.io/app-quality-kit/docs/guides/automated-runs/).
 
+### Changed
+
+- **Build:** the release profile uses `lto = "thin"` and `codegen-units = 1`, which shrinks the `aqk` binary by about 17 % (10.1 MB to 8.8 MB on macOS arm64). `serde` and `serde_yaml_ng` are no longer direct dependencies of `aqk-cli`.
+
 ## [0.5.0] - 2026-12-05
 
 ### Added
