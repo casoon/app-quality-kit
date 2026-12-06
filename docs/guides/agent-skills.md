@@ -74,9 +74,12 @@ After changing a skill, an eval shows whether an agent still uses it as intended
   and `keywords_any`, of which one must appear in a finding's title, expected, observed or
   recommendation text).
 
-The target is `adapters/playwright/fixtures/defects.html`, a small contacts page with deliberate
-defects listed in `adapters/playwright/fixtures/README.md`; the regression and release cases use
-the failing scenario and the `release-candidate` fixture described there. Evals are not installed by
+Every one of the 20 skills has at least one case (a test enforces this). Most use
+`adapters/playwright/fixtures/defects.html`, a small contacts page with deliberate defects listed in
+`adapters/playwright/fixtures/README.md`; the regression and release cases use the failing scenario
+and the `release-candidate` fixture described there. The discovery, quality-review, cross-platform,
+documentation, tutorial-video, user-journey and video-publishing cases use small fixtures in the
+subfolders of `adapters/playwright/fixtures/`. Evals are not installed by
 `aqk install` and not part of the embedded kit; they need a checkout (or `AQK_HOME`).
 
 Running the agent is up to you; AQK only grades the result:

@@ -3,7 +3,10 @@ use anyhow::{Context, Result, bail};
 use aqk_core::kit::resolve_kit_root;
 use aqk_core::project::{list_runs, load_project};
 use aqk_core::runs::release_gate_for;
-use aqk_report::{Lang, compare_runs, render_html_lang, render_json_lang, render_markdown_lang};
+use aqk_report::{
+    Lang, build_trend, compare_runs, render_html_lang, render_json_lang, render_markdown_lang,
+    render_trend_html, render_trend_json, render_trend_markdown,
+};
 use std::fs;
 use std::path::Path;
 
@@ -80,6 +83,86 @@ pub(crate) fn cmd_report(
         }
         println!("  New findings:      {:?}", cmp.new_findings);
         println!("  Resolved findings: {:?}", cmp.resolved_findings);
+    }
+    Ok(())
+}
+
+/// `aqk report --trend`: Markdown, HTML and JSON trend over the last `last` runs matching the
+/// filters, written to `.aqk/trend/`.
+pub(crate) fn cmd_trend(
+    cwd: &Path,
+    format: ReportFormat,
+    last: usize,
+    workflow: Option<&str>,
+    scenario: Option<&str>,
+) -> Result<()> {
+    let mut matching: Vec<_> = list_runs(cwd)?
+        .into_iter()
+        .map(|(_, r)| r)
+        .filter(|r| workflow.is_none_or(|w| r.workflow.as_deref() == Some(w)))
+        .filter(|r| scenario.is_none_or(|s| r.scenario.as_deref() == Some(s)))
+        .collect();
+    matching.sort_by(|a, b| {
+        a.started_at
+            .cmp(&b.started_at)
+            .then_with(|| a.run_id.cmp(&b.run_id))
+    });
+    let skip = matching.len().saturating_sub(last);
+    let kit_root = resolve_kit_root();
+    let window: Vec<_> = matching
+        .into_iter()
+        .skip(skip)
+        .map(|r| {
+            let gate = release_gate_for(kit_root.as_deref(), cwd, &r);
+            (r, gate)
+        })
+        .collect();
+
+    let configured = load_project(cwd)
+        .map(|p| p.review.language)
+        .unwrap_or_else(|_| "en".to_string());
+    let (lang, fell_back) = Lang::resolve(&configured);
+    if fell_back {
+        println!("Note: report language '{configured}' is not supported; using English.");
+    }
+    let trend = build_trend(&window, lang);
+    if trend.runs.is_empty() {
+        println!("{}", render_trend_markdown(&trend, lang).trim_end());
+        return Ok(());
+    }
+
+    let dir = cwd.join(".aqk").join("trend");
+    fs::create_dir_all(&dir)?;
+    let md = render_trend_markdown(&trend, lang);
+    match format {
+        ReportFormat::Md => {
+            let p = dir.join("trend.md");
+            fs::write(&p, &md)?;
+            println!("{md}\nSaved: {}", p.display());
+        }
+        ReportFormat::Html => {
+            let p = dir.join("trend.html");
+            fs::write(&p, render_trend_html(&trend, lang))?;
+            println!("HTML trend report saved to {}", p.display());
+        }
+        ReportFormat::Json => {
+            let js = render_trend_json(&trend, lang)?;
+            let p = dir.join("trend.json");
+            fs::write(&p, &js)?;
+            println!("{js}\nSaved: {}", p.display());
+        }
+        ReportFormat::All => {
+            fs::write(dir.join("trend.md"), &md)?;
+            fs::write(dir.join("trend.html"), render_trend_html(&trend, lang))?;
+            fs::write(dir.join("trend.json"), render_trend_json(&trend, lang)?)?;
+            println!(
+                "Generated trend.md, trend.html, and trend.json in {}",
+                dir.display()
+            );
+        }
+    }
+    if trend.runs.len() < 2 {
+        println!("{}", lang.trend_one_run());
     }
     Ok(())
 }

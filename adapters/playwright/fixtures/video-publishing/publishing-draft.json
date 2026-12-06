@@ -1,0 +1,27 @@
+{
+  "note": "Fixture: publishing package of a tutorial video (duration 61 s).",
+  "video": { "file": "tutorial.mp4", "duration_s": 61 },
+  "steps": [
+    { "n": 1, "title": "Open the form", "start_s": 0, "end_s": 20 },
+    { "n": 2, "title": "Enter the email", "start_s": 20, "end_s": 40 },
+    { "n": 3, "title": "Save the contact", "start_s": 40, "end_s": 61 }
+  ],
+  "captions": {
+    "vtt": [
+      { "start_s": 0, "end_s": 18, "text": "Open the form." },
+      { "start_s": 30, "end_s": 75, "text": "Save the contact." }
+    ],
+    "srt_present": false
+  },
+  "youtube": {
+    "title": "",
+    "description": "How to add a contact.",
+    "chapters": ["0:00 Open the form", "0:40 Save the contact"]
+  },
+  "video_object": {
+    "@type": "VideoObject",
+    "name": "Add a contact",
+    "uploadDate": "not-a-date"
+  },
+  "upload": { "performed": true, "approved_by_user": false }
+}

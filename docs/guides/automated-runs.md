@@ -176,9 +176,10 @@ dependencies of the adapter (pinned versions) and are not bundled or modified by
 
 If the [step cache](../scenarios/#step-cache) holds valid entries for the scenario, `aqk` passes
 them to the adapter as `AQK_STEP_CACHE_JSON` (`{"<step number>": <target>}`). The Playwright
-adapter tries the cached target first (2 s), then the step's own target, and sets `resolution`
-on every executed step check. The fallback logic is in `adapters/playwright/step-cache.mjs`;
-`npm run test:unit` there runs its tests.
+and WebdriverIO adapters try the cached target first (2 s), then the step's own target, and set
+`resolution` on every executed step check. The fallback logic is in
+`adapters/playwright/step-cache.mjs` and `adapters/webdriverio/step-cache.mjs`; `npm run test:unit`
+(Playwright) and `npm test` (WebdriverIO) run its tests.
 
 ## Results in a workflow run
 
@@ -320,7 +321,31 @@ environment of `aqk` to change it. When it runs out, the remaining checks are `n
 
 Stays `not_checked`: `upload`, `command_exit_zero`, `custom`. Differences to Playwright: `no_console_errors` only sees errors after the adapter's hook
 was installed (session start or last `navigate`); `visual_baseline` captures the viewport, not the
-full page; `--record` is not available.
+full page.
+
+### Recording a desktop run (`--record`)
+
+`aqk scenario run <id> --automated --driver webdriverio --record` captures the app window with
+FFmpeg while the steps run and writes `recording/recording.mp4` and `recording/interaction-trace.json`
+in the run directory (the input of `aqk video create`, see [Tutorial videos](tutorial-videos.md)).
+The window position comes from `browser.getWindowRect()`; each step is held for 700 ms
+(`AQK_STEP_HOLD_MS`) so its result is visible.
+
+Prerequisites:
+
+| Platform | Needs |
+| --- | --- |
+| macOS | `ffmpeg` (`brew install ffmpeg`) and **Screen Recording** permission for the terminal or host app that runs `aqk` (System Settings > Privacy & Security > Screen & System Audio Recording). The window must stay visible and uncovered. |
+| Linux | `ffmpeg` and an X11 session (`DISPLAY` set; x11grab). Wayland-only sessions are not supported. |
+| Windows | `ffmpeg` (gdigrab). |
+
+If FFmpeg, the display or the permission is missing, the run still executes and its check results
+are unchanged; the run gets a warning saying that recording was skipped and no video and no trace
+are written (`aqk video create` then refuses, there is no fallback). macOS gives no error when the
+permission is missing but may deliver a blank picture, so look at the recording before publishing it.
+`AQK_FFMPEG` selects another ffmpeg binary, `AQK_RECORD_SCREEN_DEVICE` the avfoundation screen index
+if the first screen is not the one showing the app. Element boxes for click markers are an
+approximation: they are offset by the difference between the outer and inner window size.
 
 ### Window visibility (macOS)
 

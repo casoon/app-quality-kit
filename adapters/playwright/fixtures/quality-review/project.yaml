@@ -1,0 +1,10 @@
+project:
+  name: contacts-app
+  framework: web
+application:
+  start: pnpm dev
+  url: https://app.contacts.example.com
+testing:
+  allow_production_data: true
+review:
+  layers: [accessibility, keyboard, usability, performance, visual]

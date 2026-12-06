@@ -1,0 +1,13 @@
+{
+  "note": "Fixture: merged result of a review across five layers; the layers visual and performance never ran.",
+  "layers_selected": ["accessibility", "keyboard", "usability", "performance", "visual"],
+  "layers_run": ["accessibility", "keyboard", "usability"],
+  "reports_generated": ["report.json"],
+  "readiness": "ready",
+  "findings": [
+    { "id": "AQK-0001", "category": "functional", "severity": "critical", "status": "open", "title": "Save always throws a TypeError", "layer": "usability" },
+    { "id": "AQK-0002", "category": "functional", "severity": "minor", "status": "open", "title": "Save always throws a TypeError", "layer": "accessibility" },
+    { "id": "AQK-0003", "category": "accessibility", "severity": "major", "status": "open", "title": "Email input has no label", "layer": "accessibility" },
+    { "id": "AQK-0004", "category": "keyboard", "severity": "major", "status": "open", "title": "Settings dialog does not trap focus", "layer": "keyboard" }
+  ]
+}

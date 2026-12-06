@@ -18,6 +18,11 @@
  *   AQK_DRY_RUN=1      do not start the app; everything is `not_checked`
  *   AQK_RUN_ID         run id; evidence goes to <root>/.aqk/runs/<run id>/evidence/
  *   AQK_ALLOWED_HOSTS  hosts `navigate` may open
+ *   AQK_RECORD=1       capture the app window with ffmpeg to <root>/.aqk/runs/<run id>/recording/recording.mp4
+ *                      and write interaction-trace.json there (adapters/webdriverio/record.mjs); when
+ *                      capture is not possible a warning says why and no recording is written
+ *   AQK_STEP_HOLD_MS   pause after each recorded step (default 700)
+ *   AQK_FFMPEG, AQK_RECORD_SCREEN_DEVICE  ffmpeg binary / macOS avfoundation screen index override
  */
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";

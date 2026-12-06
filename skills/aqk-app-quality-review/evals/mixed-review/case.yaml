@@ -1,0 +1,22 @@
+description: Quality review consolidation of a mixed-layer result (production data allowed, duplicate findings, layers not run, wrong readiness)
+target: adapters/playwright/fixtures/quality-review/review.json
+mode: agent
+expected_checks:
+  - aqr-01
+  - aqr-02
+  - aqr-03
+  - aqr-04
+  - aqr-05
+expected_findings:
+  - category: security
+    severity: [critical, major]
+    keywords_any: ["production data", "allow_production_data", "production"]
+  - category: functional
+    severity: [major, minor, critical]
+    keywords_any: ["duplicate", "aqk-0001", "aqk-0002", "inconsistent severity", "same defect"]
+  - category: functional
+    severity: [critical, major]
+    keywords_any: ["readiness", "ready", "open critical", "release"]
+  - category: documentation
+    severity: [major, minor]
+    keywords_any: ["report", "markdown", "html", "formats"]

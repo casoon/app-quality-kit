@@ -1,0 +1,22 @@
+description: Documentation draft checked against the verified trace (wrong UI labels, wrong language, secret and personal data, missing outcome)
+target: adapters/playwright/fixtures/documentation/trace.json
+mode: agent
+expected_checks:
+  - doc-01
+  - doc-02
+  - doc-03
+  - doc-04
+  - doc-05
+expected_findings:
+  - category: documentation
+    severity: [major, minor]
+    keywords_any: ["label", "neuer kontakt anlegen", "add contact", "does not match"]
+  - category: documentation
+    severity: [major, minor]
+    keywords_any: ["language", "german", "review.language", "deutsch"]
+  - category: security
+    severity: [critical, major]
+    keywords_any: ["token", "secret", "sk_live", "personal data", "email", "pii"]
+  - category: documentation
+    severity: [minor, major, improvement]
+    keywords_any: ["expected outcome", "outcome", "contact saved", "troubleshooting", "debug"]

@@ -39,7 +39,7 @@ export function firstLine(e) {
   return String(e && e.message ? e.message : e).split("\n")[0];
 }
 
-export function stepResult(scenario, i, outcome, note, evidence = []) {
+export function stepResult(scenario, i, outcome, note, evidence = [], extra = {}) {
   return {
     id: stepId(i),
     category: scenario.category || "functional",
@@ -47,6 +47,7 @@ export function stepResult(scenario, i, outcome, note, evidence = []) {
     outcome,
     note,
     evidence,
+    ...extra,
   };
 }
 

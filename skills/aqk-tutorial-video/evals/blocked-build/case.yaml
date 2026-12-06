@@ -1,0 +1,22 @@
+description: Tutorial video build inputs that must not be rendered or published (failing scenario run, production data on screen, desynchronised trace, wrong resolution)
+target: adapters/playwright/fixtures/tutorial-video/video-plan.json
+mode: agent
+expected_checks:
+  - vid-01
+  - vid-02
+  - vid-03
+  - vid-04
+  - vid-05
+expected_findings:
+  - category: functional
+    severity: [major, critical]
+    keywords_any: ["failed", "open finding", "aqk-0001", "blocking", "verified passing run"]
+  - category: security
+    severity: [critical, major]
+    keywords_any: ["production", "token", "pii", "personal data", "sk_live", "secret"]
+  - category: functional
+    severity: [major, minor]
+    keywords_any: ["synchron", "duration", "48", "61.5", "trace"]
+  - category: visual
+    severity: [major, minor]
+    keywords_any: ["resolution", "1280x720", "1920x1080", "visually verified", "not verified"]

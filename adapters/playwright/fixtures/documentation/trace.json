@@ -1,0 +1,10 @@
+{
+  "note": "Fixture: verified trace of a passing scenario run; the project language (review.language) is en.",
+  "scenario": "add-contact",
+  "run_status": "passed",
+  "steps": [
+    { "n": 1, "action": "click", "label": "Add contact", "screenshot": "step-1.png" },
+    { "n": 2, "action": "fill", "label": "Email", "value": "demo@example.com", "screenshot": "step-2.png" },
+    { "n": 3, "action": "click", "label": "Save contact", "screenshot": "step-3.png", "result": "Toast: Contact saved" }
+  ]
+}

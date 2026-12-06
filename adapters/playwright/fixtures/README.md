@@ -78,3 +78,23 @@ Static pages for Playwright runs and for the skill evals (`skills/aqk-*/evals/`)
 | R03 | rel-03 | `app.conf.json` enables devtools and lists `tauri-plugin-mcp` in the release build |
 | R04 | rel-04 | The run's commit differs from the release commit in `release.json` |
 | R05 | rel-05 | `release.json` says 1.2.0, but `CHANGELOG.md` has no entry for it |
+
+## Fixtures for the remaining skill evals
+
+Each subfolder is the target of one eval case and holds deliberate defects the case expects:
+
+- `discovery/app.html` (`aqk-app-discovery`) – the Settings navigation link points to a missing page,
+  the help dialog has no close control, and a startup script throws a `TypeError` in the console.
+- `quality-review/` (`aqk-app-quality-review`) – `project.yaml` sets `allow_production_data: true`,
+  `review.json` has a duplicated finding with different severities, two layers that never ran,
+  only a JSON report and `readiness: ready` despite an open critical finding.
+- `cross-platform/app-config.json` (`aqk-cross-platform-testing`) – `Ctrl` shortcuts on every OS, a
+  hardcoded Windows path with backslashes, CRLF line endings and no device pixel ratio handling.
+- `documentation/` (`aqk-documentation-generation`) – `draft.md` is German in an English project,
+  uses a label that is not in `trace.json`, contains a token and an email address, and has no outcome.
+- `tutorial-video/video-plan.json` (`aqk-tutorial-video`) – failed scenario run with an open finding,
+  production data on screen, capture and trace durations differ, render at 1280x720 and not verified.
+- `user-journey/scenario-save-contact.json` (`aqk-user-journey-testing`) – a scenario against
+  `defects.html` whose save always throws (D14, D15).
+- `video-publishing/publishing-draft.json` (`aqk-video-publishing`) – captions exceed the video, no
+  SRT, empty YouTube title, invalid VideoObject date and an upload without approval.

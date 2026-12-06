@@ -449,6 +449,49 @@ expected_findings:
     }
 
     #[test]
+    fn every_bundled_skill_has_a_valid_eval_case_with_good_and_bad_sample_runs() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let skills = list_skills(&root).unwrap();
+        assert!(skills.len() >= 20, "expected the bundled skills");
+        let listed = list_cases(&root).unwrap();
+        for skill in skills.iter().filter(|s| s.name.starts_with("aqk-")) {
+            let cases: Vec<&CaseRef> = listed.iter().filter(|c| c.skill == skill.name).collect();
+            assert!(!cases.is_empty(), "{} has no eval case", skill.name);
+            for c in cases {
+                let id = c.id();
+                let case = load_case(&find_case(&root, &id).unwrap()).unwrap();
+                assert!(c.dir.join("prompt.md").is_file(), "{id} has no prompt");
+                assert!(root.join(&case.target).is_file(), "{id} target");
+                assert!(!case.expected_checks.is_empty(), "{id}");
+                assert!(!case.expected_findings.is_empty(), "{id}");
+                let checklist = fs::read_to_string(skill.path.join("CHECKLIST.md")).unwrap();
+                for check in &case.expected_checks {
+                    assert!(checklist.contains(&format!("`{check}`")), "{id} {check}");
+                }
+
+                let good = sample_run(&case);
+                assert!(failed(&grade_run(&case, &good)).is_empty(), "{id} good run");
+
+                let mut bad = good.clone();
+                bad["findings"] = json!([]);
+                assert_eq!(
+                    failed(&grade_run(&case, &bad)),
+                    ["expected-findings"],
+                    "{id}"
+                );
+
+                let mut bad = good.clone();
+                bad["checks"][0]["outcome"] = json!("not_checked");
+                assert_eq!(failed(&grade_run(&case, &bad)), ["expected-checks"], "{id}");
+
+                let mut bad = good;
+                bad["mode"] = json!("manual");
+                assert_eq!(failed(&grade_run(&case, &bad)), ["mode"], "{id}");
+            }
+        }
+    }
+
+    #[test]
     fn added_cases_reject_a_finding_with_an_unaccepted_severity() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         for id in ADDED_CASES {

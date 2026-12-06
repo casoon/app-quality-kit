@@ -1,6 +1,7 @@
 //! String table for the human-facing report text. Languages other than English
 //! and German fall back to English.
 
+use crate::TrendMetric;
 use aqk_core::models::{FindingStatus, NotCheckedReason, Resolution, Severity};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -194,6 +195,111 @@ impl Lang {
     }
     pub fn evidence(self) -> &'static str {
         self.pick("Evidence", "Belege")
+    }
+
+    pub fn trend_title(self) -> &'static str {
+        self.pick("Quality Trend", "Qualitätsverlauf")
+    }
+    pub fn trend_timeline(self) -> &'static str {
+        self.pick("Timeline", "Verlauf")
+    }
+    pub fn trend_delta(self) -> &'static str {
+        self.pick(
+            "Change, oldest to newest run",
+            "Veränderung, ältester zum neuesten Lauf",
+        )
+    }
+    pub fn trend_no_runs(self) -> &'static str {
+        self.pick(
+            "No runs match the filter; there is nothing to compare.",
+            "Keine Läufe entsprechen dem Filter; es gibt nichts zu vergleichen.",
+        )
+    }
+    pub fn trend_one_run(self) -> &'static str {
+        self.pick(
+            "Only one run matches the filter; a trend needs at least two runs.",
+            "Nur ein Lauf entspricht dem Filter; für einen Verlauf sind mindestens zwei Läufe nötig.",
+        )
+    }
+    pub fn trend_window(self, n: usize) -> String {
+        match self {
+            Self::En => format!("{n} runs in the window"),
+            Self::De => format!("{n} Läufe im Zeitfenster"),
+        }
+    }
+    pub fn trend_from_to(self, from: &str, to: &str) -> String {
+        match self {
+            Self::En => format!("From `{from}` to `{to}`"),
+            Self::De => format!("Von `{from}` bis `{to}`"),
+        }
+    }
+    pub fn trend_regressions(self) -> &'static str {
+        self.pick("Regressions", "Verschlechterungen")
+    }
+    pub fn trend_no_regressions(self) -> &'static str {
+        self.pick(
+            "No regressions between the oldest and the newest run.",
+            "Keine Verschlechterungen zwischen ältestem und neuestem Lauf.",
+        )
+    }
+    pub fn trend_regression_flag(self) -> &'static str {
+        self.pick("REGRESSION", "VERSCHLECHTERUNG")
+    }
+    pub fn timestamp(self) -> &'static str {
+        self.pick("Timestamp", "Zeitpunkt")
+    }
+    pub fn open_findings(self) -> &'static str {
+        self.pick("Open findings", "Offene Befunde")
+    }
+    pub fn gate(self) -> &'static str {
+        "Gate"
+    }
+    pub fn oldest(self) -> &'static str {
+        self.pick("Oldest", "Ältester")
+    }
+    pub fn newest(self) -> &'static str {
+        self.pick("Newest", "Neuester")
+    }
+    pub fn change(self) -> &'static str {
+        self.pick("Change", "Änderung")
+    }
+    pub fn trend_evidence(self) -> &'static str {
+        self.pick(
+            "Warnings and motion/rendering evidence",
+            "Hinweise und Nachweise zu Bewegung/Rendering",
+        )
+    }
+    pub fn trend_evidence_note(self) -> &'static str {
+        self.pick(
+            "Shown for information; these counts do not change the pass rate, which only counts executed checks (passed + failed).",
+            "Nur zur Information; diese Zahlen ändern die Erfolgsquote nicht, sie zählt nur ausgeführte Prüfpunkte (bestanden + fehlgeschlagen).",
+        )
+    }
+    pub fn run_warnings_count(self) -> &'static str {
+        self.pick("Warnings", "Hinweise")
+    }
+    pub fn motion_checks(self) -> &'static str {
+        self.pick("Motion/rendering checks", "Bewegung/Rendering-Prüfpunkte")
+    }
+    pub fn motion_failed(self) -> &'static str {
+        self.pick(
+            "Motion/rendering failed",
+            "Bewegung/Rendering fehlgeschlagen",
+        )
+    }
+    pub fn trend_metric(self, m: TrendMetric) -> &'static str {
+        match m {
+            TrendMetric::PassRate => self.pass_rate(),
+            TrendMetric::Failed => self.failed(),
+            TrendMetric::NotChecked => self.not_checked(),
+            TrendMetric::OpenCritical => self.severity(Severity::Critical),
+            TrendMetric::OpenMajor => self.severity(Severity::Major),
+            TrendMetric::OpenMinor => self.severity(Severity::Minor),
+            TrendMetric::OpenImprovement => self.severity(Severity::Improvement),
+            TrendMetric::Warnings => self.run_warnings_count(),
+            TrendMetric::MotionFailed => self.motion_failed(),
+            TrendMetric::Gate => self.gate(),
+        }
     }
 
     pub fn release_status_name(self, status: crate::ReleaseStatus) -> &'static str {
