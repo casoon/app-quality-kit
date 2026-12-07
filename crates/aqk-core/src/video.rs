@@ -405,9 +405,16 @@ pub fn create_video_bundle(
     {
         let raw_dst = out_dir.join(&raw_name);
         fs::copy(&video_source, &raw_dst)?;
+        let render_script = crate::kit::resolve_adapter_dir(
+            crate::skills::find_kit_root().as_deref(),
+            "hyperframes",
+        )
+        .map(|(dir, _)| dir.join("render-tutorial.mjs"))
+        .unwrap_or_else(|_| PathBuf::from("adapters/hyperframes/render-tutorial.mjs"));
         notes.push(format!(
-            "Video and trace come from recorded run '{}'. Compose with title and click markers: `node adapters/hyperframes/render-tutorial.mjs {}`.",
+            "Video and trace come from recorded run '{}'. Compose with title and click markers: `node {} {}`.",
             run.run_id,
+            render_script.display(),
             out_dir.display()
         ));
         // Attempt FFmpeg thumbnail extraction + normalized tutorial.mp4

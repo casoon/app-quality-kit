@@ -349,7 +349,8 @@ of `aqk video create`, see [Tutorial videos](tutorial-videos.md)). Each step is 
 The video shows only the app's web content, never the screen: other windows, even ones covering
 the app, cannot get into it, and no screen-recording permission is needed. It has no title bar
 and no mouse pointer, and its frame rate depends on how fast the driver returns screenshots;
-click markers come from the recorded element boxes. The video is as wide as the page
+click markers and the focus frame of typed fields come from the element boxes recorded for
+pointer, `fill`, `clear` and `select` steps. The video is as wide as the page
 (`innerWidth`, CSS px) and keeps the screenshots' aspect ratio. While the app restarts
 (`restart_app`) no screenshot can be taken and the last frame stays on screen.
 

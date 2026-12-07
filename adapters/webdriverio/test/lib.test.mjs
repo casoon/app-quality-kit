@@ -4,6 +4,7 @@ import {
   actionabilityInPage,
   actionabilityStep,
   rectsEqual,
+  rectInPage,
   allNotChecked,
   countMatches,
   evaluatePersisted,
@@ -382,4 +383,10 @@ test("error hook: without chrome.webview (macOS, Linux) every console error is r
   const p = hookedPage(null);
   p.error(TAURI_PARSE_ERROR);
   assert.deepEqual(p.page.__aqkErrors, [TAURI_PARSE_ERROR]);
+});
+
+test("rectInPage returns the viewport box, or null for an element without size", () => {
+  const el = (x, y, width, height) => ({ getBoundingClientRect: () => ({ x, y, width, height }) });
+  assert.deepEqual(rectInPage(el(10, 20, 200, 32)), [10, 20, 200, 32]);
+  assert.equal(rectInPage(el(10, 20, 0, 32)), null);
 });

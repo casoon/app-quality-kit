@@ -3,7 +3,7 @@
 //! A kit directory on disk (`AQK_HOME`, a checkout above the current directory or the binary)
 //! always wins, so changes in a checkout take effect immediately. Without one, the embedded copy
 //! is written once to a versioned cache directory and used from there.
-//! The Playwright and WebdriverIO adapter scripts are embedded as an explicit file list (not a
+//! The Playwright, WebdriverIO and HyperFrames adapter scripts are embedded as an explicit file list (not a
 //! directory), so a local `node_modules` is never compiled in. Their npm dependencies are not
 //! bundled: `aqk doctor` tells where the adapters resolve from and which `npm install` to run.
 
@@ -20,6 +20,14 @@ static SCENARIOS: Dir<'static> = include_dir!("$CARGO_MANIFEST_DIR/../../scenari
 /// Adapter scripts embedded under `adapters/<driver>/`; tests, fixtures and lockfiles are left out.
 /// `embedded_adapters_match_the_checkout` fails when this list and `adapters/` drift apart.
 const ADAPTER_FILES: &[(&str, &[u8])] = &[
+    (
+        "hyperframes/package.json",
+        include_bytes!("../../../adapters/hyperframes/package.json"),
+    ),
+    (
+        "hyperframes/render-tutorial.mjs",
+        include_bytes!("../../../adapters/hyperframes/render-tutorial.mjs"),
+    ),
     (
         "playwright/package.json",
         include_bytes!("../../../adapters/playwright/package.json"),
@@ -283,7 +291,7 @@ mod tests {
         }
         let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../adapters");
         let mut on_disk = Vec::new();
-        for adapter in ["playwright", "webdriverio"] {
+        for adapter in ["hyperframes", "playwright", "webdriverio"] {
             walk(&base.join(adapter), &base, &mut on_disk);
         }
         on_disk.sort();
@@ -301,6 +309,9 @@ mod tests {
             assert!(dir.join("run-scenario.mjs").is_file());
             assert!(dir.join("package.json").is_file());
         }
+        let hyperframes = root.join("adapters/hyperframes");
+        assert!(hyperframes.join("render-tutorial.mjs").is_file());
+        assert!(hyperframes.join("package.json").is_file());
     }
 
     #[test]
