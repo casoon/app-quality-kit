@@ -62,11 +62,22 @@ shell commands), `custom` expectations and plain-string assertions (no machine-e
 - **First run:** no baseline exists, so the screenshot is copied to
   `.aqk/baselines/<scenario id>/<assertion id>.png` and the check stays `not_checked` ("Baseline
   created ..."). Review the image and commit it; a first run is never `passed`.
-- **Later runs:** both PNGs are compared pixel by pixel (YIQ colour distance, per-pixel threshold
-  0.1 as in pixelmatch). The check is `passed` when at most 0.1 % of the pixels changed, otherwise
-  `failed` with the ratio, the number of changed pixels and `visual-<assertion id>-diff.png`
-  (changed pixels red over a dimmed screenshot) as evidence. Another image size is a failure.
-  The assertion field `threshold` (0 to 1) overrides the allowed ratio.
+- **Later runs:** both PNGs are compared pixel by pixel with the
+  [`pixel-diff`](https://crates.io/crates/pixel-diff) crate (YIQ colour distance, per-pixel
+  threshold 0.1 as in pixelmatch). The check is `passed` when at most 0.1 % of the compared pixels
+  changed, otherwise `failed` with the ratio, the number of changed pixels and
+  `visual-<assertion id>-diff.png` (changed pixels red, anti-aliasing yellow, ignored regions grey,
+  over a dimmed screenshot) as evidence. Another image size is a failure.
+- **Assertion fields:**
+  - `threshold` (0 to 1) overrides the allowed ratio.
+  - `ignore` lists regions left out of the comparison, such as a clock, a blinking cursor or an
+    animation the capture does not stop: `[{ x, y, width, height }]` in pixels of
+    the captured screenshot, origin top left (for an element screenshot, top left of the element;
+    on high-DPI displays, device pixels). Ignored pixels do not count towards the ratio. If the
+    regions cover the whole screenshot, nothing is compared and the check stays `not_checked`.
+  - Pixels detected as anti-aliasing (font and edge smoothing) do not count as changes by default;
+    `include_aa: true` counts them. The check note names how many anti-aliased and ignored pixels
+    were left out.
 - **Intended UI change:** `aqk baseline accept <run-id> [--assertion ID]` copies that run's
   screenshots over the baselines and prints what it replaced. Commit the result.
 

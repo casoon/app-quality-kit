@@ -310,6 +310,26 @@
               "maximum": 1,
               "description": "visual_baseline: share of changed pixels that still passes (default 0.001 = 0.1 %)."
             },
+            "ignore": {
+              "type": "array",
+              "description": "visual_baseline: regions left out of the comparison, in pixels of the captured screenshot (origin top left).",
+              "items": {
+                "type": "object",
+                "required": ["x", "y", "width", "height"],
+                "additionalProperties": false,
+                "properties": {
+                  "x": { "type": "integer", "minimum": 0 },
+                  "y": { "type": "integer", "minimum": 0 },
+                  "width": { "type": "integer", "minimum": 1 },
+                  "height": { "type": "integer", "minimum": 1 }
+                }
+              }
+            },
+            "include_aa": {
+              "type": "boolean",
+              "default": false,
+              "description": "visual_baseline: count pixels detected as anti-aliasing as changes (default false)."
+            },
             "max_loaf_ms": {
               "type": "number",
               "minimum": 0,

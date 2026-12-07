@@ -10,12 +10,14 @@ schemas and CLI behaviour.
 
 - **Skills:** eval cases for the last seven skills (`aqk-app-discovery`, `aqk-app-quality-review`, `aqk-cross-platform-testing`, `aqk-documentation-generation`, `aqk-tutorial-video`, `aqk-user-journey-testing`, `aqk-video-publishing`), so all 20 skills have one; a core test checks this for every bundled skill ([#32](https://github.com/casoon/app-quality-kit/issues/32)). Details: [Agent skills](https://casoon.github.io/app-quality-kit/docs/guides/agent-skills/#evals).
 - **Reports:** `aqk report --trend [--last <N>] [--workflow <id>] [--scenario <id>]` writes a trend report over the last matching runs (Markdown, HTML, JSON) with pass rate over executed checks, `not_checked`, open findings, gate verdict and the delta between oldest and newest run ([#31](https://github.com/casoon/app-quality-kit/issues/31)). Details: [Reports and release gate](https://casoon.github.io/app-quality-kit/docs/guides/reports-and-release-gate/).
+- **Scenarios:** `visual_baseline` assertions take `ignore` regions (left out of the comparison, e.g. clocks or cursors) and `include_aa` ([#12](https://github.com/casoon/app-quality-kit/issues/12)). Details: [Visual baselines](https://casoon.github.io/app-quality-kit/docs/guides/automated-runs/#visual-baselines).
 - **Adapters:** the WebdriverIO adapter replays the verified step cache (`AQK_STEP_CACHE_JSON`) cache first, falls back to the scenario target and records `resolution` per check ([#29](https://github.com/casoon/app-quality-kit/issues/29)). Details: [Scenarios](https://casoon.github.io/app-quality-kit/docs/guides/scenarios/).
 - **Adapters:** `--record` works with the WebdriverIO driver: it writes an `interaction-trace.json` for `aqk video create` and captures the app window with `ffmpeg`; without `ffmpeg` or screen-recording permission the capture is skipped with a warning ([#30](https://github.com/casoon/app-quality-kit/issues/30)). Details: [Automated runs](https://casoon.github.io/app-quality-kit/docs/guides/automated-runs/).
 
 ### Changed
 
 - **Build:** the release profile uses `lto = "thin"` and `codegen-units = 1`, which shrinks the `aqk` binary by about 17 % (10.1 MB to 8.8 MB on macOS arm64). `serde` and `serde_yaml_ng` are no longer direct dependencies of `aqk-cli`.
+- **Scenarios:** visual baselines are compared with the `pixel-diff` crate; anti-aliased pixels no longer count as changes unless `include_aa: true` is set ([#12](https://github.com/casoon/app-quality-kit/issues/12)). Details: [Visual baselines](https://casoon.github.io/app-quality-kit/docs/guides/automated-runs/#visual-baselines).
 
 ## [0.5.0] - 2026-12-05
 

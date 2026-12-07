@@ -1,219 +1,29 @@
-//! `visual_baseline` assertions: the Playwright adapter only captures a screenshot, AQK compares
-//! it with `.aqk/baselines/<scenario id>/<assertion id>.png` here.
-//!
-//! The comparison sits behind [`diff`], whose shape mirrors the planned `pixel-diff` crate
-//! (pixelmatch-style YIQ diff with anti-aliasing detection, SSIM, ignore masks). That crate will
-//! replace [`RgbaImage`]/[`diff`]/[`DiffOptions`] below; this simple version has no anti-aliasing
-//! detection and no ignore regions.
+//! `visual_baseline` assertions: the adapters only capture a screenshot, AQK compares it with
+//! `.aqk/baselines/<scenario id>/<assertion id>.png` here, using the `pixel-diff` crate
+//! (pixelmatch-style YIQ diff with anti-aliasing detection and ignore regions).
 
 use crate::models::{CheckOutcome, CheckResult, RunRecord};
 use crate::project::AQK_DIR;
 use anyhow::{Context, Result, bail};
+pub use pixel_diff::RgbaImage;
+use pixel_diff::{DiffOptions, PixelError, PixelRect, diff, png_codec};
+use serde::Deserialize;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 
 /// Default share of changed pixels that still passes (0.1 %).
 pub const DEFAULT_THRESHOLD: f64 = 0.001;
-/// Default per-pixel YIQ colour threshold (pixelmatch's default).
-pub const DEFAULT_PIXEL_THRESHOLD: f64 = 0.1;
 /// Decoded images may not exceed this many pixels (guards against decompression bombs).
-const MAX_PIXELS: u64 = 64 * 1024 * 1024;
-/// pixelmatch's maximum possible YIQ delta.
-const MAX_YIQ_DELTA: f64 = 35215.0;
-
-// ---- pixel comparison (to be replaced by the `pixel-diff` crate) ---------------------------
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RgbaImage {
-    pub width: u32,
-    pub height: u32,
-    /// `width * height * 4` bytes, RGBA8, row-major, straight (non-premultiplied) alpha.
-    pub data: Vec<u8>,
-}
-
-#[derive(Debug, Clone, Copy)]
-pub struct RgbaView<'a> {
-    pub width: u32,
-    pub height: u32,
-    pub data: &'a [u8],
-}
-
-impl RgbaImage {
-    pub fn view(&self) -> RgbaView<'_> {
-        RgbaView {
-            width: self.width,
-            height: self.height,
-            data: &self.data,
-        }
-    }
-}
-
-#[derive(Debug, Clone)]
-pub struct DiffOptions {
-    /// Per-pixel YIQ colour threshold, 0.0 (strict) to 1.0.
-    pub threshold: f64,
-    pub emit_diff_image: bool,
-}
-
-impl Default for DiffOptions {
-    fn default() -> Self {
-        Self {
-            threshold: DEFAULT_PIXEL_THRESHOLD,
-            emit_diff_image: false,
-        }
-    }
-}
-
-#[derive(Debug, Clone)]
-pub struct DiffResult {
-    pub diff_pixels: u64,
-    pub total_pixels: u64,
-    pub diff_ratio: f64,
-    pub diff_image: Option<RgbaImage>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum PixelError {
-    DimensionMismatch { a: (u32, u32), b: (u32, u32) },
-    BadBuffer,
-}
-
-impl std::fmt::Display for PixelError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::DimensionMismatch { a, b } => {
-                write!(f, "image sizes differ: {}x{} vs {}x{}", a.0, a.1, b.0, b.1)
-            }
-            Self::BadBuffer => write!(f, "pixel buffer does not match the image size"),
-        }
-    }
-}
-
-impl std::error::Error for PixelError {}
-
-fn blend(c: u8, a: f64) -> f64 {
-    255.0 + (f64::from(c) - 255.0) * a
-}
-
-fn yiq_delta(p: &[u8], q: &[u8]) -> f64 {
-    let (a1, a2) = (f64::from(p[3]) / 255.0, f64::from(q[3]) / 255.0);
-    let (r1, g1, b1) = (blend(p[0], a1), blend(p[1], a1), blend(p[2], a1));
-    let (r2, g2, b2) = (blend(q[0], a2), blend(q[1], a2), blend(q[2], a2));
-    let (dr, dg, db) = (r1 - r2, g1 - g2, b1 - b2);
-    let y = dr * 0.298_95 + dg * 0.586_70 + db * 0.114_35;
-    let i = dr * 0.595_91 - dg * 0.274_53 - db * 0.321_38;
-    let q = dr * 0.211_47 - dg * 0.522_61 + db * 0.311_14;
-    0.5053 * y * y + 0.299 * i * i + 0.1957 * q * q
-}
-
-/// Counts pixels whose YIQ delta exceeds `35215 * threshold^2`.
-pub fn diff(a: RgbaView, b: RgbaView, opts: &DiffOptions) -> Result<DiffResult, PixelError> {
-    if (a.width, a.height) != (b.width, b.height) {
-        return Err(PixelError::DimensionMismatch {
-            a: (a.width, a.height),
-            b: (b.width, b.height),
-        });
-    }
-    let total = u64::from(a.width) * u64::from(a.height);
-    let len = usize::try_from(total * 4).map_err(|_| PixelError::BadBuffer)?;
-    if a.data.len() != len || b.data.len() != len {
-        return Err(PixelError::BadBuffer);
-    }
-    let max_delta = MAX_YIQ_DELTA * opts.threshold * opts.threshold;
-    let mut out = opts.emit_diff_image.then(|| Vec::with_capacity(len));
-    let mut diff_pixels = 0u64;
-    for (p, q) in a
-        .data
-        .as_chunks::<4>()
-        .0
-        .iter()
-        .zip(b.data.as_chunks::<4>().0)
-    {
-        let changed = p != q && yiq_delta(p, q) > max_delta;
-        if changed {
-            diff_pixels += 1;
-        }
-        if let Some(out) = out.as_mut() {
-            if changed {
-                out.extend_from_slice(&[255, 0, 0, 255]);
-            } else {
-                // Dimmed original: blend over white, then fade towards white.
-                let al = f64::from(p[3]) / 255.0;
-                for &c in &p[..3] {
-                    let v = blend(c, al);
-                    out.push((255.0 + (v - 255.0) * 0.1).round() as u8);
-                }
-                out.push(255);
-            }
-        }
-    }
-    Ok(DiffResult {
-        diff_pixels,
-        total_pixels: total,
-        diff_ratio: if total == 0 {
-            0.0
-        } else {
-            diff_pixels as f64 / total as f64
-        },
-        diff_image: out.map(|data| RgbaImage {
-            width: a.width,
-            height: a.height,
-            data,
-        }),
-    })
-}
+const MAX_PIXELS: usize = 64 * 1024 * 1024;
 
 // ---- PNG I/O -------------------------------------------------------------------------------
 
 pub fn decode_png(bytes: &[u8]) -> Result<RgbaImage> {
-    let mut decoder = png::Decoder::new_with_limits(
-        std::io::Cursor::new(bytes),
-        png::Limits {
-            bytes: (MAX_PIXELS * 4) as usize,
-        },
-    );
-    decoder.set_transformations(
-        png::Transformations::EXPAND | png::Transformations::STRIP_16 | png::Transformations::ALPHA,
-    );
-    let mut reader = decoder.read_info()?;
-    let (w, h) = (reader.info().width, reader.info().height);
-    if u64::from(w) * u64::from(h) > MAX_PIXELS {
-        bail!("image {w}x{h} is too large to compare");
-    }
-    let mut buf = vec![0; reader.output_buffer_size().context("image too large")?];
-    let frame = reader.next_frame(&mut buf)?;
-    buf.truncate(frame.buffer_size());
-    let data = match frame.color_type {
-        png::ColorType::Rgba => buf,
-        png::ColorType::GrayscaleAlpha => buf
-            .as_chunks::<2>()
-            .0
-            .iter()
-            .flat_map(|p| [p[0], p[0], p[0], p[1]])
-            .collect(),
-        png::ColorType::Rgb => buf
-            .as_chunks::<3>()
-            .0
-            .iter()
-            .flat_map(|p| [p[0], p[1], p[2], 255])
-            .collect(),
-        png::ColorType::Grayscale => buf.iter().flat_map(|&g| [g, g, g, 255]).collect(),
-        png::ColorType::Indexed => bail!("indexed PNG was not expanded"),
-    };
-    Ok(RgbaImage {
-        width: frame.width,
-        height: frame.height,
-        data,
-    })
+    Ok(png_codec::decode_png_with_limit(bytes, MAX_PIXELS * 4)?)
 }
 
 pub fn encode_png(img: &RgbaImage) -> Result<Vec<u8>> {
-    let mut out = Vec::new();
-    let mut enc = png::Encoder::new(&mut out, img.width, img.height);
-    enc.set_color(png::ColorType::Rgba);
-    enc.set_depth(png::BitDepth::Eight);
-    enc.write_header()?.write_image_data(&img.data)?;
-    Ok(out)
+    Ok(png_codec::encode_png(img.as_view())?)
 }
 
 // ---- baseline flow -------------------------------------------------------------------------
@@ -264,13 +74,38 @@ fn screenshot_evidence(check: &CheckResult, assertion_id: &str) -> Option<String
         .cloned()
 }
 
-fn visual_assertions(assertions: &[serde_json::Value]) -> Vec<(String, Option<f64>)> {
+/// Comparison settings of one `visual_baseline` assertion.
+#[derive(Debug, Clone, PartialEq, serde::Deserialize)]
+struct VisualSpec {
+    /// Share of changed pixels that still passes.
+    threshold: Option<f64>,
+    /// Regions of the screenshot (in its own pixels) left out of the comparison.
+    #[serde(default)]
+    ignore: Vec<IgnoreRegion>,
+    /// Count anti-aliased pixels as changes.
+    #[serde(default)]
+    include_aa: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+struct IgnoreRegion {
+    x: u32,
+    y: u32,
+    width: u32,
+    height: u32,
+}
+
+/// Every `visual_baseline` assertion with an id: its settings, or why they cannot be read.
+fn visual_assertions(
+    assertions: &[serde_json::Value],
+) -> Vec<(String, Result<VisualSpec, String>)> {
     assertions
         .iter()
         .filter(|a| a.get("type").and_then(|t| t.as_str()) == Some("visual_baseline"))
         .filter_map(|a| {
             let id = a.get("id")?.as_str()?.to_string();
-            Some((id, a.get("threshold").and_then(|t| t.as_f64())))
+            let spec = VisualSpec::deserialize(a).map_err(|e| e.to_string());
+            Some((id, spec))
         })
         .collect()
 }
@@ -282,17 +117,37 @@ pub fn apply_baselines(
     assertions: &[serde_json::Value],
     checks: &mut [CheckResult],
 ) {
-    for (id, threshold) in visual_assertions(assertions) {
+    for (id, spec) in visual_assertions(assertions) {
         let Some(check) = checks.iter_mut().find(|c| c.id == format!("assert-{id}")) else {
             continue;
         };
         let Some(shot) = screenshot_evidence(check, &id) else {
             continue;
         };
-        if let Err(e) = compare_one(project_root, scenario_id, &id, &shot, threshold, check) {
+        let spec = match spec {
+            Ok(spec) => spec,
+            Err(e) => {
+                check.outcome = CheckOutcome::NotChecked;
+                check.note = Some(format!(
+                    "Visual comparison could not run: invalid assertion: {e}"
+                ));
+                continue;
+            }
+        };
+        if let Err(e) = compare_one(project_root, scenario_id, &id, &shot, &spec, check) {
             check.outcome = CheckOutcome::NotChecked;
             check.note = Some(format!("Visual comparison could not run: {e:#}"));
         }
+    }
+}
+
+/// "; 12 anti-aliased and 300 ignored pixels not counted", or "" when there are none.
+fn not_counted(aa: u64, ignored: u64) -> String {
+    match (aa, ignored) {
+        (0, 0) => String::new(),
+        (aa, 0) => format!("; {aa} anti-aliased pixels not counted"),
+        (0, ig) => format!("; {ig} ignored pixels not counted"),
+        (aa, ig) => format!("; {aa} anti-aliased and {ig} ignored pixels not counted"),
     }
 }
 
@@ -301,7 +156,7 @@ fn compare_one(
     scenario_id: &str,
     id: &str,
     shot: &str,
-    threshold: Option<f64>,
+    spec: &VisualSpec,
     check: &mut CheckResult,
 ) -> Result<()> {
     let shot_path = project_root.join(shot);
@@ -318,12 +173,18 @@ fn compare_one(
     }
     let expected = decode_png(&fs::read(&base)?).context("baseline is not a readable PNG")?;
     let actual = decode_png(&fs::read(&shot_path)?).context("screenshot is not a readable PNG")?;
-    let limit = threshold.unwrap_or(DEFAULT_THRESHOLD);
+    let limit = spec.threshold.unwrap_or(DEFAULT_THRESHOLD);
     let opts = DiffOptions {
         emit_diff_image: true,
+        include_aa: spec.include_aa,
+        ignore_regions: spec
+            .ignore
+            .iter()
+            .map(|r| PixelRect::new(r.x, r.y, r.width, r.height))
+            .collect(),
         ..DiffOptions::default()
     };
-    match diff(expected.view(), actual.view(), &opts) {
+    match diff(expected.as_view(), actual.as_view(), &opts) {
         Err(PixelError::DimensionMismatch { a, b }) => {
             check.outcome = CheckOutcome::Failed;
             check.note = Some(format!(
@@ -332,24 +193,34 @@ fn compare_one(
             ));
         }
         Err(e) => return Err(e.into()),
+        // Nothing left to compare: a pass would claim a check that did not happen.
+        Ok(r) if r.ignored_pixels >= r.total_pixels => {
+            check.outcome = CheckOutcome::NotChecked;
+            check.note = Some(format!(
+                "The ignore regions cover the whole {}x{} screenshot; nothing was compared with {base_rel}.",
+                r.width, r.height
+            ));
+        }
         Ok(r) if r.diff_ratio <= limit => {
             check.outcome = CheckOutcome::Passed;
             check.note = Some(format!(
-                "Matches baseline {base_rel}: {} of {} pixels differ ({:.4} %, limit {:.4} %).",
+                "Matches baseline {base_rel}: {} of {} compared pixels differ ({:.4} %, limit {:.4} %){}.",
                 r.diff_pixels,
-                r.total_pixels,
+                r.total_pixels - r.ignored_pixels,
                 r.diff_ratio * 100.0,
-                limit * 100.0
+                limit * 100.0,
+                not_counted(r.aa_pixels, r.ignored_pixels)
             ));
         }
         Ok(r) => {
             check.outcome = CheckOutcome::Failed;
             check.note = Some(format!(
-                "Differs from baseline {base_rel}: {} of {} pixels changed ({:.4} %, limit {:.4} %). If the change is intended: `aqk baseline accept <run-id>`.",
+                "Differs from baseline {base_rel}: {} of {} compared pixels changed ({:.4} %, limit {:.4} %){}. If the change is intended: `aqk baseline accept <run-id>`.",
                 r.diff_pixels,
-                r.total_pixels,
+                r.total_pixels - r.ignored_pixels,
                 r.diff_ratio * 100.0,
-                limit * 100.0
+                limit * 100.0,
+                not_counted(r.aa_pixels, r.ignored_pixels)
             ));
             if let Some(img) = r.diff_image {
                 let diff_path =
@@ -425,54 +296,6 @@ mod tests {
         }
     }
 
-    fn d(a: &RgbaImage, b: &RgbaImage) -> Result<DiffResult, PixelError> {
-        diff(a.view(), b.view(), &DiffOptions::default())
-    }
-
-    #[test]
-    fn identical_images_have_no_diff() {
-        let a = solid(4, 4, [10, 20, 30, 255]);
-        assert_eq!(d(&a, &a).unwrap().diff_pixels, 0);
-    }
-
-    #[test]
-    fn black_vs_white_is_everything() {
-        let r = d(
-            &solid(3, 3, [0, 0, 0, 255]),
-            &solid(3, 3, [255, 255, 255, 255]),
-        )
-        .unwrap();
-        assert_eq!((r.diff_pixels, r.total_pixels), (9, 9));
-        assert!((r.diff_ratio - 1.0).abs() < f64::EPSILON);
-    }
-
-    #[test]
-    fn one_changed_pixel_counts_once() {
-        let a = solid(4, 4, [255, 255, 255, 255]);
-        let mut b = a.clone();
-        b.data[..4].copy_from_slice(&[0, 0, 0, 255]);
-        assert_eq!(d(&a, &b).unwrap().diff_pixels, 1);
-    }
-
-    #[test]
-    fn transparent_pixels_ignore_rgb() {
-        let a = solid(2, 2, [255, 0, 0, 0]);
-        let b = solid(2, 2, [0, 0, 255, 0]);
-        assert_eq!(d(&a, &b).unwrap().diff_pixels, 0);
-    }
-
-    #[test]
-    fn dimension_mismatch_is_an_error() {
-        let e = d(&solid(2, 2, [0; 4]), &solid(3, 2, [0; 4])).unwrap_err();
-        assert_eq!(
-            e,
-            PixelError::DimensionMismatch {
-                a: (2, 2),
-                b: (3, 2)
-            }
-        );
-    }
-
     #[test]
     fn png_roundtrip() {
         let a = solid(3, 2, [1, 2, 3, 255]);
@@ -496,11 +319,104 @@ mod tests {
         }
     }
 
-    fn run_once(dir: &Path, px: [u8; 4], size: u32) -> CheckResult {
-        let mut checks = vec![setup(dir, px, size)];
-        let a = vec![serde_json::json!({"id": "home", "type": "visual_baseline"})];
-        apply_baselines(dir, "scn", &a, &mut checks);
+    fn run_with(dir: &Path, img: &RgbaImage, assertion: serde_json::Value) -> CheckResult {
+        let mut checks = vec![setup(dir, [0; 4], 1)];
+        fs::write(dir.join(&checks[0].evidence[0]), encode_png(img).unwrap()).unwrap();
+        apply_baselines(dir, "scn", &[assertion], &mut checks);
         checks.remove(0)
+    }
+
+    fn run_once(dir: &Path, px: [u8; 4], size: u32) -> CheckResult {
+        run_with(
+            dir,
+            &solid(size, size, px),
+            serde_json::json!({"id": "home", "type": "visual_baseline"}),
+        )
+    }
+
+    /// White 8x8 with a black 2x2 block at (5, 5).
+    fn with_block() -> RgbaImage {
+        let mut img = solid(8, 8, [255, 255, 255, 255]);
+        for y in 5..7 {
+            for x in 5..7 {
+                let i = (y * 8 + x) * 4;
+                img.data[i..i + 4].copy_from_slice(&[0, 0, 0, 255]);
+            }
+        }
+        img
+    }
+
+    #[test]
+    fn ignore_regions_leave_a_change_out() {
+        let tmp = tempdir().unwrap();
+        let dir = tmp.path();
+        run_once(dir, [255, 255, 255, 255], 8);
+        let strict = serde_json::json!({"id": "home", "type": "visual_baseline"});
+        let changed = run_with(dir, &with_block(), strict);
+        assert_eq!(changed.outcome, CheckOutcome::Failed);
+
+        let ignoring = serde_json::json!({
+            "id": "home", "type": "visual_baseline",
+            "ignore": [{"x": 4, "y": 4, "width": 4, "height": 4}]
+        });
+        let r = run_with(dir, &with_block(), ignoring);
+        assert_eq!(r.outcome, CheckOutcome::Passed);
+        let note = r.note.unwrap();
+        assert!(note.contains("0 of 48 compared pixels"), "{note}");
+        assert!(note.contains("16 ignored pixels not counted"), "{note}");
+
+        // A region next to the change does not hide it.
+        let elsewhere = serde_json::json!({
+            "id": "home", "type": "visual_baseline",
+            "ignore": [{"x": 0, "y": 0, "width": 4, "height": 4}]
+        });
+        assert_eq!(
+            run_with(dir, &with_block(), elsewhere).outcome,
+            CheckOutcome::Failed
+        );
+    }
+
+    #[test]
+    fn ignoring_the_whole_image_is_not_a_pass() {
+        let tmp = tempdir().unwrap();
+        let dir = tmp.path();
+        run_once(dir, [255, 255, 255, 255], 8);
+        let all = serde_json::json!({
+            "id": "home", "type": "visual_baseline",
+            "ignore": [{"x": 0, "y": 0, "width": 100, "height": 100}]
+        });
+        let r = run_with(dir, &solid(8, 8, [0, 0, 0, 255]), all);
+        assert_eq!(r.outcome, CheckOutcome::NotChecked);
+        assert!(r.note.unwrap().contains("cover the whole 8x8 screenshot"));
+    }
+
+    #[test]
+    fn an_invalid_ignore_region_is_not_checked() {
+        let tmp = tempdir().unwrap();
+        let dir = tmp.path();
+        run_once(dir, [255, 255, 255, 255], 8);
+        let bad = serde_json::json!({
+            "id": "home", "type": "visual_baseline",
+            "ignore": [{"x": 0, "y": 0, "width": 4}]
+        });
+        let r = run_with(dir, &solid(8, 8, [0, 0, 0, 255]), bad);
+        assert_eq!(r.outcome, CheckOutcome::NotChecked);
+        assert!(r.note.unwrap().contains("invalid assertion"));
+    }
+
+    #[test]
+    fn visual_spec_reads_include_aa_and_defaults() {
+        let specs = visual_assertions(&[
+            serde_json::json!({"id": "a", "type": "visual_baseline", "include_aa": true, "threshold": 0.01}),
+            serde_json::json!({"id": "b", "type": "visual_baseline", "target": {"test_id": "x"}}),
+            serde_json::json!({"id": "c", "type": "visible"}),
+        ]);
+        assert_eq!(specs.len(), 2);
+        let a = specs[0].1.as_ref().unwrap();
+        assert!(a.include_aa);
+        assert_eq!(a.threshold, Some(0.01));
+        let b = specs[1].1.as_ref().unwrap();
+        assert!(!b.include_aa && b.ignore.is_empty() && b.threshold.is_none());
     }
 
     #[test]
@@ -522,7 +438,7 @@ mod tests {
 
         let changed = run_once(dir, [0, 0, 0, 255], 8);
         assert_eq!(changed.outcome, CheckOutcome::Failed);
-        assert!(changed.note.unwrap().contains("64 of 64 pixels"));
+        assert!(changed.note.unwrap().contains("64 of 64 compared pixels"));
         assert_eq!(changed.evidence.len(), 2);
         assert!(dir.join(&changed.evidence[1]).is_file());
 
