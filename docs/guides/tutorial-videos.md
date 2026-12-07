@@ -142,8 +142,9 @@ the CLI fetches its Chrome on first use).
 recorded Playwright run of a three-step scenario passed `hyperframes check` without findings and
 rendered to a 1280x720 H.264 `tutorial.mp4` with captions and click markers; a recorded
 WebdriverIO run of the Tauri fixture (four steps including `restart_app`) rendered to an 800x600
-`tutorial.mp4` with the click marker on the clicked button. Other versions, platforms and larger
-recordings are not verified; preview the result in the HyperFrames preview
+`tutorial.mp4` with the click marker on the clicked button. The WebdriverIO recording itself
+(video and element boxes) is also checked on Linux and Windows by the Tauri live workflow; rendering
+with HyperFrames there, other versions and larger recordings are not verified; preview the result in the HyperFrames preview
 before use. Details: `adapters/hyperframes/README.md`.
 
 Nothing is uploaded. Publishing stays a manual step behind `publishing.require_approval`.
