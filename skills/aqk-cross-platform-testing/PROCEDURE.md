@@ -2,14 +2,14 @@
 
 ## Prerequisites
 
-- Access to each target OS from `.aqk/project.yaml` (real machines or VMs). Agent mode (`tauri-mcp`/`playwright`) usually covers only the host OS; record other OSes as `not_checked` or have the user run the manual checklist there.
+- Access to each target OS from `.aqk/project.yaml` (real machines or VMs). Agent mode (`tauri-mcp`/`playwright`) usually covers only the host OS; record other OSes as `not_checked` or have the user run the manual checklist there. `xplat-06` runs on a single host.
 - Same build/commit and same demo fixtures on every OS. Note OS version, scale factor, and display per run.
 
 ## Checks
 
 ### xplat-01 Shortcut conventions
 - **How:** From the app's menus/docs trigger each shortcut: save, open, new, undo/redo, copy/paste, find, preferences, quit, close window. macOS expects `Cmd`, Windows/Linux `Ctrl`; quit/preferences follow platform norms (`Cmd+Q`/`Cmd+,` vs `Alt+F4`/`Ctrl+Q`).
-- **Expected:** The platform's modifier works; the foreign one triggers nothing else; menu items show the platform's notation.
+- **Expected:** The platform's modifier works; the foreign one triggers no different action (accepting both for the same action is fine); menu items show the platform's notation.
 - **Stop:** After each shortcut was tried once per OS.
 - **Severity:** Core shortcut (copy/paste/save) broken = `major`; non-standard modifier on a secondary action = `minor`.
 
@@ -33,12 +33,18 @@
 - **Severity:** Clipped/unusable controls = `major`; blurry assets = `minor`.
 
 ### xplat-05 Differences documented
-- **How:** Collect deviations from 01-04 in a table (area, macOS, Windows, Linux, intentional?). Check docs or ask the user whether each is intended.
+- **How:** Collect deviations from 01-04 and 06 in a table (area, macOS, Windows, Linux, intentional?). Check docs or ask the user whether each is intended. Without access to every OS, a partial table from docs and config is allowed; mark rows not observed on that OS as "unverified".
 - **Expected:** Every difference is either an `AQK-XXXX` finding or listed as expected with a reason; none stays undecided.
-- **Stop:** When no row is "unknown".
+- **Stop:** When no row is "unknown" ("unverified" rows count as residual risk, not as passed).
 - **Severity:** An unintended difference takes the severity of the check that found it.
+
+### xplat-06 Static platform review
+- **How:** Read source and build config against `application.platform`: path handling (`canonicalize` returning the Windows `\\?\` verbatim prefix, hard-coded separators, case-sensitive comparisons), `cfg(target_os)` branches missing a declared OS, `metaKey`/`ctrlKey` handling, bundle targets and the CI build matrix vs the declared platforms, font stacks without a fallback per OS, and webview engine differences (WKWebView on macOS, WebView2 on Windows, WebKitGTK on Linux: Clipboard API, `<dialog>`, WASM, CSS features).
+- **Expected:** Every declared platform is built, has a code path, and uses only APIs its webview supports; no path or modifier logic assumes one OS.
+- **Stop:** One pass over the platform-relevant files (path, shortcut, bundle, CI, font, and webview-API usage).
+- **Severity:** Declared platform not built, or a code path that breaks a core flow on one OS = `major`; cosmetic or secondary-feature difference = `minor`.
 
 ## Recording Results
 
-- Record per OS; a check passes only if it passed on every tested OS. Untested OSes: `not_checked`.
+- Record per OS; a check passes only if it passed on every tested OS. Untested OSes: `not_checked`. A finding derived from source for an untested OS may be linked to that `not_checked` check; its title ends with "(from source)".
 - Severity: `critical` (P0), `major` (P1), `minor` (P2), `improvement` (P3). Attach screenshots with OS and scale noted.

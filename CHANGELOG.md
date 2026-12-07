@@ -9,14 +9,18 @@ schemas and CLI behaviour.
 ### Added
 
 - **Adapters:** the HyperFrames adapter is embedded in `aqk` like Playwright and WebdriverIO; `aqk video create` prints the render command with its full path and `aqk doctor` checks it as `hyperframes-adapter`. Details: [Composition with HyperFrames](https://casoon.github.io/app-quality-kit/docs/guides/tutorial-videos/#composition-with-hyperframes).
+- **Skills:** new checks `disc-08` (core controls addressable by role and name or test id), `xplat-06` (static platform review on a single host) and `err-06` (error texts of the real backend, tagged `real-backend`; `err-02` now covers the UI side and runs against a mock).
 
 ### Changed
 
 - **Adapters:** recorded WebdriverIO runs store the element box for `fill`, `clear` and `select` steps too, so the video marks typed fields as well as clicks.
+- **CLI:** `aqk run check` and `aqk run finding` copy evidence files from outside the project into `.aqk/runs/<run-id>/evidence/`. Details: [Recording runs](https://casoon.github.io/app-quality-kit/docs/guides/recording-runs/).
+- **Skills:** procedures of 15 skills cover desktop webview, single-window and canvas apps and mock backends after a dry run against a real Tauri app; among others: lost unsaved input, state after rejected changes, edit cost at growing data size, keyboard changes that must persist, and zoom/pan as the motion test on canvases.
 - **Contributors:** the Tauri live workflow also runs the fixture scenario with `--record` on Linux and Windows.
 
 ### Fixed
 
+- **CLI:** `aqk scenario run --dry-run` no longer runs `testing.reset_command`; the reset runs only when the adapter really drives the app.
 - **Skills:** `aqk-tutorial-video` names `--record` (Playwright video, WebdriverIO screenshot video) as the recording source instead of OS screen capture.
 
 ## [0.6.1] - 2026-12-07

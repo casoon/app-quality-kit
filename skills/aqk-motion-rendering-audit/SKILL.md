@@ -1,6 +1,6 @@
 ---
 name: aqk-motion-rendering-audit
-description: Audit animation-heavy web pages (GSAP/ScrollTrigger, CSS scroll-driven animations, parallax, filters, Canvas/WebGL) for rendering bottlenecks, CPU/GPU overload, and prefers-reduced-motion failures.
+description: Audit animation-heavy web pages and webview UIs (Tauri/Electron) — GSAP/ScrollTrigger, CSS scroll-driven animations, parallax, filters, Canvas/WebGL, pannable/zoomable canvas editors — for rendering bottlenecks, CPU/GPU overload, and prefers-reduced-motion failures.
 ---
 
 # aqk-motion-rendering-audit

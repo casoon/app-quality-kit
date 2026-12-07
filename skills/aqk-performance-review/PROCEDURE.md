@@ -12,6 +12,8 @@ Severity: [references/severity.md](references/severity.md). Thresholds below are
 - Cold start = first launch after reboot or cache clear; warm = relaunch. Run each measurement **5 times**, report median and worst; judge on the median (p75 for web vitals).
 - Use demo data of realistic size. No production data.
 - Tools: browser Performance panel/Lighthouse/`web-vitals`, Playwright `performance.mark`/tracing, OS tools (Instruments, Activity Monitor/`ps`, Task Manager, `perf`), app logs. Missing tool: `not_checked`.
+- Agent mode: measure input latency in the page with the Event Timing API (`PerformanceObserver` type `event`, `durationThreshold: 16`, take the max `duration` per `interactionId`) and long tasks with type `longtask`. Timings taken by the driver around an action include driver overhead and are only an upper bound.
+- Dev servers, mock backends, and debug builds do not represent release startup, progress, or memory: record `perf-01`, `perf-03`, and `perf-05` `not_checked` with the raw numbers in the note.
 
 ## Threshold table
 
@@ -54,25 +56,25 @@ Severity: [references/severity.md](references/severity.md). Thresholds below are
 - **Severity:** No feedback on a > 10 s operation: `major`; indicator without cancel: `minor`.
 
 ### perf-04 Large lists and scrolling
-- **Approach:** With 1 000 and 10 000 rows, scroll continuously for 10 s, jump to the end, sort, filter, select all; record frame times and long tasks.
-- **Oracle:** >= 55 fps median while scrolling, no main-thread block > 100 ms, virtualization or pagination for > 1 000 rows, DOM nodes bounded (Lighthouse warns above ~800 and fails above ~1 400 body nodes, [source][s-dom]; the 55 fps, 100 ms, 1 000-row, and 5 s freeze values are AQK heuristics).
+- **Approach:** With 1 000 and 10 000 rows, scroll continuously for 10 s, jump to the end, sort, filter, select all; record frame times and long tasks. Canvas/diagram apps: judge frame times while panning and zooming a large diagram instead.
+- **Oracle:** >= 55 fps median while scrolling (or panning/zooming), no main-thread block > 100 ms, virtualization or pagination for > 1 000 rows, DOM nodes bounded for document-style lists only (Lighthouse warns above ~800 and fails above ~1 400 body nodes, [source][s-dom]; the 55 fps, 100 ms, 1 000-row, and 5 s freeze values are AQK heuristics).
 - **Stop:** Each list view, each size; stop scaling at first "poor".
 - **Severity:** by band; frozen UI > 5 s: `major`.
 
 ### perf-05 Memory and CPU stability
 - **Approach:** Repeat the main workflow 20 times (open, edit, save, close, navigate away). Sample memory (heap/RSS) after forced GC or 30 s idle, before and after; log CPU at idle afterwards. Soak: leave open 30 min with auto-refresh active.
-- **Oracle:** Growth within the table limit; heap returns near baseline; no growing listener/DOM/timer counts; idle CPU near zero.
+- **Oracle:** Growth within the table limit; heap returns near baseline; no growing listener/DOM/timer counts; idle CPU near zero. Heap growth that is retained by the undo history or a mock store is expected, not a leak.
 - **Stop:** 20 iterations or earlier on a clear monotonic leak (record the slope).
 - **Severity:** by band; leak ending in crash or OOM: `critical`.
 
 ### perf-06 Core Web Vitals (web apps)
 - **Approach:** Lighthouse/`web-vitals` on key pages, 5 runs each, mobile profile (Lighthouse default: 4x CPU slowdown, simulated Slow 4G; [source][s-lh]); collect field data if available (CrUX/RUM). Check LCP element, layout shifts (images without size, late banners), INP via real interactions.
 - **Oracle:** LCP <= 2.5 s, INP <= 200 ms, CLS <= 0.1 at p75.
-- **Stop:** All key pages measured; `na` for non-web apps.
+- **Stop:** All key pages measured; `na` for non-web apps, including desktop webview apps (Tauri/Electron; INP is covered by `perf-02`).
 - **Severity:** by band.
 
 ### perf-07 Data scale
-- **Approach:** Generate 1k, 10k, 100k records (script, see `aqk-edge-case-testing` list sizes). Measure open, search, sort, filter, save, export, import at each size; check pagination, indexing, and memory at 100k.
+- **Approach:** Pick the app's own scale unit (rows, records, entities, nodes, files) and realistic steps for it (e.g. 1k/10k/100k records, or 25/100/300/1000 entities); generate them by script (see `aqk-edge-case-testing` list sizes). At each size measure open, search, sort, filter, export, import, and at least one edit+save; compare growth across sizes (a quadratic save cost shows only this way). Check pagination, indexing, and memory at the largest size.
 - **Oracle:** Search/filter results <= 300 ms at 10k (AQK heuristic, between the 100 ms and 1 s limits of [Nielsen][s-nn]); every operation > 1 s shows progress; limit is documented and enforced with a message, no crash; time grows no worse than roughly linearly with size.
 - **Stop:** At the first size where an operation is "poor"; record that size as the practical limit.
 - **Severity:** Crash or data loss at documented size: `critical`; "poor" at documented size: `major`; at undocumented extreme size: `improvement`.
@@ -80,7 +82,7 @@ Severity: [references/severity.md](references/severity.md). Thresholds below are
 ### perf-08 Throttled network, CPU, offline
 - **Approach:** Network profiles Slow 3G / Fast 3G / offline; CPU 4x and 6x slowdown; drop the connection mid-request and restore it.
 - **Oracle:** Usable at Fast 3G (primary flow completes), loading states shown, requests time out with a retry option, no data loss, offline state announced and auto-recovered.
-- **Stop:** Each profile on the primary flows.
+- **Stop:** Each profile on the primary flows. Desktop webview apps whose primary flow uses local IPC: network and offline parts `na`, judge CPU throttling only.
 - **Severity:** Hang with no message: `major`; data loss on reconnect: `critical`; slow but communicated: `minor`.
 
 ## Evidence & Findings

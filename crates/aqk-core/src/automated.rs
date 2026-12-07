@@ -205,8 +205,6 @@ pub fn run_automated_scenario_recorded(
         });
     }
 
-    let _reset_note = run_fixture_reset(project_root, project)?;
-
     let (adapter_dir, adapter_source) =
         crate::kit::resolve_adapter_dir(Some(kit_root), driver.as_str())?;
     let runner_script = adapter_dir.join("run-scenario.mjs");
@@ -231,6 +229,11 @@ pub fn run_automated_scenario_recorded(
             .iter()
             .fold(adapter_dir.join("node_modules"), |p, part| p.join(part))
             .is_dir();
+        // The reset changes the project's test data, so it runs only when the adapter really
+        // drives the app: never for a dry run or when the adapter cannot start.
+        if deps_installed && !dry_run {
+            run_fixture_reset(project_root, project)?;
+        }
         if !deps_installed && !dry_run {
             eprintln!(
                 "aqk: {} dependencies are not installed ({}); every check will be not_checked. Run `npm install` in {} (see `aqk doctor`).",

@@ -2,7 +2,7 @@
 
 ## Objective
 
-Find rendering bottlenecks, CPU/GPU overload, and reduced-motion failures on animation-heavy web pages (GSAP/ScrollTrigger, CSS scroll-driven animations, parallax, filters, Canvas/WebGL). Web only; use `na` for native apps.
+Find rendering bottlenecks, CPU/GPU overload, and reduced-motion failures on animation-heavy web pages (GSAP/ScrollTrigger, CSS scroll-driven animations, parallax, filters, Canvas/WebGL). Web only, including webview UIs (Tauri, Electron); use `na` for native apps. On canvas and editor apps (diagram, schema, map views) "scroll" means wheel zoom, pan, and dragging objects: the adapter's scroll sweep does not exercise them, so measure those interactions directly.
 
 Thresholds, sources, and property classes: [references/thresholds.md](references/thresholds.md). Severity: [references/severity.md](references/severity.md). A project budget in `.aqk/project.yaml` or the docs overrides the defaults (record the source used).
 
@@ -10,9 +10,10 @@ Thresholds, sources, and property classes: [references/thresholds.md](references
 
 - Demo or staging data only. State browser version, OS, viewport, device pixel ratio, and throttling for every measurement.
 - Run each measurement **3 times** and judge the worst; animation jank is bursty and a median hides it.
-- Passes: **desktop** (e.g. 1440x900, no throttle), **mobile** (e.g. 390x844 touch, CPU throttle 4x, then 6x), and **reduced motion** (`prefers-reduced-motion: reduce`, desktop and mobile). Warm up the page (scroll once) before measuring.
+- Passes: **desktop** (e.g. 1440x900, no throttle), **mobile** (e.g. 390x844 touch, CPU throttle 4x, then 6x), and **reduced motion** (`prefers-reduced-motion: reduce`, desktop and mobile). For desktop apps the mobile pass uses the smallest size in `review.window_sizes` with CPU throttle 4x and 6x instead of a phone viewport. Warm up the page (scroll once) before measuring.
 - Tools: Chromium DevTools Performance panel and Rendering tab (paint flashing, layer borders, FPS meter), Layers panel, `PerformanceObserver` for `long-animation-frame`, `layout-shift`, and `longtask`, Playwright tracing, Lighthouse. Missing tool or browser feature (for example LoAF outside Chromium): `not_checked`.
 - Automation path: the Playwright adapter provides actions to emulate reduced motion, CPU throttle, and viewport presets, to sweep-scroll the page, and to wait idle, plus assertions for rendering budget, idle budget, reduced-motion safety, and a CSS compositor audit. Use them when available and attach their output as evidence; otherwise run the manual steps below. Automated output never replaces the visual judgement in `mot-03` and `mot-09`.
+- Absent feature: if the scan finds nothing the check targets (no animation for `mot-01`/`mot-04`, no JS motion library or canvas for `mot-02`, no `will-change` for `mot-05`, no blur for `mot-06`, no heavy offscreen section for `mot-10`, no newer feature for `mot-12`), record `na` with the scan as evidence. `passed` only when the oracle was evaluated on motion that exists.
 
 ## Per-check guidance
 
@@ -23,7 +24,7 @@ Thresholds, sources, and property classes: [references/thresholds.md](references
 - **Severity:** Large parallax or looping motion that ignores the preference: `major` (WCAG 2.3.3, 2.2.2); small decorative transitions: `minor`.
 
 ### mot-02 Reduced motion: JS and canvas
-- **Approach:** Same emulation. Search the source for GSAP, ScrollTrigger, Lenis, Lottie, and Canvas/WebGL setup. Check that setup is gated by `gsap.matchMedia()` (or `matchMedia('(prefers-reduced-motion: reduce)')` with a change listener), and toggle the emulation live without reloading.
+- **Approach:** Same emulation. Search the source for GSAP, ScrollTrigger, Lenis, Lottie, and Canvas/WebGL setup. Programmatic viewport and scroll animations count too: library calls with a `duration` (e.g. `fitView`, `setCenter`, `zoomTo`), `scrollIntoView({behavior: 'smooth'})`, `window.scrollTo` with smooth behavior, and d3 transitions. Check that setup is gated by `gsap.matchMedia()` (or `matchMedia('(prefers-reduced-motion: reduce)')` with a change listener), and toggle the emulation live without reloading.
 - **Oracle:** Timelines and ScrollTriggers are not created or are reverted for `reduce`; smooth-scroll libraries are off; Canvas/WebGL renders a static frame or poster; videos do not autoplay; the page reacts to the preference changing at runtime.
 - **Stop:** Every JS animation library and every Canvas/WebGL element.
 - **Severity:** Full-page scroll-scrubbed motion or autoplay video under `reduce`: `major`; ignored runtime change only: `minor`.
@@ -53,13 +54,13 @@ Thresholds, sources, and property classes: [references/thresholds.md](references
 - **Severity:** Visible jank on a primary flow: `major`; cost only visible in traces: `minor`.
 
 ### mot-07 Scroll frame budget
-- **Approach:** Scroll the whole page top to bottom at a steady pace and with quick flicks, on desktop and throttled mobile; collect LoAF entries, long tasks, and frame times.
-- **Oracle:** No LoAF above 50 ms during scroll on desktop; no sustained frames above the frame-time band on throttled mobile (see thresholds); scroll-linked work does not block input.
+- **Approach:** Scroll the whole page top to bottom at a steady pace and with quick flicks, on desktop and throttled mobile; collect LoAF entries, long tasks, and frame times. Canvas apps: wheel-zoom, pan, and drag objects instead. Repeat at data extremes (large data set, objects far apart) and count rAF callbacks and layout/routing/recalculation work per zoom or pan tick.
+- **Oracle:** No LoAF above 50 ms during scroll on desktop; no sustained frames above the frame-time band on throttled mobile (see thresholds); scroll-linked work does not block input; viewport changes alone (zoom, pan) do not re-run layout, edge routing, or other recalculation every frame.
 - **Stop:** 3 full-page scrolls per pass; stop early after two poor runs.
 - **Severity:** By band in thresholds; frozen scroll > 1 s: `major`.
 
 ### mot-08 Passive listeners and layout stability while scrolling
-- **Approach:** List `wheel`, `touchstart`, `touchmove`, and `scroll` listeners (DevTools Event Listeners, Lighthouse passive-listeners audit). Scroll through sticky and ScrollTrigger-pinned sections and record layout shifts.
+- **Approach:** List `wheel`, `touchstart`, `touchmove`, and `scroll` listeners (DevTools Event Listeners, Lighthouse passive-listeners audit). Scroll through sticky and ScrollTrigger-pinned sections and record layout shifts. A non-passive touch listener you cannot attribute, with no touch emulation available: `not_checked` (reason `other`) naming the listener (target, type, source).
 - **Oracle:** Wheel/touch listeners are passive unless they call `preventDefault()` for a stated reason; pinning adds no CLS (pin spacers sized before load); CLS stays within the "good" band of the thresholds table.
 - **Stop:** Every pinned or sticky section and every global input listener.
 - **Severity:** Non-passive listener causing scroll jank on mobile: `major`; pin-induced CLS in the "poor" band: `major`.
@@ -77,7 +78,7 @@ Thresholds, sources, and property classes: [references/thresholds.md](references
 - **Severity:** Missing on a page with obvious rendering cost: `minor`; layout broken by containment: `major`.
 
 ### mot-11 Mobile and low-end stability
-- **Approach:** Mobile viewport (touch, device pixel ratio 2-3), CPU throttle 4x and 6x. Repeat the full scroll cycle 10 times and navigate away and back (SPA). Sample JS heap after GC, ScrollTrigger and `gsap.context()` counts (for example `ScrollTrigger.getAll().length`), DOM nodes, and listeners before and after.
+- **Approach:** Mobile viewport (touch, device pixel ratio 2-3), CPU throttle 4x and 6x. Repeat the full scroll cycle 10 times and switch routes or open and close dialogs and panels. Playwright locators can keep detached DOM alive: confirm a suspected leak with page-driven input (`element.click()`, Escape, `close()` via `page.evaluate`) before reporting. Sample JS heap after GC, ScrollTrigger and `gsap.context()` counts (for example `ScrollTrigger.getAll().length`), DOM nodes, and listeners before and after.
 - **Oracle:** Frames and heap stay within the memory-growth band; ScrollTrigger and context counts return to baseline after route changes; contexts are reverted (`ctx.revert()`); no tab crash.
 - **Stop:** 10 cycles, or earlier on a clear monotonic leak (record the slope).
 - **Severity:** Leak ending in crash or OOM: `critical`; growth in the "poor" band: `major`; "needs improvement": `minor`.

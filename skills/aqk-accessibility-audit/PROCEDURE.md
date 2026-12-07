@@ -11,6 +11,8 @@ References: [references/wcag-22-aa-mapping.md](references/wcag-22-aa-mapping.md)
 - Page/screen inventory: every distinct view and every state (empty, error, dialog, menu open, loading, dark/light theme). Run per state, not only per page.
 - Use demo data only. For forms, include one invalid submission per form.
 - Stop criterion for the run: every inventoried view has had a11y-05 run and every manual check has been executed on the primary flows plus one view of each type; unvisited views are `not_checked`.
+- Single-window and desktop apps (Tauri, Electron, canvas editors): the "views" are the window's states (panels, dialogs, selections), not routes. Checks tied to pages or routes say how they apply.
+- Overlap: if the workflow also contains `aqk-keyboard-navigation` or `aqk-visual-ui-audit`, record a defect once and reference that finding id in the note of the other check instead of filing it again.
 
 ## Per-check guidance
 
@@ -28,20 +30,20 @@ References: [references/wcag-22-aa-mapping.md](references/wcag-22-aa-mapping.md)
 - **Severity:** Unnamed control on a core flow: `major`/`critical` if it blocks a task; wrong role on secondary UI: `minor`.
 
 ### a11y-03 Forms and errors (1.3.1, 1.3.5, 3.2.1, 3.2.2, 3.3.1–3.3.4)
-- **Approach:** For each field check label association, required/format hints, `autocomplete` tokens; submit invalid data and check error text, `aria-describedby`/`aria-invalid`, focus handling. For legal/financial/data forms check review, confirm, or undo.
-- **Oracle:** Error identifies the field and says how to fix it; no context change on focus or input without warning.
+- **Approach:** For each field check label association, required/format hints, `autocomplete` tokens; submit invalid data and check error text, `aria-describedby`/`aria-invalid`, focus handling. Also submit data only the backend/model rejects (duplicate name, over the maximum length). For legal/financial/data forms check review, confirm, or undo.
+- **Oracle:** Error identifies the field and says how to fix it, is attached to the field (`aria-invalid`, `aria-describedby`) and announced (a11y-04), also for errors the backend returns; no context change on focus or input without warning.
 - **Stop:** Every form with one valid and one invalid submission.
 - **Severity:** Errors not exposed to AT: `major`; missing autocomplete: `minor`.
 
 ### a11y-04 Status messages (4.1.3)
 - **Approach:** Trigger toasts, save confirmations, validation summaries, loading/progress, live counts. Check `role=status|alert` or `aria-live`; verify with a screen reader (a11y-15).
-- **Oracle:** Message announced without moving focus; `alert` only for urgent items; region exists in the DOM before content is injected.
+- **Oracle:** Message announced without moving focus; `alert` only for urgent items; region exists in the DOM before content is injected. Agent check: query the live region before the trigger; a `role=status`/`aria-live` element inserted together with its text counts as `failed`.
 - **Stop:** Every dynamic message type.
 - **Severity:** Silent success/error of a primary action: `major`; over-announcing: `minor`.
 
 ### a11y-05 Automated axe-core scan
 - **Approach:** Run axe with tags `wcag2a wcag2aa wcag21a wcag21aa wcag22aa best-practice` on each view and state; save raw JSON as evidence. In an agent session, `aqk axe serve --run <run-id>` serves the bundled axe and records each posted scan in `a11y-05` with its JSON as evidence.
-- **Oracle:** Zero violations; "incomplete" results are reviewed manually and recorded.
+- **Oracle:** No `critical` or `serious` violation, else `failed` (the rule `aqk axe serve` applies). `moderate`/`minor` violations do not fail a11y-05; record them as findings on the manual check the rule belongs to (landmarks/headings → a11y-18, names → a11y-02, contrast → a11y-01). "Incomplete" results are reviewed manually and recorded.
 - **Stop:** All views and states in the inventory scanned.
 - **Severity:** Use the axe impact mapping in [references/severity.md](references/severity.md); keep rule id and impact in the finding. Missing tool: `not_checked`.
 
@@ -58,13 +60,13 @@ References: [references/wcag-22-aa-mapping.md](references/wcag-22-aa-mapping.md)
 - **Severity:** Focus completely hidden on a core flow: `major`; rare overlay: `minor`.
 
 ### a11y-08 Reflow (1.4.10, 1.3.4)
-- **Approach:** Viewport 1280x1024 at 400% zoom (equals 320 CSS px wide) and 256 px height for horizontal-scroll content; also rotate portrait/landscape on mobile.
+- **Approach:** Viewport 1280x1024 at 400% zoom (equals 320 CSS px wide) and 256 px height for horizontal-scroll content; also rotate portrait/landscape on mobile. Desktop apps with a `minWidth` reach 320 CSS px only via zoom: test with zoom as in a11y-09 instead of skipping; no zoom = fail a11y-09 and record a11y-08 `not_checked` (`blocked_by_failure`).
 - **Oracle:** No horizontal scrolling for vertical-scroll content, no loss of content or function; exceptions: data tables, maps, diagrams, code, toolbars that need two-dimensional layout.
 - **Stop:** All primary views.
 - **Severity:** Content/function lost or unreachable: `major`; horizontal scroll on secondary page: `minor`.
 
 ### a11y-09 Resize text (1.4.4)
-- **Approach:** Browser text zoom 200% (not only page zoom), and OS text-size settings on mobile.
+- **Approach:** Browser text zoom 200% (not only page zoom), and OS text-size settings on mobile. Agent/headless: simulate 200% by halving the viewport in CSS px. Tauri/Electron: check zoom is enabled (e.g. Tauri `zoomHotkeysEnabled`, Electron View-menu `zoomIn`/`zoomOut`/`resetZoom` roles); no way to zoom = `failed` (1.4.4).
 - **Oracle:** No clipped, overlapping, or hidden text and controls; all functions still usable.
 - **Stop:** All primary views at 200%.
 - **Severity:** Content or action lost: `major`; clipped decoration: `minor`.
@@ -79,7 +81,7 @@ References: [references/wcag-22-aa-mapping.md](references/wcag-22-aa-mapping.md)
 - **Approach:** Identify animations, carousels, auto-updating feeds, video/audio, session timeouts. Check frequency (> 3 flashes in any one second, or flashes below the general/red flash thresholds), pause/stop/hide controls, `prefers-reduced-motion`, timeout warnings.
 - **Oracle:** No flashing above threshold; motion longer than 5 s can be paused; timeouts adjustable or at least 20 h; audio that plays > 3 s can be stopped.
 - **Stop:** All animated or timed elements.
-- **Severity:** Seizure-risk flashing: `critical`; no pause for auto-moving content: `major`; reduced-motion ignored: `minor`.
+- **Severity:** Seizure-risk flashing: `critical`; no pause for auto-moving content: `major`. Ignored `prefers-reduced-motion` is AAA (2.3.3): `improvement`, does not fail the check.
 
 ### a11y-12 Focus order (2.4.3, 1.3.2, 1.4.13)
 - **Approach:** Tab through each view and compare order to visual and reading order; open dialogs, menus, popovers; check `tabindex > 0` and DOM reordering via CSS. Hover/focus tooltips must be dismissible, hoverable, persistent.
@@ -109,19 +111,19 @@ References: [references/wcag-22-aa-mapping.md](references/wcag-22-aa-mapping.md)
 ### a11y-16 Canvas and graph UIs (nodes and edges)
 - **Approach:** For canvas, SVG, or WebGL editors (node graphs, diagrams, maps): Tab/arrow into the canvas, move between nodes and edges, open detail with Enter, activate with Space, delete/move with keyboard, escape out. Inspect for an accessibility tree representation (ARIA roles, `aria-label` per node, hidden DOM mirror or list view).
 - **Test data:** Graph with 1, 5, and 50 nodes including edges and one selected/connected state.
-- **Oracle:** Every node and edge is reachable and operable without a pointer, has a name and state (selected, connected-to), shows a visible focus indicator (3:1 against background), and focus is never trapped; an equivalent list/table view is acceptable. Edge handles smaller than 24 px need that alternative (see 2.5.8 "essential" note).
+- **Oracle:** Every node and edge is reachable and operable without a pointer, has a name and state (selected, connected-to), shows a visible focus indicator (3:1 against background), and focus is never trapped; an equivalent list/table view is acceptable. Edge handles smaller than 24 px need that alternative (see 2.5.8 "essential" note). Keyboard moves and edits persist exactly like pointer ones: after the keyboard action trigger a re-render (select another element, open a dialog, reload) and compare.
 - **Stop:** All node/edge actions available by pointer have been tried by keyboard.
 - **Severity:** No keyboard access to core canvas actions: `critical`/`major`; no focus ring or name on nodes: `major`; missing shortcuts help: `minor`.
 
 ### a11y-17 Dragging and gestures (2.5.7, 2.5.1, 2.5.2, 2.5.4, 2.1.1)
-- **Approach:** List every drag, swipe, pinch, path, and shake interaction; try the same outcome with single clicks/taps, buttons, or keyboard.
-- **Oracle:** A single-pointer or keyboard alternative exists; pointer-down alone does not trigger irreversible actions (up-event or undo).
+- **Approach:** List every drag, swipe, pinch, path, and shake interaction; try the same outcome with single clicks/taps, buttons, or keyboard. After the alternative, trigger a re-render (select another element, open a dialog, reload) and compare with the result of the pointer action.
+- **Oracle:** A single-pointer or keyboard alternative exists and its result persists exactly like the pointer action's; pointer-down alone does not trigger irreversible actions (up-event or undo).
 - **Stop:** Every gesture in the inventory.
 - **Severity:** No alternative for a core action: `major`; secondary: `minor`.
 
 ### a11y-18 Structure, language, consistent help (3.1.1, 3.1.2, 2.4.1, 2.4.2, 2.4.5, 2.4.6, 3.2.3, 3.2.4, 3.2.6, 1.3.1)
 - **Approach:** Check `lang` on the document and on foreign-language passages, unique descriptive titles per view, one `h1`, no skipped heading levels, landmarks, skip link, multiple ways to find content, same position for help/contact across pages, identical components named identically.
-- **Oracle:** Structure conveyed by markup matches visual structure; titles change with the view (also in SPAs).
+- **Oracle:** Structure conveyed by markup matches visual structure; titles change with the view (also in SPAs). Titles per view apply only when the app has navigable views/routes; a single-window desktop app whose window title is the app name meets 2.4.2.
 - **Stop:** All views in the inventory.
 - **Severity:** Missing `lang` or title: `minor` (`major` on SPA where title never changes); help placement inconsistency: `minor`.
 
