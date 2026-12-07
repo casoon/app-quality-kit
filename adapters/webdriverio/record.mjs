@@ -1,16 +1,19 @@
 /**
- * Desktop recording for the WebdriverIO adapter (`--record`): interaction trace plus an ffmpeg
- * window capture. Pure and injectable so it can be tested without ffmpeg or a display.
+ * Desktop recording for the WebdriverIO adapter (`--record`): interaction trace plus a video made
+ * from WebDriver screenshots of the app's web content, encoded with ffmpeg. The screen is never
+ * captured, so other windows (even ones covering the app) cannot end up in the video. Pure and
+ * injectable so it can be tested without ffmpeg or a driver.
  *
- * Rules (AGENTS.md): a recording is only ever what ffmpeg really captured. If ffmpeg, the
- * display or the screen-recording permission is missing, capture is skipped with a note and
- * nothing is written; step results are never touched by anything in here.
+ * Rules (AGENTS.md): a recording is only ever what the screenshots really showed. If ffmpeg is
+ * missing or no screenshot could be taken, recording is skipped with a note and nothing is
+ * written; step results are never touched by anything in here.
  *
  * The trace format is the one `crates/aqk-core/src/video.rs` reads (`RecordedTrace`) and the
  * Playwright adapter writes: times in milliseconds since the start of the video.
  */
 import { spawn as nodeSpawn } from "node:child_process";
-import { existsSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 
 /** Human-readable target description for the trace (never the typed value: no secrets in traces). */
 export function describeTarget(t) {
@@ -61,66 +64,25 @@ export function buildTrace({ scenarioId, startedAtMs, durationMs, video, viewpor
 
 const even = (n) => Math.max(2, Math.round(n / 2) * 2);
 
-/** Window rect (CSS px, `browser.getWindowRect()`) -> pixels of the screen, even-sized for yuv420p. */
-export function captureGeometry(rect, scale = 1) {
-  const s = Number.isFinite(scale) && scale > 0 ? scale : 1;
-  return {
-    outW: even(rect.width),
-    outH: even(rect.height),
-    x: Math.max(0, Math.round(rect.x * s)),
-    y: Math.max(0, Math.round(rect.y * s)),
-    w: even(rect.width * s),
-    h: even(rect.height * s),
-  };
-}
-
-/** Index of the first "Capture screen" device in `ffmpeg -f avfoundation -list_devices true -i ""` output. */
-export function parseAvfoundationScreen(listing) {
-  const m = /\[(\d+)\]\s+Capture screen \d+/.exec(listing || "");
-  return m ? m[1] : null;
+/** `{ width, height }` from a PNG header, or null when the bytes are not a PNG. */
+export function pngSize(buf) {
+  if (!buf || buf.length < 24 || buf.readUInt32BE(0) !== 0x89504e47 || buf.toString("latin1", 12, 16) !== "IHDR") return null;
+  return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) };
 }
 
 /**
- * ffmpeg arguments capturing the window region; the output is scaled back to the window's CSS
- * size so that element boxes in the trace (CSS px) match the video pixels.
- * Returns `{ args }` or `{ unavailable }` with the reason capture cannot work on this platform.
+ * Video size: the page width in CSS px and the screenshot's aspect ratio, both even (yuv420p).
+ * The screenshot can be taller than `window.innerHeight` reports; scaling by width keeps the
+ * picture undistorted and element boxes (CSS px from the top left) on target.
  */
-export function captureArgs(platform, { rect, scale = 1, outFile, fps = 30, screenIndex, display }) {
-  const g = captureGeometry(rect, scale);
-  const out = ["-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-y", outFile];
-  const resize = `scale=${g.outW}:${g.outH}`;
-  switch (platform) {
-    case "darwin":
-      if (screenIndex == null) return { unavailable: "no screen capture device found (ffmpeg avfoundation lists none)" };
-      return {
-        args: ["-hide_banner", "-f", "avfoundation", "-framerate", String(fps), "-capture_cursor", "1", "-i", `${screenIndex}:none`,
-          "-vf", `crop=${g.w}:${g.h}:${g.x}:${g.y},${resize}`, ...out],
-      };
-    case "linux":
-      if (!display) return { unavailable: "no X11 display (DISPLAY is not set; Wayland-only sessions are not supported by x11grab)" };
-      return {
-        args: ["-hide_banner", "-f", "x11grab", "-framerate", String(fps), "-video_size", `${g.w}x${g.h}`, "-i", `${display}+${g.x},${g.y}`,
-          "-vf", resize, ...out],
-      };
-    case "win32":
-      return {
-        args: ["-hide_banner", "-f", "gdigrab", "-framerate", String(fps), "-offset_x", String(g.x), "-offset_y", String(g.y),
-          "-video_size", `${g.w}x${g.h}`, "-i", "desktop", "-vf", resize, ...out],
-      };
-    default:
-      return { unavailable: `window capture is not supported on platform "${platform}"` };
-  }
+export function videoSize(cssWidth, shot) {
+  const width = even(cssWidth);
+  return { width, height: even((shot.height * width) / shot.width) };
 }
 
-const PERMISSION_HINT = /not permitted|permission|denied|not authorized/i;
-
-/** Warning text for a capture that did not start. Always says nothing was recorded. */
-export function skippedNote(platform, reason) {
-  const hint =
-    platform === "darwin" && PERMISSION_HINT.test(reason)
-      ? " Grant Screen Recording to the terminal (or host app) running aqk in System Settings > Privacy & Security."
-      : "";
-  return `Recording skipped, no video was captured: ${reason}.${hint}`;
+/** Warning text for a recording that was not made. Always says nothing was recorded. */
+export function skippedNote(reason) {
+  return `Recording skipped, no video was captured: ${reason}.`;
 }
 
 function runOnce(spawnFn, cmd, args) {
@@ -130,125 +92,126 @@ function runOnce(spawnFn, cmd, args) {
     try {
       child = spawnFn(cmd, args, { stdio: ["ignore", "pipe", "pipe"] });
     } catch (error) {
-      return resolve({ error, out });
+      return resolve({ error, out, code: null });
     }
     child.stdout?.on("data", (d) => (out += d));
     child.stderr?.on("data", (d) => (out += d));
-    child.on("error", (error) => resolve({ error, out }));
-    child.on("close", () => resolve({ out }));
+    child.on("error", (error) => resolve({ error, out, code: null }));
+    child.on("close", (code) => resolve({ out, code }));
   });
 }
 
-/**
- * Starts the window capture. Resolves to `{ ok: false, note }` (nothing is running, nothing is
- * written) or `{ ok: true, startedAtMs, stop }` where `stop()` ends ffmpeg cleanly and resolves
- * to `{ ok, note? }`; `ok` is only true if a non-empty video file exists afterwards.
- */
-export async function startCapture({
-  platform = process.platform,
-  env = process.env,
-  rect,
-  scale = 1,
-  outFile,
-  spawn = nodeSpawn,
-  now = Date.now,
-  fileSize = (p) => (existsSync(p) ? statSync(p).size : 0),
-  readyTimeoutMs = 8000,
-  stopTimeoutMs = 8000,
-}) {
-  const skip = (reason) => ({ ok: false, note: skippedNote(platform, reason) });
+/** `{ ok: true }` when ffmpeg runs, else `{ ok: false, note }`. Checked before any frame is taken. */
+export async function checkFfmpeg({ env = process.env, spawn = nodeSpawn } = {}) {
   const ffmpeg = env.AQK_FFMPEG || "ffmpeg";
-  if (!rect || !(rect.width > 0) || !(rect.height > 0)) return skip("the window size is unknown");
-
   const probe = await runOnce(spawn, ffmpeg, ["-hide_banner", "-version"]);
-  if (probe.error) {
-    return skip(`ffmpeg is not installed or not runnable (${probe.error.code || probe.error.message}); install it, e.g. \`brew install ffmpeg\``);
+  if (probe.error || probe.code !== 0) {
+    const why = probe.error ? probe.error.code || probe.error.message : `exit ${probe.code}`;
+    return { ok: false, note: skippedNote(`ffmpeg is not installed or not runnable (${why}); install it, e.g. \`brew install ffmpeg\``) };
   }
+  return { ok: true, ffmpeg };
+}
 
-  let screenIndex = env.AQK_RECORD_SCREEN_DEVICE;
-  if (platform === "darwin" && screenIndex == null) {
-    const listing = await runOnce(spawn, ffmpeg, ["-hide_banner", "-f", "avfoundation", "-list_devices", "true", "-i", ""]);
-    screenIndex = parseAvfoundationScreen(listing.out);
-  }
-  const plan = captureArgs(platform, { rect, scale, outFile, screenIndex, display: env.DISPLAY });
-  if (plan.unavailable) return skip(plan.unavailable);
-
-  let child;
-  try {
-    child = spawn(ffmpeg, plan.args, { stdio: ["pipe", "ignore", "pipe"] });
-  } catch (e) {
-    return skip(`ffmpeg could not be started (${e.message})`);
-  }
-  let log = "";
-  let exited = null;
-  const exitWaiters = [];
-  const onExit = (code) => {
-    if (exited) return;
-    exited = { code };
-    for (const w of exitWaiters) w();
-  };
-  child.on("error", (e) => {
-    log += `\n${e.message}`;
-    onExit(-1);
-  });
-  child.on("close", onExit);
-  const tail = () => log.trim().split("\n").filter(Boolean).slice(-2).join(" | ").slice(0, 300) || "no output";
-
-  // Ready once ffmpeg reports the output stream (input opened); an early exit means it failed.
-  const ready = await new Promise((resolve) => {
-    const timer = setTimeout(() => resolve("timeout"), readyTimeoutMs);
-    const done = (v) => {
-      clearTimeout(timer);
-      resolve(v);
-    };
-    exitWaiters.push(() => done("exited"));
-    child.stderr?.on("data", (d) => {
-      log = (log + d).slice(-4000);
-      if (/Output #0|frame=/.test(log)) done("ready");
-    });
-    if (exited) done("exited");
-  });
-  if (ready !== "ready") {
-    try {
-      child.kill("SIGKILL");
-    } catch {
-      // already gone
-    }
-    return skip(`ffmpeg did not start capturing (${ready === "timeout" ? "timed out" : `exit ${exited?.code}`}): ${tail()}`);
-  }
+/**
+ * Takes screenshots of the app's web content (`grab`, e.g. `browser.takeScreenshot()`, base64
+ * PNG) one after another, at most one per `intervalMs`, into `frameDir`. Only the webview is ever
+ * in a frame: other windows on the screen, even ones covering the app, cannot get into the video.
+ * A failed screenshot (e.g. while the app restarts) is skipped; the previous frame stays on screen.
+ * Returns `{ startedAtMs, stop, kill }`; `stop()` resolves to the frames `[{ file, atMs }]` with
+ * `atMs` relative to `startedAtMs`.
+ */
+export function startFrameCapture({
+  grab,
+  frameDir,
+  intervalMs = 100,
+  now = Date.now,
+  sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
+  write = writeFileSync,
+}) {
   const startedAtMs = now();
-
-  const stop = async () => {
-    if (!exited) {
+  const frames = [];
+  let running = true;
+  let lastError = null;
+  const loop = (async () => {
+    while (running) {
+      const t0 = now();
       try {
-        child.stdin?.write("q");
-        child.stdin?.end();
-      } catch {
-        // ffmpeg already closed stdin
+        const png = await grab();
+        const file = join(frameDir, `frame-${String(frames.length).padStart(6, "0")}.png`);
+        write(file, Buffer.from(png, "base64"));
+        frames.push({ file, atMs: Math.max(0, now() - startedAtMs) });
+      } catch (e) {
+        lastError = e;
       }
-      await new Promise((resolve) => {
-        exitWaiters.push(resolve);
-        setTimeout(() => {
-          if (!exited) {
-            try {
-              child.kill("SIGINT");
-            } catch {
-              // already gone
-            }
-          }
-        }, stopTimeoutMs).unref?.();
-        setTimeout(resolve, stopTimeoutMs * 2).unref?.();
-      });
+      const wait = intervalMs - (now() - t0);
+      if (running && wait > 0) await sleep(wait);
     }
-    if (fileSize(outFile) > 0) return { ok: true };
-    return { ok: false, note: skippedNote(platform, `ffmpeg produced no video file: ${tail()}`) };
+  })();
+  return {
+    startedAtMs,
+    stop: async () => {
+      running = false;
+      await loop;
+      return { frames, lastError };
+    },
+    kill: () => {
+      running = false;
+    },
   };
-  const kill = () => {
-    try {
-      if (!exited) child.kill("SIGKILL");
-    } catch {
-      // already gone
-    }
-  };
-  return { ok: true, startedAtMs, stop, kill };
+}
+
+const quote = (p) => `'${String(p).replace(/'/g, "'\\''")}'`;
+
+/**
+ * ffmpeg concat list: each frame stays until the next one; the first from 0, the last until
+ * `durationMs`, so video time equals trace time. The last file is listed twice (concat demuxer).
+ */
+export function concatList(frames, durationMs) {
+  const lines = ["ffconcat version 1.0"];
+  frames.forEach((f, i) => {
+    const from = i === 0 ? 0 : f.atMs;
+    const to = i + 1 < frames.length ? frames[i + 1].atMs : Math.max(durationMs, f.atMs + 34);
+    lines.push(`file ${quote(f.file)}`, `duration ${(Math.max(to - from, 1) / 1000).toFixed(3)}`);
+  });
+  if (frames.length) lines.push(`file ${quote(frames[frames.length - 1].file)}`);
+  return `${lines.join("\n")}\n`;
+}
+
+/** ffmpeg arguments: frames -> constant 30 fps H.264 at the page's CSS size (element boxes match). */
+export function encodeArgs({ listFile, outFile, size }) {
+  return [
+    "-hide_banner", "-f", "concat", "-safe", "0", "-i", listFile,
+    "-vf", `scale=${size.width}:${size.height}:flags=lanczos,setsar=1,fps=30`,
+    "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-y", outFile,
+  ];
+}
+
+/**
+ * Encodes the frames to `outFile` at `videoSize(cssWidth, <first frame>)`. Resolves to
+ * `{ ok: true, size }` only if a non-empty video exists afterwards, else `{ ok: false, note }`.
+ */
+export async function encodeFrames({
+  frames,
+  durationMs,
+  cssWidth,
+  outFile,
+  listFile,
+  lastError = null,
+  env = process.env,
+  spawn = nodeSpawn,
+  fileSize = (p) => (existsSync(p) ? statSync(p).size : 0),
+  readFile = readFileSync,
+}) {
+  if (!frames.length) {
+    const why = lastError ? `: ${String(lastError.message || lastError).split("\n")[0]}` : "";
+    return { ok: false, note: skippedNote(`no screenshot of the app could be taken${why}`) };
+  }
+  const shot = pngSize(readFile(frames[0].file));
+  if (!shot || !shot.width || !shot.height) return { ok: false, note: skippedNote("the screenshots are not PNG images") };
+  const size = videoSize(cssWidth, shot);
+  writeFileSync(listFile, concatList(frames, durationMs));
+  const r = await runOnce(spawn, env.AQK_FFMPEG || "ffmpeg", encodeArgs({ listFile, outFile, size }));
+  if (!r.error && r.code === 0 && fileSize(outFile) > 0) return { ok: true, size };
+  const tail = `${r.error ? r.error.message : ""}${r.out}`.trim().split("\n").filter(Boolean).slice(-2).join(" | ").slice(0, 300);
+  return { ok: false, note: skippedNote(`ffmpeg could not encode the screenshots: ${tail || "no output"}`) };
 }

@@ -5,7 +5,7 @@
  *
  * Never reports `passed` without evaluating; what cannot be evaluated is `not_checked` with a note.
  */
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import {
   IMPACT_TO_SEVERITY,
@@ -44,7 +44,7 @@ import {
 } from "../lib.mjs";
 import { StaleCacheError, parseStepCache, performCacheFirst } from "../step-cache.mjs";
 import { cleanupRespawned, createRelaunch } from "../restart.mjs";
-import { buildTrace, createTraceRecorder, startCapture } from "../record.mjs";
+import { buildTrace, checkFfmpeg, createTraceRecorder, encodeFrames, startFrameCapture } from "../record.mjs";
 import { driverProvider } from "../wdio.conf.mjs";
 
 const scenario = prepareScenario(process.env.AQK_SCENARIO_JSON);
@@ -503,14 +503,15 @@ function persist(reason) {
 }
 let persisted = false;
 
-// ---- recording (AQK_RECORD=1): ffmpeg window capture + interaction trace ----------------------
-// A recording is only kept when ffmpeg really captured it; otherwise a warning says why and no
-// trace is written. Step results are never affected.
+// ---- recording (AQK_RECORD=1): video from WebDriver screenshots + interaction trace -----------
+// Only the app's web content is in the video (never the screen). A recording is only kept when
+// ffmpeg encoded real screenshots; otherwise a warning says why and no trace is written. Step
+// results are never affected.
 const recordRequested = process.env.AQK_RECORD === "1";
 const recordingDir = runDir ? join(runDir, "recording") : null;
 const stepHoldMs = Number(process.env.AQK_STEP_HOLD_MS ?? 700) || 0;
 const traceRecorder = createTraceRecorder();
-let recording = null; // { stop, startedAtMs, viewport, chrome, file }
+let recording = null; // { stop, kill, startedAtMs, cssWidth, file, frameDir }
 const sinceStart = () => (recording ? Date.now() - recording.startedAtMs : 0);
 
 function recordingWarning(note) {
@@ -521,30 +522,30 @@ async function beginRecording() {
   if (!recordRequested) return;
   if (!recordingDir) return recordingWarning("Recording skipped, no video was captured: no run directory (AQK_RUN_ID is not set).");
   try {
-    const rect = await browser.getWindowRect();
-    const m = await exec(() => ({ dpr: window.devicePixelRatio || 1, iw: window.innerWidth, ih: window.innerHeight, ow: window.outerWidth, oh: window.outerHeight }));
-    mkdirSync(recordingDir, { recursive: true });
-    const file = join(recordingDir, "recording.mp4");
-    const cap = await startCapture({ rect, scale: m.dpr, outFile: file });
-    if (!cap.ok) return recordingWarning(cap.note);
+    const ff = await checkFfmpeg();
+    if (!ff.ok) return recordingWarning(ff.note);
+    const cssWidth = await exec(() => window.innerWidth);
+    const frameDir = join(recordingDir, "frames");
+    rmSync(frameDir, { recursive: true, force: true });
+    mkdirSync(frameDir, { recursive: true });
+    const cap = startFrameCapture({ grab: () => browser.takeScreenshot(), frameDir });
     recording = {
       stop: cap.stop,
       kill: cap.kill,
       startedAtMs: cap.startedAtMs,
-      file,
-      viewport: { width: Math.round(rect.width), height: Math.round(rect.height) },
-      // Window frame around the web content (title bar, borders): element boxes are relative to the content.
-      chrome: { x: Math.max(0, (m.ow - m.iw) / 2), y: Math.max(0, m.oh - m.ih) },
+      file: join(recordingDir, "recording.mp4"),
+      frameDir,
+      cssWidth,
     };
   } catch (e) {
     recordingWarning(`Recording skipped, no video was captured: ${firstLine(e)}`);
   }
 }
 
-/** Element box ([x, y, w, h], CSS px in the page) in the coordinates of the recorded window. */
+/** Element box ([x, y, w, h], CSS px in the page) in video coordinates (the video is the page). */
 function boxInVideo(r) {
   if (!recording || !r) return null;
-  return { x: Math.round(r[0] + recording.chrome.x), y: Math.round(r[1] + recording.chrome.y), width: Math.round(r[2]), height: Math.round(r[3]) };
+  return { x: Math.round(r[0]), y: Math.round(r[1]), width: Math.round(r[2]), height: Math.round(r[3]) };
 }
 
 async function finishRecording() {
@@ -553,8 +554,16 @@ async function finishRecording() {
   recording = null;
   const endMs = Date.now() - rec.startedAtMs;
   try {
-    const stopped = await rec.stop();
-    if (!stopped.ok) return recordingWarning(stopped.note);
+    const { frames, lastError } = await rec.stop();
+    const enc = await encodeFrames({
+      frames,
+      lastError,
+      durationMs: endMs,
+      cssWidth: rec.cssWidth,
+      outFile: rec.file,
+      listFile: join(rec.frameDir, "frames.txt"),
+    });
+    if (!enc.ok) return recordingWarning(enc.note);
     writeFileSync(
       join(recordingDir, "interaction-trace.json"),
       JSON.stringify(
@@ -563,7 +572,7 @@ async function finishRecording() {
           startedAtMs: rec.startedAtMs,
           durationMs: endMs,
           video: "recording.mp4",
-          viewport: rec.viewport,
+          viewport: enc.size,
           events: traceRecorder.events,
         }),
         null,
@@ -572,6 +581,8 @@ async function finishRecording() {
     );
   } catch (e) {
     recordingWarning(`Recording skipped, no video was captured: ${firstLine(e)}`);
+  } finally {
+    rmSync(rec.frameDir, { recursive: true, force: true });
   }
 }
 

@@ -6,6 +6,10 @@ schemas and CLI behaviour.
 
 ## [Unreleased]
 
+### Security
+
+- **Adapters:** `--record` with the WebdriverIO driver builds the video from screenshots of the app instead of the screen region of its window, so windows covering the app can no longer end up in the recording; no screen-recording permission is needed. Details: [Automated runs](https://casoon.github.io/app-quality-kit/docs/guides/automated-runs/#recording-a-desktop-run---record).
+
 ## [0.6.0] - 2026-12-07
 
 ### Added
