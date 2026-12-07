@@ -1,4 +1,4 @@
-use aqk_core::automated::{AutomatedDriver, run_automated_scenario};
+use aqk_core::automated::{AutomatedDriver, run_automated_scenario, run_automated_scenario_with};
 use aqk_core::doctor::{DiagnosticStatus, check_tauri_mcp_production_safety};
 use aqk_core::models::{
     CheckOutcome, CheckResult, ExecutionMode, Finding, FindingStatus, NotCheckedReason, RunRecord,
@@ -529,6 +529,60 @@ fn automated_adapter_marks_missing_runtime_as_not_checked() {
     .unwrap();
     assert_eq!(run.passed_checks(), 0);
     assert!(run.not_checked() > 0);
+}
+
+#[test]
+fn dry_run_never_runs_the_reset_command() {
+    let tmp = tempdir().unwrap();
+    init_project(tmp.path(), "DemoApp", "tauri", "npm run tauri dev").unwrap();
+    let mut cfg = load_project(tmp.path()).unwrap();
+    cfg.testing.reset_before_run = true;
+    cfg.testing.reset_command = Some("echo reset > reset-ran.txt".to_string());
+    let scenario = load_scenario(tmp.path(), Some(&repo_root()), "create-record").unwrap();
+
+    run_automated_scenario_with(
+        &repo_root(),
+        tmp.path(),
+        &cfg,
+        &scenario,
+        AutomatedDriver::Playwright,
+        true,
+    )
+    .unwrap();
+    assert!(!tmp.path().join("reset-ran.txt").exists());
+}
+
+#[test]
+fn evidence_outside_the_project_is_copied_into_the_run() {
+    let project = tempdir().unwrap();
+    let scratch = tempdir().unwrap();
+    let shot = scratch.path().join("shot.png");
+    fs::write(&shot, b"one").unwrap();
+
+    let stored =
+        aqk_core::runs::store_evidence(project.path(), "run-1", shot.to_str().unwrap()).unwrap();
+    assert_eq!(stored, ".aqk/runs/run-1/evidence/shot.png");
+    assert_eq!(fs::read(project.path().join(&stored)).unwrap(), b"one");
+
+    // Same name, other content: kept apart. Same content again: the same file.
+    fs::write(&shot, b"two").unwrap();
+    let second =
+        aqk_core::runs::store_evidence(project.path(), "run-1", shot.to_str().unwrap()).unwrap();
+    assert_eq!(second, ".aqk/runs/run-1/evidence/2-shot.png");
+    let again =
+        aqk_core::runs::store_evidence(project.path(), "run-1", shot.to_str().unwrap()).unwrap();
+    assert_eq!(again, second);
+
+    // Inside the project, or not a file: unchanged.
+    fs::write(project.path().join("in-repo.png"), b"x").unwrap();
+    assert_eq!(
+        aqk_core::runs::store_evidence(project.path(), "run-1", "in-repo.png").unwrap(),
+        "in-repo.png"
+    );
+    assert_eq!(
+        aqk_core::runs::store_evidence(project.path(), "run-1", "https://example.test/a").unwrap(),
+        "https://example.test/a"
+    );
 }
 
 #[test]

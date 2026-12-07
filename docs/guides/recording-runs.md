@@ -16,6 +16,10 @@ aqk run validate <run-id>
 aqk report <run-id>
 ```
 
+`--evidence` takes a file path or a URL. A file outside the project (for example in a temp
+directory) is copied to `.aqk/runs/<run-id>/evidence/` and stored with that path, so the evidence
+stays with the run; files inside the project and URLs are stored as given.
+
 `aqk run new` creates one check per checklist item of every skill in the workflow, all
 `not_checked`. A check you never touch stays `not_checked`; nothing is ever marked passed for you.
 `aqk workflow run <id>` prints the steps and creates the same run.

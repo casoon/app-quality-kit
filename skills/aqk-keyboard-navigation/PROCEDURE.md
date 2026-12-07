@@ -5,6 +5,7 @@
 - Demo fixtures; for each core view, one state with data and one empty.
 - Manual mode: unplug/ignore the mouse; use `Tab`, `Shift+Tab`, `Enter`, `Space`, arrows, `Escape`. Agent mode: `playwright` `page.keyboard.press` plus `document.activeElement` queries after each press; `tauri-mcp` the same via key events. Screenshot every focus step that is questionable.
 - On macOS enable full keyboard access (System Settings > Keyboard) or Safari/WebKit skips controls.
+- Overlap: if the workflow also contains `aqk-accessibility-audit` or `aqk-visual-ui-audit`, record a defect once and reference that finding id in the note of the other check instead of filing it again.
 
 ## Checks
 
@@ -15,7 +16,7 @@
 - **Severity:** Core action unreachable = `critical` (unavailable to keyboard users); secondary control unreachable = `major`.
 
 ### kbd-02 Focus visibility
-- **How:** While tabbing screenshot each stop (agent: zoom). Check on light and dark themes and on colored backgrounds.
+- **How:** While tabbing screenshot each stop (agent: zoom). Check on light and dark themes and on colored backgrounds. SVG elements (nodes, edges, handles): compare computed `stroke`, `stroke-width`, and `filter` focused vs. unfocused; a matching `:focus-visible` rule in the stylesheet is not evidence.
 - **Expected:** A clear indicator on every focused element, contrast at least 3:1 against adjacent colors, not clipped by overflow, not removed via `outline: none` without replacement.
 - **Stop:** All stops of the primary view, then one sample per other view.
 - **Severity:** No visible focus on a core control = `major`; weak contrast or clipped = `minor`.
@@ -28,7 +29,7 @@
 
 ### kbd-04 Dialogs
 - **How:** Open each dialog/drawer/menu with the keyboard. Tab through; press `Escape`; reopen.
-- **Expected:** Focus moves into the dialog on open, is trapped inside (modal) and wraps, `Escape` closes it (unless unsaved-change confirmation), and focus returns to the trigger. Background content is not reachable while modal.
+- **Expected:** Focus moves into the dialog on open, is trapped inside (modal) and wraps, `Escape` closes it (unless unsaved-change confirmation), and focus returns to the trigger. Background content is not reachable while modal; a native `<dialog>` opened with `showModal()` may pass focus through the browser chrome/`body` between last and first element as long as no background element is reachable. After submit/confirm (not only `Escape`) focus lands on the result or a logical neighbour, never on `<body>`.
 - **Stop:** Every dialog type once.
 - **Severity:** Focus escapes behind modal or no close by keyboard = `major`; focus not restored = `minor` (`major` when it resets to page top).
 
@@ -40,7 +41,7 @@
 
 ## Canvas, graph, and custom widgets
 
-For canvases (nodes/edges, maps, drawing areas): verify nodes can be focused (roving `tabindex`/arrow keys), selected, moved, connected, deleted, and that the selected item is exposed as text. Missing keyboard alternative for a core canvas action = `major`.
+For canvases (nodes/edges, maps, drawing areas): verify nodes can be focused (roving `tabindex`/arrow keys), selected, moved, connected, deleted, and that the selected item is exposed as text. Keyboard moves and edits must persist like pointer ones: after the keyboard action trigger a re-render (select another element, open a dialog, reload) and check the result is still there. Missing or non-persisting keyboard alternative for a core canvas action = `major`.
 
 ## Recording Results
 

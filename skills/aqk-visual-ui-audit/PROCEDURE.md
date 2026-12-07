@@ -4,7 +4,8 @@
 
 - Demo fixtures only. Themes (`light`, `dark`, `high-contrast`) and window sizes (e.g. `1024x768`, `1440x900`, `1920x1080`) from `.aqk/project.yaml`.
 - Manual mode: screenshot each core screen per theme and size and review at 100%. Agent mode: `playwright` (`page.screenshot`, `setViewportSize`, `colorScheme`) or `tauri-mcp` screenshots plus computed styles via DOM queries; zoom into details.
-- Build the screen list from `aqk-app-discovery`; core screens = main views, forms, dialogs, settings.
+- Build the screen list from `aqk-app-discovery`; core screens = main views, forms, dialogs, settings. In single-window and canvas apps the screens are the window's states (panels, dialogs, selections, zoom levels).
+- Overlap: if the workflow also contains `aqk-accessibility-audit` or `aqk-keyboard-navigation`, record a defect once and reference that finding id in the note of the other check instead of filing it again.
 
 ## Stress data
 
@@ -14,7 +15,7 @@ Names/titles of 1 char and of 200 chars without spaces, `Zoë 日本語 العر
 
 ### vis-01 Typography hierarchy
 - **How:** For each screen list font family, size, weight, line height of headings, body, captions, labels (agent: `getComputedStyle`). Compare across screens.
-- **Expected:** Few distinct styles (a type scale), same role = same style, clear heading levels, body at least 14px, line height 1.4-1.6 for body text.
+- **Expected:** Few distinct styles (a type scale), same role = same style, clear heading levels, line height 1.4-1.6 for body text; body at least the platform default (web 14-16 px, macOS 13 px, Windows 12 px). Zoomable canvases: measure the effective size (font-size x transform scale) at the initial zoom and the smallest window size; below 9 px = `minor`.
 - **Stop:** All core screens once.
 - **Severity:** Unreadable or contradictory hierarchy on core screens = `major`; inconsistent sizes = `minor`.
 
@@ -26,7 +27,7 @@ Names/titles of 1 char and of 200 chars without spaces, `Zoë 日本語 العر
 
 ### vis-03 Themes and contrast
 - **How:** Switch themes, view each core screen. Measure contrast of text, icons, borders, badges, disabled and placeholder states (agent: compute ratios, or use axe color-contrast).
-- **Expected:** Body text at least 4.5:1, large text and UI components (borders of inputs, icons) at least 3:1; no unthemed white/black surfaces, unreadable shadows, or invisible controls; theme persists after restart.
+- **Expected:** Body text at least 4.5:1, large text and UI components (borders of inputs, icons) at least 3:1; no unthemed white/black surfaces, unreadable shadows, or invisible controls. If the app has its own theme setting, the choice persists after restart; if it follows the system, switch `prefers-color-scheme` (or the OS theme) at runtime and check the app follows without reload.
 - **Stop:** All themes x core screens; sample states (hover, disabled, error) on the main view.
 - **Severity:** Unreadable text/control = `major`; just under threshold = `minor`.
 
@@ -43,7 +44,7 @@ Names/titles of 1 char and of 200 chars without spaces, `Zoë 日本語 العر
 - **Severity:** Mixed styles = `minor`; broken/missing icon = `major` when it carries meaning.
 
 ### vis-06 Empty, loading, error states
-- **How:** Reach each state (empty data, slow load via throttling, failed request) per core view.
+- **How:** Reach each state (empty data, slow load via throttling, failed request) per core view. Make unreachable states reachable via fixture or mock (empty store, delayed or rejected backend call); if that is impossible, record `not_checked` (`other`) naming the missing state. Partial coverage is never `passed`.
 - **Expected:** Designed, styled consistently with the rest, aligned, readable in all themes; no raw text, layout collapse, or flash of unstyled content.
 - **Stop:** One of each state per view.
 - **Severity:** Broken layout = `major`; unstyled but readable = `minor`.

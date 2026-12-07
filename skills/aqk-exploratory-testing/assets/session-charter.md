@@ -1,6 +1,6 @@
 # Session charter (SBTM)
 
-Copy to `.aqk/evidence/<run-id>/charters/<nn>-<slug>.md` and fill in. One charter = one focused mission.
+Copy to `.aqk/runs/<run-id>/evidence/charters/<nn>-<slug>.md` and fill in. One charter = one focused mission.
 
 ## Charter
 
@@ -11,6 +11,7 @@ Copy to `.aqk/evidence/<run-id>/charters/<nn>-<slug>.md` and fill in. One charte
 - **Timebox:** 60 min (short 30 / normal 60 / long 90). Do not extend; open a new charter instead.
 - **Tester / date / build:** 
 - **Environment & test data:** (demo data only, no production data)
+- **Layers:** which functions answer from the real core, a dev mock, or a fixture (mock/fixture-only behaviour goes under Issues/Questions)
 
 ## Session notes (free text, timestamped)
 

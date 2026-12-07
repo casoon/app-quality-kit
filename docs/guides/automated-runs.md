@@ -10,7 +10,8 @@ aqk scenario run create-record --automated --driver playwright --dry-run   # no 
 aqk scenario run create-record --automated --driver webdriverio            # Tauri desktop app
 ```
 
-`aqk` resets fixtures (`testing.reset_command`), hands the scenario as JSON to
+`aqk` resets fixtures (`testing.reset_command`; not for `--dry-run` or when the adapter's
+dependencies are missing), hands the scenario as JSON to
 `adapters/<driver>/run-scenario.mjs` and stores the `CheckResult[]` the adapter returns.
 
 ## Playwright (web UI)

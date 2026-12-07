@@ -4,7 +4,7 @@
 
 | Dim | Ask / vary |
 |---|---|
-| **S**tructure | What is it made of? Modules, files, storage, dependencies, feature flags, installed vs. portable |
+| **S**tructure | What is it made of? Modules, files, storage, dependencies, feature flags, installed vs. portable; which layer answers each function (real core, dev mock, fixture) |
 | **F**unction | Every feature, error handling, calculations, state, interactions between features |
 | **D**ata | Valid/invalid/boundary input, large/empty sets, import/export, persistence, migration, sort order, encoding (see `aqk-edge-case-testing`) |
 | **P**latform | OS/browser/version, screen sizes, DPI, dark mode, locale, offline, permissions, hardware |
@@ -35,7 +35,7 @@ Name the oracle in every bug ("expected per Product: Save in menu A and toolbar 
 | Back-alley | Rarely used features, settings, advanced menus |
 | Saboteur | Interrupt: cancel, close, kill network, double-submit, switch view mid-operation |
 | Garbage | Invalid, huge, or odd data everywhere |
-| Antisocial | Wrong order, skipped steps, back button, deep links, stale tabs |
+| Antisocial | Wrong order, skipped steps, back button, deep links, stale tabs (desktop: close/reopen window, Cmd/Ctrl+W) |
 | All-nighter | Leave open for hours, repeat flows 100x, watch memory and state |
 | Supermodel | Look only at visuals: alignment, truncation, states, themes |
 | Scavenger | Find and use every piece of data/feature mentioned in docs and UI copy |

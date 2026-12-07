@@ -1,13 +1,13 @@
 ---
 name: aqk-cross-platform-testing
-description: Evaluate behavioral and visual consistency across macOS, Windows, and Linux.
+description: Evaluate behavioral and visual consistency across macOS, Windows, and Linux, including a static platform review of source and build config that works on a single host.
 ---
 
 # aqk-cross-platform-testing
 
 ## Goal
 
-Compare window chrome, shortcuts, file paths, DPI scaling, and font rendering across target OSes.
+Compare window chrome, shortcuts, file paths, DPI scaling, and font rendering across target OSes; review platform-specific code and build config statically where an OS is not available.
 
 ## Procedure & Checklist
 

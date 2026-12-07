@@ -21,7 +21,7 @@ axe reports `critical`, `serious`, `moderate`, `minor`. Use as the starting poin
 |---|---|---|---|
 | `critical` | `critical` | – | Element is not reachable in normal use (e.g. hidden debug view) |
 | `serious` | `major` | The element is part of a primary flow or blocks the task | Decorative or secondary content; easy workaround exists |
-| `moderate` | `minor` | Occurs on every page (template-level) | Single rarely visited page |
+| `moderate` | `minor` | Occurs on every page (template-level); only for apps with several navigable views, not single-window apps | Single rarely visited page |
 | `minor` | `improvement` | – | – |
 
 Record the original axe `impact` and rule id in the finding description so the mapping stays auditable. Automated results never replace the manual checks; axe finds only a minority of WCAG issues.

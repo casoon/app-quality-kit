@@ -5,6 +5,8 @@ space
 spaces-only
 tab-only	\t\t
 newline-only	\n
+zero-width-only	\u200b
+bidi-override-only	\u202e
 leading-trailing-space	  padded
 nbsp	a\u00a0b
 zero-width-space	a\u200bb

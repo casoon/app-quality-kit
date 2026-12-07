@@ -6,6 +6,7 @@ expected_checks:
   - xplat-03
   - xplat-04
   - xplat-05
+  - xplat-06
 expected_findings:
   - category: cross_platform
     severity: [major, minor]

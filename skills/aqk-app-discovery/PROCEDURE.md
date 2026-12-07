@@ -14,9 +14,9 @@
 - **Severity:** Launch failure = `critical`; recoverable warning dialog = `minor`.
 
 ### disc-02 Primary navigation
-- **How:** List every sidebar/tab/menu entry (agent: accessibility tree roles `link`, `tab`, `menuitem`). Open each one. Record title, route/identifier, and how you reached it.
-- **Data:** Demo fixtures with some data and a fresh empty profile (empty states often hide routes).
-- **Expected:** Each entry opens a view whose title matches its label; no dead entries or blank views.
+- **How:** List every sidebar/tab/menu entry (agent: accessibility tree roles `link`, `tab`, `menuitem`). Open each one. Record title, route/identifier, and how you reached it. Single-view/canvas apps: panels, inspectors, and side areas that replace each other count as destinations; record the trigger (selection, toolbar, shortcut) for each and verify a way back from each (close, Escape, back control).
+- **Data:** Demo fixtures with some data and a fresh empty profile (empty states often hide routes). If the setup cannot start empty (fixed fixture or mock backend), empty the data through the UI (delete/new document) or note in the inventory that empty states were not seen.
+- **Expected:** Each entry opens a view whose title matches its label; no dead entries or blank views; every panel can be left again.
 - **Stop:** When every entry is visited once; do not go deeper than two levels unless a view clearly hosts further navigation.
 - **Severity:** Dead/unreachable entry = `major`; label/title mismatch = `minor`.
 
@@ -27,15 +27,15 @@
 - **Severity:** Dialog that cannot be closed = `critical`; stale overlay or lost focus = `major`.
 
 ### disc-04 Forms, tables, detail views
-- **How:** For each view record forms (fields, required marks), tables (columns, sort, filter, pagination), and detail views (how reached). Note missing test hooks (`data-testid`, accessible names) for later scenarios.
-- **Expected:** The inventory per view is complete enough that someone else can write a scenario from it.
+- **How:** For each view record forms (fields, required marks), tables (columns, sort, filter, pagination), and detail views (how reached), with the role+name or test id of each core control (input to `disc-08`).
+- **Expected:** The inventory per view is complete enough that someone else can write a scenario from it. Complete inventory = `passed`; addressability gaps are judged in `disc-08`, not here.
 - **Stop:** One inventory entry per view; do not submit forms here.
-- **Severity:** Missing test hooks on core controls = `improvement`; a control that cannot be identified at all = `minor`.
+- **Severity:** Views left out of the inventory = `not_checked` for them, not a finding.
 
-### disc-05 Desktop shell (`na` for pure web apps)
+### disc-05 Desktop shell (`na` only if the product has no desktop shell)
 - **How:** Inspect menu bar, tray icon, window controls (minimize/maximize/close), and OS shortcuts (quit, preferences). Use each once.
 - **Expected:** Entries work and match in-app functionality; closing/quitting behaves as documented.
-- **Stop:** After each menu/tray entry was triggered once.
+- **Stop:** After each menu/tray entry was triggered once. A shell that exists but is not running in this setup (e.g. web UI of a Tauri/Electron app): `not_checked` with reason `out_of_scope`, not `na`.
 - **Severity:** Broken menu entry = `major`; missing standard entry (e.g. Quit) = `minor`.
 
 ### disc-06 Startup logs
@@ -45,10 +45,16 @@
 - **Severity:** Unhandled exception = `major`; repeated error log without visible impact = `minor`.
 
 ### disc-07 Candidate scenarios
-- **How:** From the inventory propose 3-7 journeys (create/edit/delete core entity, import/export, settings change, onboarding), each with preconditions, steps, and post-conditions, saved under `.aqk/scenarios/`.
+- **How:** From the inventory propose 3-7 journeys (create/edit/delete core entity, import/export, settings change, onboarding), each with preconditions, steps, and post-conditions, saved under `.aqk/scenarios/` (in the run directory `.aqk/runs/<run-id>/` when the project is read-only). Steps follow `schemas/scenario.schema.json`: `action` from its list, `target` as role+label or test id, typed values as `{{fixture.<key>}}` placeholders with the values under `fixtures` (demo data only).
 - **Expected:** Each scenario uses only reachable, documented views and demo data.
 - **Stop:** Cover each core entity once; leave edge cases to other skills.
 - **Severity:** Output is scenarios, not findings; an app with no identifiable journey = `improvement` (missing hooks/docs).
+
+### disc-08 Core controls addressable
+- **How:** For every core control from `disc-04` (primary actions, form fields, list items, panel toggles) check that it has a unique role+accessible name or a `data-testid` (agent: accessibility tree; canvas nodes: test id or accessible label on the node element).
+- **Expected:** Each core control can be targeted by role+name or test id without positional selectors; same-named controls in one view are distinguishable.
+- **Stop:** One pass over the core controls of each view; group same-cause gaps.
+- **Severity:** Missing test hooks or indistinct names on core controls = `improvement`; a core control that cannot be identified at all = `minor` (accessibility impact is judged in the accessibility skills).
 
 ## Recording Results
 

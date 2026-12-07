@@ -117,6 +117,46 @@ fn run_file(project_root: &Path, run_id: &str) -> Result<PathBuf> {
         .join("run.json"))
 }
 
+/// Keeps evidence with the run: a file outside the project (a temp or scratch directory) is copied
+/// to `.aqk/runs/<run-id>/evidence/` and that path, relative to the project root, is returned.
+/// Files inside the project and values that are not a file (URLs, notes) are returned unchanged.
+pub fn store_evidence(project_root: &Path, run_id: &str, evidence: &str) -> Result<String> {
+    let given = Path::new(evidence);
+    let source = if given.is_absolute() {
+        given.to_path_buf()
+    } else {
+        project_root.join(given)
+    };
+    if !source.is_file() {
+        return Ok(evidence.to_string());
+    }
+    let source = source.canonicalize()?;
+    if source.starts_with(project_root.canonicalize()?) {
+        return Ok(evidence.to_string());
+    }
+    let dir = run_file(project_root, run_id)?
+        .parent()
+        .context("run file without directory")?
+        .join("evidence");
+    std::fs::create_dir_all(&dir)?;
+    let name = source
+        .file_name()
+        .context("evidence file without name")?
+        .to_string_lossy()
+        .into_owned();
+    let content = std::fs::read(&source)?;
+    let mut target_name = name.clone();
+    for n in 2.. {
+        let target = dir.join(&target_name);
+        if !target.exists() || std::fs::read(&target)? == content {
+            std::fs::write(&target, &content)?;
+            break;
+        }
+        target_name = format!("{n}-{name}");
+    }
+    Ok(format!("{AQK_DIR}/runs/{run_id}/evidence/{target_name}"))
+}
+
 /// Loads one run by id and validates it against `run.schema.json`. A `passed`
 /// check without evidence in an `agent`/`hybrid` run is read as `not_checked`
 /// (`no_evidence`), so reports and the release gate never count it as passed.

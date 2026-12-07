@@ -1,6 +1,6 @@
 ---
 name: aqk-app-quality-review
-description: Coordinate a comprehensive multi-layer quality review across skills.
+description: Coordinate a comprehensive multi-layer quality review across skills. Use as the last step of a workflow with at least two review skills; standalone, evaluate the latest multi-skill run and its retests.
 ---
 
 # aqk-app-quality-review

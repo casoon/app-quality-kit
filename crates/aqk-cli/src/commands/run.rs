@@ -13,6 +13,18 @@ use aqk_core::runs::{
 use aqk_core::step_cache::{Recorded, record_verified};
 use std::path::Path;
 
+/// Copies evidence from outside the project into the run directory (see `store_evidence`).
+fn keep_evidence(cwd: &Path, run_id: &str, evidence: Option<String>) -> Result<Option<String>> {
+    let Some(given) = evidence else {
+        return Ok(None);
+    };
+    let stored = aqk_core::runs::store_evidence(cwd, run_id, &given)?;
+    if stored != given {
+        println!("evidence copied to {stored}");
+    }
+    Ok(Some(stored))
+}
+
 pub(crate) fn cmd_run(cwd: &Path, action: RunAction) -> Result<()> {
     match action {
         RunAction::New { workflow, mode } => {
@@ -34,6 +46,7 @@ pub(crate) fn cmd_run(cwd: &Path, action: RunAction) -> Result<()> {
             scenario,
         } => {
             let (_, mut run) = load_run(cwd, &run_id)?;
+            let evidence = keep_evidence(cwd, &run_id, evidence)?;
             if let Some(id) = scenario {
                 match &run.scenario {
                     Some(existing) if *existing != id => anyhow::bail!(
@@ -118,6 +131,7 @@ pub(crate) fn cmd_run(cwd: &Path, action: RunAction) -> Result<()> {
                 },
         } => {
             let (_, mut run) = load_run(cwd, &run_id)?;
+            let evidence = keep_evidence(cwd, &run_id, evidence)?;
             let id = add_finding(
                 resolve_kit_root().as_deref(),
                 &mut run,
@@ -146,6 +160,7 @@ pub(crate) fn cmd_run(cwd: &Path, action: RunAction) -> Result<()> {
                 },
         } => {
             let (_, mut run) = load_run(cwd, &run_id)?;
+            let evidence = keep_evidence(cwd, &run_id, evidence)?;
             let status: FindingStatus = status.into();
             set_finding_status(&mut run, &finding_id, status, evidence)?;
             save_run(cwd, &run)?;
