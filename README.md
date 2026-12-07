@@ -46,7 +46,7 @@ idle and compositor budgets (skill `aqk-motion-rendering-audit`, workflow `web-e
 Steps a browser cannot perform stay `not_checked`. The **WebdriverIO** adapter (Tauri desktop,
 embedded WebDriver) runs the same scenarios live in a debug build of your app, including
 `restart_app`/`persisted_after_restart` (the adapter restarts the app process itself), replays the
-verified step cache and can record the app window for tutorial videos. It is verified against a
+verified step cache and can record the app content for tutorial videos. It is verified against a
 real Tauri v2 debug app on macOS, Linux and Windows.
 
 ## Quick start
