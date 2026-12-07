@@ -34,11 +34,11 @@ Written to `.aqk/runs/<run-id>/recording/`:
 aqk scenario run create-record --automated --driver webdriverio --record
 ```
 
-The WebdriverIO adapter captures the app window with FFmpeg (`avfoundation` on macOS, `x11grab` on
-Linux, `gdigrab` on Windows) and writes `recording.mp4` plus the same `interaction-trace.json`
-format; the video is the size of the app window. Prerequisites: FFmpeg on `PATH` and, on macOS,
-**Screen Recording** permission for the terminal or host app running `aqk` (see
-[Automated runs](automated-runs.md#recording-a-desktop-run---record)). Without them the run is
+The WebdriverIO adapter builds `recording.mp4` from WebDriver screenshots of the app's web
+content (encoded with FFmpeg) and writes the same `interaction-trace.json` format. Only the app is
+in the video, never other windows on the screen; there is no title bar and no mouse pointer.
+Prerequisite: FFmpeg on `PATH` (see
+[Automated runs](automated-runs.md#recording-a-desktop-run---record)). Without it the run is
 unaffected, a warning notes that recording was skipped, and `aqk video create` has nothing to build
 from.
 
@@ -136,8 +136,10 @@ the CLI fetches its Chrome on first use).
 
 **Verification status:** verified end to end with HyperFrames 0.10.15 on macOS (arm64): a
 recorded Playwright run of a three-step scenario passed `hyperframes check` without findings and
-rendered to a 1280x720 H.264 `tutorial.mp4` with captions and click markers. Other versions,
-platforms and larger recordings are not verified; preview the result in the HyperFrames preview
+rendered to a 1280x720 H.264 `tutorial.mp4` with captions and click markers; a recorded
+WebdriverIO run of the Tauri fixture (four steps including `restart_app`) rendered to an 800x600
+`tutorial.mp4` with the click marker on the clicked button. Other versions, platforms and larger
+recordings are not verified; preview the result in the HyperFrames preview
 before use. Details: `adapters/hyperframes/README.md`.
 
 Nothing is uploaded. Publishing stays a manual step behind `publishing.require_approval`.

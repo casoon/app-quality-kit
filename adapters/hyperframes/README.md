@@ -1,12 +1,12 @@
 # HyperFrames Video Adapter (`hyperframes`)
 
 Composes tutorial videos strictly from **verified, recorded, fully passing** AQK scenario runs.
-Web UI only (the recording comes from the Playwright adapter).
+The recording comes from the Playwright adapter (web) or the WebdriverIO adapter (Tauri desktop).
 
 ## Pipeline
 
 1. **Record**: `aqk scenario run <id> --automated --driver playwright --record` writes
-   `recording.webm` and `interaction-trace.json` (real per-step timestamps, outcomes, element boxes)
+   `recording.webm` (WebdriverIO: `--driver webdriverio`, `recording.mp4`) and `interaction-trace.json` (real per-step timestamps, outcomes, element boxes)
    to `.aqk/runs/<run-id>/recording/`.
 2. **Gate + bundle**: `aqk video create <id>` checks that the latest run passed with zero
    blocking findings and has a recording (no synthetic fallback), then writes the bundle:
@@ -61,8 +61,11 @@ Verified on macOS (arm64), Node 24, HyperFrames 0.10.15:
 - `hyperframes render --quality delivery`: `tutorial.mp4`, H.264, 1280x720, 30 fps, 2.9 s,
   about 89 kB. Decoded frames show the recording with the step caption and the click/focus
   marker at each step.
+- Tauri: a recorded WebdriverIO run of the `persist-note` scenario on the Tauri fixture
+  (`adapters/webdriverio/fixtures/tauri-app`, four steps including `restart_app`) rendered to an
+  800x600 `tutorial.mp4`; the click marker sits on the clicked button.
 - Not verified: other HyperFrames versions, Linux/Windows, longer or larger recordings, and
-  runs against apps other than the static fixture. The focus frame follows the trace's element
+  runs against apps other than the fixtures. The focus frame follows the trace's element
   box, so for a `label` target it can mark the label instead of the input.
 - Unit tests: `node --test adapters/hyperframes/render-tutorial.test.mjs` (composition, input
   validation, exit codes, CLI discovery; a test double stands in for the CLI).

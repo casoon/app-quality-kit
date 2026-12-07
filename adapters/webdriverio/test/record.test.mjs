@@ -1,20 +1,22 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 import {
   buildTrace,
-  captureArgs,
-  captureGeometry,
+  checkFfmpeg,
+  concatList,
   createTraceRecorder,
   describeTarget,
-  parseAvfoundationScreen,
-  skippedNote,
-  startCapture,
+  encodeArgs,
+  encodeFrames,
+  pngSize,
+  startFrameCapture,
+  videoSize,
 } from "../record.mjs";
 import { fixtureTrace } from "./record-fixture.mjs";
-
-const RECT = { x: 100, y: 50, width: 1000, height: 700 };
 
 test("trace events are monotonic even when steps report overlapping or reversed times", () => {
   const rec = createTraceRecorder();
@@ -53,126 +55,147 @@ test("buildTrace without video leaves video null", () => {
   assert.equal(buildTrace({ scenarioId: "s", startedAtMs: 0, durationMs: -5, viewport: null, events: [] }).video, null);
 });
 
-test("capture geometry scales to screen pixels and stays even", () => {
-  assert.deepEqual(captureGeometry({ x: 10, y: 20, width: 501, height: 300 }, 2), { outW: 502, outH: 300, x: 20, y: 40, w: 1002, h: 600 });
+test("video size: page width, screenshot aspect ratio, even", () => {
+  // Tauri on macOS: 1600x1200 screenshot at DPR 2 of a page that reports innerWidth 800
+  assert.deepEqual(videoSize(800, { width: 1600, height: 1200 }), { width: 800, height: 600 });
+  assert.deepEqual(videoSize(801, { width: 1000, height: 333 }), { width: 802, height: 268 });
 });
 
-test("ffmpeg arguments per platform", () => {
-  const mac = captureArgs("darwin", { rect: RECT, scale: 2, outFile: "/r/recording.mp4", screenIndex: "1" }).args;
-  assert.deepEqual(mac.slice(0, 9), ["-hide_banner", "-f", "avfoundation", "-framerate", "30", "-capture_cursor", "1", "-i", "1:none"]);
-  assert.ok(mac.includes("crop=2000:1400:200:100,scale=1000:700"));
-  assert.equal(mac.at(-1), "/r/recording.mp4");
-
-  const lin = captureArgs("linux", { rect: RECT, outFile: "o.mp4", display: ":1" }).args;
-  assert.deepEqual(lin.slice(1, 7), ["-f", "x11grab", "-framerate", "30", "-video_size", "1000x700"]);
-  assert.ok(lin.includes(":1+100,50"));
-
-  const win = captureArgs("win32", { rect: RECT, outFile: "o.mp4" }).args;
-  assert.deepEqual(win.slice(1, 11), ["-f", "gdigrab", "-framerate", "30", "-offset_x", "100", "-offset_y", "50", "-video_size", "1000x700"]);
-  assert.ok(win.includes("desktop"));
-  for (const a of [mac, lin, win]) assert.ok(a.includes("libx264") && a.includes("yuv420p"));
+test("png size is read from the header, anything else is null", () => {
+  const head = Buffer.alloc(24);
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(head, 0);
+  head.write("IHDR", 12, "latin1");
+  head.writeUInt32BE(1600, 16);
+  head.writeUInt32BE(1200, 20);
+  assert.deepEqual(pngSize(head), { width: 1600, height: 1200 });
+  assert.equal(pngSize(Buffer.from("not a png at all, really not")), null);
 });
 
-test("capture is unavailable, not guessed, without display, screen device or on unknown platforms", () => {
-  assert.match(captureArgs("linux", { rect: RECT, outFile: "o" }).unavailable, /DISPLAY/);
-  assert.match(captureArgs("darwin", { rect: RECT, outFile: "o" }).unavailable, /capture device/);
-  assert.match(captureArgs("freebsd", { rect: RECT, outFile: "o" }).unavailable, /not supported/);
+test("concat list: frames cover 0..duration so video time is trace time", () => {
+  const list = concatList(
+    [
+      { file: "/r/frames/frame-000000.png", atMs: 120 },
+      { file: "/r/frames/it's.png", atMs: 300 },
+    ],
+    1000,
+  );
+  assert.equal(
+    list,
+    "ffconcat version 1.0\nfile '/r/frames/frame-000000.png'\nduration 0.300\nfile '/r/frames/it'\\''s.png'\nduration 0.700\nfile '/r/frames/it'\\''s.png'\n",
+  );
 });
 
-test("avfoundation device listing yields the first screen index", () => {
-  const listing = "[AVFoundation indev] AVFoundation video devices:\n[0] FaceTime HD Camera\n[1] Capture screen 0\n[2] Capture screen 1\n";
-  assert.equal(parseAvfoundationScreen(listing), "1");
-  assert.equal(parseAvfoundationScreen("[0] FaceTime HD Camera"), null);
-  assert.equal(parseAvfoundationScreen(undefined), null);
+test("encode arguments: concat input, scaled to the page size, constant 30 fps", () => {
+  const args = encodeArgs({ listFile: "l.txt", outFile: "o.mp4", size: { width: 800, height: 600 } });
+  assert.deepEqual(args.slice(0, 7), ["-hide_banner", "-f", "concat", "-safe", "0", "-i", "l.txt"]);
+  assert.ok(args.includes("scale=800:600:flags=lanczos,setsar=1,fps=30"));
+  assert.equal(args.at(-1), "o.mp4");
+  // the screen is never an input
+  assert.ok(!args.some((a) => /avfoundation|x11grab|gdigrab/.test(a)));
 });
 
-/** Fake child process: records stdin writes, emits stderr lines and exits like ffmpeg. */
-function fakeSpawn(script) {
+/** Fake child process exiting with `code` after emitting `stderr`. */
+function fakeSpawn({ code = 0, stderr = "", error = null, onSpawn = () => {} } = {}) {
   const calls = [];
   const spawn = (cmd, args) => {
     calls.push({ cmd, args });
     const child = new EventEmitter();
     child.stdout = new EventEmitter();
     child.stderr = new EventEmitter();
-    child.stdin = {
-      written: "",
-      write(d) {
-        this.written += d;
-        if (d === "q") setImmediate(() => child.emit("close", 0));
-      },
-      end() {},
-    };
-    child.kill = (sig) => {
-      child.killed = sig;
-      setImmediate(() => child.emit("close", 255));
-    };
-    setImmediate(() => script({ cmd, args, child }));
+    setImmediate(() => {
+      if (error) return child.emit("error", error);
+      onSpawn(args);
+      if (stderr) child.stderr.emit("data", stderr);
+      child.emit("close", code);
+    });
     return child;
   };
   spawn.calls = calls;
   return spawn;
 }
 
-test("missing ffmpeg: capture is skipped with a note and nothing is started", async () => {
-  const spawn = fakeSpawn(({ child }) => child.emit("error", Object.assign(new Error("spawn ffmpeg ENOENT"), { code: "ENOENT" })));
-  const r = await startCapture({ platform: "linux", env: { DISPLAY: ":0" }, rect: RECT, outFile: "o.mp4", spawn });
+test("missing ffmpeg: recording is skipped with a note", async () => {
+  const r = await checkFfmpeg({ env: {}, spawn: fakeSpawn({ error: Object.assign(new Error("spawn ffmpeg ENOENT"), { code: "ENOENT" }) }) });
   assert.equal(r.ok, false);
-  assert.match(r.note, /Recording skipped, no video was captured: ffmpeg is not installed/);
-  assert.match(r.note, /ENOENT/);
-  assert.equal(spawn.calls.length, 1, "only the version probe ran");
+  assert.match(r.note, /^Recording skipped, no video was captured: ffmpeg is not installed.*ENOENT/);
 });
 
-test("no display on Linux: capture is skipped with a note", async () => {
-  const spawn = fakeSpawn(({ child }) => child.emit("close", 0));
-  const r = await startCapture({ platform: "linux", env: {}, rect: RECT, outFile: "o.mp4", spawn });
+test("AQK_FFMPEG selects the binary", async () => {
+  const spawn = fakeSpawn();
+  assert.equal((await checkFfmpeg({ env: { AQK_FFMPEG: "/opt/ff" }, spawn })).ok, true);
+  assert.equal(spawn.calls[0].cmd, "/opt/ff");
+});
+
+test("frame capture takes screenshots in order, skips failed ones and stops", async () => {
+  let t = 1000;
+  let n = 0;
+  const written = [];
+  const sleeps = [];
+  let fourth;
+  const reachedFourth = new Promise((r) => (fourth = r));
+  const cap = startFrameCapture({
+    grab: async () => {
+      t += 30; // a screenshot takes 30 ms
+      n += 1;
+      if (n === 2) throw new Error("session restarting");
+      return Buffer.from(`png${n}`).toString("base64");
+    },
+    frameDir: "/f",
+    intervalMs: 100,
+    now: () => t,
+    sleep: async (ms) => {
+      sleeps.push(ms);
+      t += ms;
+      if (n === 4) fourth();
+    },
+    write: (file, buf) => written.push([file, buf.toString()]),
+  });
+  await reachedFourth;
+  const { frames, lastError } = await cap.stop();
+  assert.equal(cap.startedAtMs, 1000);
+  assert.deepEqual(written, [
+    ["/f/frame-000000.png", "png1"],
+    ["/f/frame-000001.png", "png3"],
+    ["/f/frame-000002.png", "png4"],
+  ]);
+  assert.deepEqual(frames.map((f) => f.atMs), [30, 230, 330]);
+  assert.deepEqual(sleeps, [70, 70, 70, 70]);
+  assert.match(lastError.message, /session restarting/);
+});
+
+test("no frames: nothing is encoded and the note says why", async () => {
+  const spawn = fakeSpawn();
+  const r = await encodeFrames({ frames: [], lastError: new Error("no such window\nmore"), durationMs: 10, cssWidth: 2, outFile: "o", listFile: "l", spawn });
   assert.equal(r.ok, false);
-  assert.match(r.note, /no X11 display/);
+  assert.match(r.note, /no screenshot of the app could be taken: no such window\.$/);
+  assert.equal(spawn.calls.length, 0);
 });
 
-test("macOS without screen-recording permission: ffmpeg fails early, no recording, hint in the note", async () => {
-  const spawn = fakeSpawn(({ args, child }) => {
-    if (args.includes("-list_devices")) {
-      child.stderr.emit("data", "[1] Capture screen 0\n");
-      return child.emit("close", 1);
-    }
-    if (args.includes("-version")) return child.emit("close", 0);
-    child.stderr.emit("data", "[avfoundation] Operation not permitted\n");
-    child.emit("close", 1);
+test("an encode that leaves no file is reported as skipped, never as a recording", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "aqk-rec-"));
+  const frames = [{ file: join(dir, "f.png"), atMs: 0 }];
+  const png = Buffer.alloc(24);
+  Buffer.from([0x89, 0x50, 0x4e, 0x47]).copy(png, 0);
+  png.write("IHDR", 12, "latin1");
+  png.writeUInt32BE(800, 16);
+  png.writeUInt32BE(600, 20);
+  const fail = await encodeFrames({
+    frames, durationMs: 500, cssWidth: 400, outFile: join(dir, "o.mp4"), listFile: join(dir, "l.txt"), readFile: () => png,
+    spawn: fakeSpawn({ code: 1, stderr: "Invalid data found\n" }), fileSize: () => 0,
   });
-  const r = await startCapture({ platform: "darwin", env: {}, rect: RECT, scale: 2, outFile: "o.mp4", spawn });
-  assert.equal(r.ok, false);
-  assert.match(r.note, /did not start capturing/);
-  assert.match(r.note, /Screen Recording/);
-  const capture = spawn.calls.at(-1);
-  assert.ok(capture.args.includes("1:none"));
-});
-
-test("running capture starts the clock when ffmpeg is ready and stops cleanly with q", async () => {
-  const spawn = fakeSpawn(({ args, child }) => {
-    if (args.includes("-version")) return child.emit("close", 0);
-    child.stderr.emit("data", "Output #0, mp4, to 'o.mp4':\n");
+  assert.equal(fail.ok, false);
+  assert.match(fail.note, /could not encode the screenshots: Invalid data found/);
+  const ok = await encodeFrames({
+    frames, durationMs: 500, cssWidth: 400, outFile: join(dir, "o.mp4"), listFile: join(dir, "l.txt"), readFile: () => png,
+    spawn: fakeSpawn(), fileSize: () => 42,
   });
-  let clock = 1000;
-  const r = await startCapture({ platform: "win32", env: {}, rect: RECT, outFile: "o.mp4", spawn, now: () => clock, fileSize: () => 4096 });
-  assert.equal(r.ok, true);
-  assert.equal(r.startedAtMs, 1000);
-  const stopped = await r.stop();
-  assert.deepEqual(stopped, { ok: true });
-  assert.equal(spawn.calls.at(-1).cmd, "ffmpeg");
-});
-
-test("a capture that leaves no file is reported as skipped, never as a recording", async () => {
-  const spawn = fakeSpawn(({ args, child }) => {
-    if (args.includes("-version")) return child.emit("close", 0);
-    child.stderr.emit("data", "Output #0\n");
+  assert.equal(ok.ok, true);
+  assert.deepEqual(ok.size, { width: 400, height: 300 });
+  const notPng = await encodeFrames({
+    frames, durationMs: 500, cssWidth: 400, outFile: join(dir, "o.mp4"), listFile: join(dir, "l.txt"), readFile: () => Buffer.from("x"),
+    spawn: fakeSpawn(), fileSize: () => 42,
   });
-  const r = await startCapture({ platform: "win32", env: {}, rect: RECT, outFile: "o.mp4", spawn, fileSize: () => 0 });
-  const stopped = await r.stop();
-  assert.equal(stopped.ok, false);
-  assert.match(stopped.note, /produced no video file/);
-});
-
-test("skipped note only mentions the permission on macOS", () => {
-  assert.match(skippedNote("darwin", "Operation not permitted"), /Screen Recording/);
-  assert.doesNotMatch(skippedNote("linux", "Operation not permitted"), /Screen Recording/);
+  assert.match(notPng.note, /not PNG images/);
+  assert.match(readFileSync(join(dir, "l.txt"), "utf8"), /duration 0\.500/);
+  rmSync(dir, { recursive: true, force: true });
 });
