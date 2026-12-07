@@ -21,7 +21,8 @@ The recording comes from the Playwright adapter (web) or the WebdriverIO adapter
 ## HyperFrames CLI
 
 Not bundled and never installed by AQK. Verified with **HyperFrames 0.10.15** (pinned in
-`package.json`). Install it locally, in this directory only:
+`package.json`). Install it locally, in this directory only (without a checkout, the directory of
+the adapter embedded in `aqk`, as named by `aqk doctor`):
 
 ```sh
 cd adapters/hyperframes && npm install

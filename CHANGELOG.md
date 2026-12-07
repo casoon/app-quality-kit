@@ -6,6 +6,15 @@ schemas and CLI behaviour.
 
 ## [Unreleased]
 
+### Added
+
+- **Adapters:** the HyperFrames adapter is embedded in `aqk` like Playwright and WebdriverIO; `aqk video create` prints the render command with its full path and `aqk doctor` checks it as `hyperframes-adapter`. Details: [Composition with HyperFrames](https://casoon.github.io/app-quality-kit/docs/guides/tutorial-videos/#composition-with-hyperframes).
+
+### Changed
+
+- **Adapters:** recorded WebdriverIO runs store the element box for `fill`, `clear` and `select` steps too, so the video marks typed fields as well as clicks.
+- **Contributors:** the Tauri live workflow also runs the fixture scenario with `--record` on Linux and Windows.
+
 ### Fixed
 
 - **Skills:** `aqk-tutorial-video` names `--record` (Playwright video, WebdriverIO screenshot video) as the recording source instead of OS screen capture.

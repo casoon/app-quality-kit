@@ -7,13 +7,16 @@ order: 5
 A tutorial must show what the app really does. AQK therefore builds video material only from
 a **recorded** run of the scenario in which every check passed. Video and interaction trace
 come straight from the recorded run; nothing is synthesized. Web UIs are recorded with
-Playwright, desktop (Tauri) apps with WebdriverIO and an FFmpeg window capture.
+Playwright, desktop (Tauri) apps with WebdriverIO screenshots encoded by FFmpeg.
 
 ```sh
 aqk scenario run create-record --automated --driver playwright --record
 aqk video create create-record
-node "$AQK_HOME/adapters/hyperframes/render-tutorial.mjs" .aqk/runs/<run-id>/video/create-record
+node <hyperframes adapter>/render-tutorial.mjs .aqk/runs/<run-id>/video/create-record
 ```
+
+`aqk video create` prints the render command with the full path of the HyperFrames adapter, which
+is embedded in `aqk` like the Playwright and WebdriverIO adapters.
 
 ## Recording
 
@@ -128,7 +131,8 @@ non-zero unless a video was rendered:
 
 Invalid input (missing trace or recorded video, malformed trace) exits `1` with a message.
 
-Setup, once: `cd adapters/hyperframes && npm install` installs the pinned HyperFrames CLI
+Setup, once: `npm install` in the HyperFrames adapter directory that `aqk doctor` names
+(`hyperframes-adapter`; in a checkout `adapters/hyperframes`) installs the pinned HyperFrames CLI
 (0.10.15) into that directory only. The script uses `AQK_HYPERFRAMES_CMD` if set, else
 `hyperframes` on `PATH`, else that local copy. AQK itself never installs it. Prerequisites:
 Node.js 22.19+, FFmpeg, and network access (the composition loads a pinned GSAP from jsDelivr;
@@ -138,8 +142,9 @@ the CLI fetches its Chrome on first use).
 recorded Playwright run of a three-step scenario passed `hyperframes check` without findings and
 rendered to a 1280x720 H.264 `tutorial.mp4` with captions and click markers; a recorded
 WebdriverIO run of the Tauri fixture (four steps including `restart_app`) rendered to an 800x600
-`tutorial.mp4` with the click marker on the clicked button. Other versions, platforms and larger
-recordings are not verified; preview the result in the HyperFrames preview
+`tutorial.mp4` with the click marker on the clicked button. The WebdriverIO recording itself
+(video and element boxes) is also checked on Linux and Windows by the Tauri live workflow; rendering
+with HyperFrames there, other versions and larger recordings are not verified; preview the result in the HyperFrames preview
 before use. Details: `adapters/hyperframes/README.md`.
 
 Nothing is uploaded. Publishing stays a manual step behind `publishing.require_approval`.

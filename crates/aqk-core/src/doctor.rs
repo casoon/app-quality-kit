@@ -74,7 +74,7 @@ pub fn run_doctor(project_root: &Path) -> DoctorReport {
             "hyperframes",
             "video",
             &["--version"],
-            "Required for tutorial video composition",
+            "Required for tutorial video rendering (or installed in the hyperframes adapter, see hyperframes-adapter)",
         ),
         (
             "gh",
@@ -123,6 +123,7 @@ pub fn run_doctor(project_root: &Path) -> DoctorReport {
         items.extend(check_knowledge(project_root, &cfg.knowledge));
         let kit_root = crate::skills::find_kit_root();
         items.extend(check_drivers(&cfg.drivers, kit_root.as_deref()));
+        items.extend(check_video_renderer(&cfg.video, kit_root.as_deref()));
     }
 
     DoctorReport { items }
@@ -246,21 +247,23 @@ pub fn check_drivers(
         let name = format!("driver-{driver}");
         match driver {
             "playwright" => {
-                items.push(check_adapter(kit_root, "playwright", &["@playwright", "test"], &name));
+                items.push(check_adapter(kit_root, "playwright", &["@playwright", "test"], &name, DRIVER));
                 items.push(check_adapter(
                     kit_root,
                     "playwright",
                     &["@axe-core", "playwright"],
                     "axe-core",
+                    DRIVER,
                 ));
             }
             "webdriverio" => {
-                items.push(check_adapter(kit_root, "webdriverio", &["@wdio", "cli"], &name));
+                items.push(check_adapter(kit_root, "webdriverio", &["@wdio", "cli"], &name, DRIVER));
                 items.push(check_adapter(
                     kit_root,
                     "webdriverio",
                     &["@wdio", "tauri-service"],
                     "wdio-tauri-service",
+                    DRIVER,
                 ));
             }
             _ => items.push(item(
@@ -276,18 +279,51 @@ pub fn check_drivers(
     items
 }
 
+/// Category and consequence of a missing adapter package, for the doctor item.
+struct AdapterUse {
+    category: &'static str,
+    until: &'static str,
+}
+
+const DRIVER: AdapterUse = AdapterUse {
+    category: "driver",
+    until: "automated runs are not_checked",
+};
+
+const RENDERER: AdapterUse = AdapterUse {
+    category: "video",
+    until: "the HyperFrames CLI must be on PATH (or set AQK_HYPERFRAMES_CMD), otherwise `render-tutorial.mjs` writes the composition without rendering",
+};
+
+/// The HyperFrames adapter (`render-tutorial.mjs`), checked when the project renders with it.
+pub fn check_video_renderer(
+    video: &crate::models::VideoConfig,
+    kit_root: Option<&Path>,
+) -> Option<DiagnosticItem> {
+    (video.renderer == "hyperframes").then(|| {
+        check_adapter(
+            kit_root,
+            "hyperframes",
+            &["hyperframes"],
+            "hyperframes-adapter",
+            RENDERER,
+        )
+    })
+}
+
 fn check_adapter(
     kit_root: Option<&Path>,
     adapter: &str,
     package: &[&str],
     name: &str,
+    usage: AdapterUse,
 ) -> DiagnosticItem {
     let (adapter_dir, source) = match crate::kit::resolve_adapter_dir(kit_root, adapter) {
         Ok(found) => found,
         Err(err) => {
             return item(
                 name,
-                "driver",
+                usage.category,
                 DiagnosticStatus::NotChecked,
                 format!(
                     "adapters/{adapter} could not be resolved: {err:#}. Set AQK_HOME to a checkout, or check that the cache directory is writable."
@@ -308,7 +344,7 @@ fn check_adapter(
             version: Some(version),
             ..item(
                 name,
-                "driver",
+                usage.category,
                 DiagnosticStatus::Ok,
                 format!(
                     "{package_name} installed in {} ({})",
@@ -319,17 +355,18 @@ fn check_adapter(
         },
         None => item(
             name,
-            "driver",
+            usage.category,
             DiagnosticStatus::Warning,
             format!(
-                "{package_name} is not installed; adapters resolve from the {}. Run `npm install` in {}{}. Until then automated runs are not_checked.",
+                "{package_name} is not installed; adapters resolve from the {}. Run `npm install` in {}{}. Until then {}.",
                 source.describe(),
                 adapter_dir.display(),
                 if adapter == "playwright" {
                     " and then `npx playwright install chromium`"
                 } else {
                     ""
-                }
+                },
+                usage.until
             ),
         ),
     }
@@ -628,5 +665,27 @@ mod tests {
             .unwrap();
         assert_eq!(pw.status, DiagnosticStatus::Ok);
         assert_eq!(pw.version.as_deref(), Some("1.65.2"));
+    }
+
+    #[test]
+    fn hyperframes_adapter_is_checked_only_for_the_hyperframes_renderer() {
+        let kit = tempfile::tempdir().unwrap();
+        let adapter = kit.path().join("adapters/hyperframes");
+        fs::create_dir_all(&adapter).unwrap();
+        fs::write(adapter.join("package.json"), "{}").unwrap();
+        let mut video = crate::models::VideoConfig::default();
+        let item = check_video_renderer(&video, Some(kit.path())).unwrap();
+        assert_eq!(item.status, DiagnosticStatus::Warning);
+        assert_eq!(item.category, "video");
+        assert!(item.detail.contains("AQK_HYPERFRAMES_CMD"));
+
+        let cli = adapter.join("node_modules/hyperframes");
+        fs::create_dir_all(&cli).unwrap();
+        fs::write(cli.join("package.json"), r#"{"version":"0.10.15"}"#).unwrap();
+        let item = check_video_renderer(&video, Some(kit.path())).unwrap();
+        assert_eq!(item.status, DiagnosticStatus::Ok);
+
+        video.renderer = "ffmpeg".into();
+        assert!(check_video_renderer(&video, Some(kit.path())).is_none());
     }
 }

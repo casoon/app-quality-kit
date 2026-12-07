@@ -505,3 +505,9 @@ export function visibilityWarning(probe, when) {
   const state = probe.visibility === "hidden" ? "the page reported visibilityState \"hidden\"" : "the page was visible";
   return `App window not rendering ${when}: ${state} and no requestAnimationFrame callback ran, so work the app defers to the next frame did not happen. Keep the app window visible and uncovered during the run (see docs/guides/automated-runs.md).`;
 }
+
+/** In-page: the element's box ([x, y, w, h], CSS px in the viewport), or null when it has no size. */
+export function rectInPage(el) {
+  const r = el.getBoundingClientRect();
+  return r.width > 0 && r.height > 0 ? [r.x, r.y, r.width, r.height] : null;
+}

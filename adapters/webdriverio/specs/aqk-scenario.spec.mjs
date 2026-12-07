@@ -23,6 +23,7 @@ import {
   firstLine,
   hostAllowed,
   installErrorHook,
+  rectInPage,
   visibilityProbeInPage,
   visibilityWarning,
   isAbortError,
@@ -300,11 +301,17 @@ async function waitActionable(el, timeout = 2000) {
   throw new Error(`Element is not actionable after ${timeout} ms: ${cur.reason || "its position keeps changing"}`);
 }
 
-let clickRect = null; // [x, y, w, h] in CSS px of the element last clicked, for the recording trace
+let actionRect = null; // [x, y, w, h] in CSS px of the element the step acted on, for the recording trace
+
+/** Remembers the element's box for the trace of a recorded run (typing steps have no pointer). */
+async function noteRect(el) {
+  if (!recording) return;
+  actionRect = await exec(rectInPage, elementRef(el)).catch(() => null);
+}
 
 /** Pointer actions on an element: `clicks` presses of `button` (null: only move over it). */
 async function pointerClicks(el, button, clicks) {
-  clickRect = await waitActionable(el);
+  actionRect = await waitActionable(el);
   const actions = [{ type: "pointerMove", origin: elementRef(el), x: 0, y: 0 }];
   for (let k = 0; k < clicks; k++) actions.push({ type: "pointerDown", button }, { type: "pointerUp", button });
   await browser.performActions([{ type: "pointer", id: "mouse", parameters: { pointerType: "mouse" }, actions }]);
@@ -347,10 +354,19 @@ async function runStep(step, i, T = {}) {
     case "fill": {
       const el = await locate(t, T.timeout);
       await browser.elementClear(el);
-      return void (await browser.elementSendKeys(el, String(v ?? "")));
+      await browser.elementSendKeys(el, String(v ?? ""));
+      return void (await noteRect(el));
     }
-    case "clear": return void (await browser.elementClear(await locate(t, T.timeout)));
-    case "select": return void (await selectOptions(await locate(t, T.timeout), (Array.isArray(v) ? v : [v]).map(String)));
+    case "clear": {
+      const el = await locate(t, T.timeout);
+      await browser.elementClear(el);
+      return void (await noteRect(el));
+    }
+    case "select": {
+      const el = await locate(t, T.timeout);
+      await selectOptions(el, (Array.isArray(v) ? v : [v]).map(String));
+      return void (await noteRect(el));
+    }
     case "check":
     case "uncheck": {
       const el = await locate(t, T.timeout);
@@ -619,7 +635,7 @@ describe("AQK scenario", () => {
         const skipped = Boolean(aborted || notPerformed || ended);
         const before = results.length;
         const startMs = sinceStart();
-        clickRect = null;
+        actionRect = null;
         await execStep(steps[i], i);
         if (recording && !skipped && results.length > before) {
           if (stepHoldMs > 0) await sleep(stepHoldMs);
@@ -632,7 +648,7 @@ describe("AQK scenario", () => {
             endMs: sinceStart(),
             outcome: res.outcome,
             screenshot: (res.evidence || []).find((e) => e.endsWith(".png")) ?? null,
-            bbox: boxInVideo(clickRect),
+            bbox: boxInVideo(actionRect),
           });
         }
       }
