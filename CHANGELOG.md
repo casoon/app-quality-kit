@@ -6,6 +6,8 @@ schemas and CLI behaviour.
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-07
+
 ### Added
 
 - **Adapters:** the HyperFrames adapter is embedded in `aqk` like Playwright and WebdriverIO; `aqk video create` prints the render command with its full path and `aqk doctor` checks it as `hyperframes-adapter`. Details: [Composition with HyperFrames](https://casoon.github.io/app-quality-kit/docs/guides/tutorial-videos/#composition-with-hyperframes).
