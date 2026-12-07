@@ -4,7 +4,7 @@ author: CASOON
 
 inputs:
   version:
-    description: "aqk release to use, e.g. v0.6.0. Default: the release matching the action's tag (uses: …@v0.6.0 installs aqk v0.6.0); the latest release when the action is used from a branch or commit."
+    description: "aqk release to use, e.g. v0.6.1. Default: the release matching the action's tag (uses: …@v0.6.1 installs aqk v0.6.1); the latest release when the action is used from a branch or commit."
     required: false
     default: ""
   run-id:
