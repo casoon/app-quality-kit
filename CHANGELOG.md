@@ -6,16 +6,19 @@ schemas and CLI behaviour.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-07
+
 ### Added
 
-- **Skills:** eval cases for the last seven skills (`aqk-app-discovery`, `aqk-app-quality-review`, `aqk-cross-platform-testing`, `aqk-documentation-generation`, `aqk-tutorial-video`, `aqk-user-journey-testing`, `aqk-video-publishing`), so all 20 skills have one; a core test checks this for every bundled skill ([#32](https://github.com/casoon/app-quality-kit/issues/32)). Details: [Agent skills](https://casoon.github.io/app-quality-kit/docs/guides/agent-skills/#evals).
-- **Reports:** `aqk report --trend [--last <N>] [--workflow <id>] [--scenario <id>]` writes a trend report over the last matching runs (Markdown, HTML, JSON) with pass rate over executed checks, `not_checked`, open findings, gate verdict and the delta between oldest and newest run ([#31](https://github.com/casoon/app-quality-kit/issues/31)). Details: [Reports and release gate](https://casoon.github.io/app-quality-kit/docs/guides/reports-and-release-gate/).
-- **Scenarios:** `visual_baseline` assertions take `ignore` regions (left out of the comparison, e.g. clocks or cursors) and `include_aa` ([#12](https://github.com/casoon/app-quality-kit/issues/12)). Details: [Visual baselines](https://casoon.github.io/app-quality-kit/docs/guides/automated-runs/#visual-baselines).
 - **Adapters:** the WebdriverIO adapter replays the verified step cache (`AQK_STEP_CACHE_JSON`) cache first, falls back to the scenario target and records `resolution` per check ([#29](https://github.com/casoon/app-quality-kit/issues/29)). Details: [Scenarios](https://casoon.github.io/app-quality-kit/docs/guides/scenarios/).
 - **Adapters:** `--record` works with the WebdriverIO driver: it writes an `interaction-trace.json` for `aqk video create` and captures the app window with `ffmpeg`; without `ffmpeg` or screen-recording permission the capture is skipped with a warning ([#30](https://github.com/casoon/app-quality-kit/issues/30)). Details: [Automated runs](https://casoon.github.io/app-quality-kit/docs/guides/automated-runs/).
+- **Reports:** `aqk report --trend` writes a trend report over the last runs (pass rate, `not_checked`, open findings, gate verdict, change from the oldest to the newest run), filterable by workflow or scenario ([#31](https://github.com/casoon/app-quality-kit/issues/31)). Details: [Reports and release gate](https://casoon.github.io/app-quality-kit/docs/guides/reports-and-release-gate/#trend-across-runs).
+- **Scenarios:** `visual_baseline` assertions take `ignore` regions (left out of the comparison, e.g. clocks or cursors) and `include_aa` ([#12](https://github.com/casoon/app-quality-kit/issues/12)). Details: [Visual baselines](https://casoon.github.io/app-quality-kit/docs/guides/automated-runs/#visual-baselines).
+- **Skills:** all 20 skills have eval cases now (seven were missing), and a core test checks this for every bundled skill ([#32](https://github.com/casoon/app-quality-kit/issues/32)). Details: [Agent skills](https://casoon.github.io/app-quality-kit/docs/guides/agent-skills/#evals).
 
 ### Changed
 
+- **Adapters:** the WebdriverIO adapter is no longer a preview: the `Tauri live` CI workflow verifies it against the Tauri v2 fixture on Linux and Windows, in addition to macOS ([#18](https://github.com/casoon/app-quality-kit/issues/18)). Details: [Automated runs](https://casoon.github.io/app-quality-kit/docs/guides/automated-runs/#webdriverio-tauri-desktop).
 - **Build:** the release profile uses `lto = "thin"` and `codegen-units = 1`, which shrinks the `aqk` binary by about 17 % (10.1 MB to 8.8 MB on macOS arm64). `serde` and `serde_yaml_ng` are no longer direct dependencies of `aqk-cli`.
 - **Scenarios:** visual baselines are compared with the `pixel-diff` crate; anti-aliased pixels no longer count as changes unless `include_aa: true` is set ([#12](https://github.com/casoon/app-quality-kit/issues/12)). Details: [Visual baselines](https://casoon.github.io/app-quality-kit/docs/guides/automated-runs/#visual-baselines).
 
@@ -24,7 +27,7 @@ schemas and CLI behaviour.
 ### Added
 
 - **Adapters:** the Playwright and WebdriverIO adapter scripts ship inside the `aqk` binary, so `aqk scenario run --automated` works without a checkout or `AQK_HOME`; `aqk doctor` names the adapter directory that needs `npm install`. Details: [Installation](https://casoon.github.io/app-quality-kit/docs/getting-started/installation/#kit-directory-and-adapters).
-- **Adapters:** the WebdriverIO adapter is verified live against a Tauri v2 debug app on macOS (fixture included) and restarts the app itself for `restart_app`, so `persisted_after_restart` is evaluated; still a preview because Linux and Windows are not verified. Details: [Automated runs](https://casoon.github.io/app-quality-kit/docs/guides/automated-runs/#webdriverio-tauri-desktop-preview).
+- **Adapters:** the WebdriverIO adapter is verified live against a Tauri v2 debug app on macOS (fixture included) and restarts the app itself for `restart_app`, so `persisted_after_restart` is evaluated; still a preview because Linux and Windows are not verified. Details: [Automated runs](https://casoon.github.io/app-quality-kit/docs/guides/automated-runs/#webdriverio-tauri-desktop).
 - **Adapters:** the WebdriverIO adapter warns when the app window does not render (hidden or covered on macOS, `requestAnimationFrame` paused) at session start, after `navigate` or after `restart_app` ([#22](https://github.com/casoon/app-quality-kit/issues/22)). Details: [Automated runs](https://casoon.github.io/app-quality-kit/docs/guides/automated-runs/#window-visibility-macos).
 - **Adapters:** the Playwright adapter has the steps `emulate` (reduced motion, CPU throttle, viewport), `scroll_sweep` and `idle_wait`, and the assertions `rendering_budget` and `idle_budget` with JSON evidence ([#24](https://github.com/casoon/app-quality-kit/issues/24)). Details: [Automated runs](https://casoon.github.io/app-quality-kit/docs/guides/automated-runs/#motion-and-rendering).
 - **Adapters:** the Playwright assertions `reduced_motion_safe` and `css_compositor_audit` check stuck content, infinite animations, layout-property animations, `will-change` and large `backdrop-filter` surfaces ([#25](https://github.com/casoon/app-quality-kit/issues/25)). Details: [Automated runs](https://casoon.github.io/app-quality-kit/docs/guides/automated-runs/#motion-and-rendering).
@@ -47,7 +50,7 @@ schemas and CLI behaviour.
 
 ### Fixed
 
-- **Adapters:** the WebdriverIO adapter drives elements with raw W3C commands and pointer actions instead of WebdriverIO's element path, which took 5-70 s per step against the embedded Tauri driver; steps now take milliseconds ([#20](https://github.com/casoon/app-quality-kit/issues/20)). Details: [Automated runs](https://casoon.github.io/app-quality-kit/docs/guides/automated-runs/#webdriverio-tauri-desktop-preview).
+- **Adapters:** the WebdriverIO adapter drives elements with raw W3C commands and pointer actions instead of WebdriverIO's element path, which took 5-70 s per step against the embedded Tauri driver; steps now take milliseconds ([#20](https://github.com/casoon/app-quality-kit/issues/20)). Details: [Automated runs](https://casoon.github.io/app-quality-kit/docs/guides/automated-runs/#webdriverio-tauri-desktop).
 - **Adapters:** the WebdriverIO `select` step verifies the value, applies it in the page with `input` and `change` events when the driver does not, and fails if it still is not applied ([#21](https://github.com/casoon/app-quality-kit/issues/21)); `check` and `uncheck` verify their state.
 - **Adapters:** the WebdriverIO session limit is 60 minutes and set with `AQK_SESSION_TIMEOUT_MS`; when the session ends or times out, the remaining checks are `not_checked` with the reason instead of a misleading error.
 - **Release gate:** the GitHub Action writes the gate output to the job summary also when the gate is not `READY`; the step used to stop at the failing check. Details: [Release gate action](https://github.com/casoon/app-quality-kit/tree/main/integrations/github-actions/release-gate).
@@ -60,7 +63,7 @@ schemas and CLI behaviour.
 
 ### Added
 
-- **Adapters:** the WebdriverIO adapter runs Tauri scenarios live through `@wdio/tauri-service` with an embedded WebDriver; still a preview until verified against a real app. Details: [Automated runs](https://casoon.github.io/app-quality-kit/docs/guides/automated-runs/#webdriverio-tauri-desktop-preview).
+- **Adapters:** the WebdriverIO adapter runs Tauri scenarios live through `@wdio/tauri-service` with an embedded WebDriver; still a preview until verified against a real app. Details: [Automated runs](https://casoon.github.io/app-quality-kit/docs/guides/automated-runs/#webdriverio-tauri-desktop).
 - **Agents:** `knowledge` entries in `.aqk/project.yaml` map URL paths or window labels to hint files that `aqk knowledge <url-or-view>` prints for agents. Details: [Project config](https://casoon.github.io/app-quality-kit/docs/reference/project-config/#domain-hints-knowledge).
 - **Checklists:** `testing.backend: mock` marks a project that runs against a mock backend; workflow runs then start the checks a mock cannot prove (`uj-04`, `data-01`, `err-02`, `err-04`) as `not_checked` with the reason, and `aqk init` sets it for a `dev:mock` start command. Details: [Project config](https://casoon.github.io/app-quality-kit/docs/reference/project-config/).
 - **CLI:** `aqk doctor` reports the WebDriver plugins (`tauri-plugin-wdio`, `tauri-plugin-wdio-webdriver`, `tauri-plugin-webdriver`) in unguarded production dependencies as an error, and checks that `@wdio/tauri-service` is installed.

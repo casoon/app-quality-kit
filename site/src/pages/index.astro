@@ -93,14 +93,14 @@ const alternates = [
       {
         label: 'Reports',
         title: 'Reports and release gate',
-        body: 'report.md, report.html and report.json per run. --compare lists the findings that are new or closed since the previous run.',
+        body: 'report.md, report.html and report.json per run. --compare lists the findings that are new or closed since the previous run, --trend shows pass rate and open findings over the last runs.',
         href: url('docs/guides/reports-and-release-gate/'),
         tone: 'brand',
       },
       {
         label: 'Video',
         title: 'Tutorial material from a recorded run',
-        body: 'Captions, chapters and a written guide from a Playwright recording in which every check passed. aqk uploads nothing.',
+        body: 'Captions, chapters and a written guide from a recorded run (Playwright for web apps, WebdriverIO for Tauri apps) in which every check passed. aqk uploads nothing.',
         href: url('docs/guides/tutorial-videos/'),
         tone: 'brand',
       },
@@ -230,8 +230,8 @@ const alternates = [
   <Tradeoffs
     title="What AQK does not do yet"
     items={[
-      'The WebdriverIO adapter for Tauri desktop builds is a preview: verified live against a Tauri v2 debug app on macOS, including restart_app; Linux and Windows are not verified yet. Playwright runs web scenarios live, and only web runs can be recorded for videos.',
-      'Automated runs need a checkout. The binary embeds skills, schemas, workflows and scenarios; the Node adapters in adapters/ stay in the repository and are found through AQK_HOME.',
+      'Automated scenario runs for desktop apps cover Tauri v2 only (WebdriverIO with the embedded WebDriver in a debug build). Other desktop apps get the manual checklists, guided scenarios and agent-driven reviews.',
+      'The adapters’ npm dependencies are not bundled: install them once in the directory aqk doctor names, until then automated checks stay not_checked.',
       'aqk does not call a model. aqk review --agent prints the skill, procedure and schemas for your agent, and the agent writes the run.',
     ]}
   />

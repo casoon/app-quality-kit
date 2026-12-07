@@ -99,14 +99,14 @@ const alternates = [
       {
         label: 'Berichte',
         title: 'Berichte und Release-Gate',
-        body: 'report.md, report.html und report.json pro Lauf. --compare listet die Befunde, die seit dem letzten Lauf neu oder erledigt sind.',
+        body: 'report.md, report.html und report.json pro Lauf. --compare listet die Befunde, die seit dem letzten Lauf neu oder erledigt sind, --trend zeigt Erfolgsquote und offene Befunde über die letzten Läufe.',
         href: url('docs/guides/reports-and-release-gate/'),
         tone: 'brand',
       },
       {
         label: 'Video',
         title: 'Tutorial-Material aus einem aufgezeichneten Lauf',
-        body: 'Untertitel, Kapitel und eine schriftliche Anleitung aus einer Playwright-Aufzeichnung, in der jede Prüfung bestanden hat. aqk lädt nichts hoch.',
+        body: 'Untertitel, Kapitel und eine schriftliche Anleitung aus einem aufgezeichneten Lauf (Playwright für Web-Apps, WebdriverIO für Tauri-Apps), in dem jede Prüfung bestanden hat. aqk lädt nichts hoch.',
         href: url('docs/guides/tutorial-videos/'),
         tone: 'brand',
       },
@@ -238,8 +238,8 @@ const alternates = [
   <Tradeoffs
     title="Was AQK noch nicht kann"
     items={[
-      'Der WebdriverIO-Adapter für Tauri-Desktop-Builds ist eine Vorschau: live gegen eine Tauri-v2-Debug-App auf macOS geprüft, einschließlich restart_app; Linux und Windows sind noch nicht geprüft. Playwright führt Web-Szenarien live aus, und nur Web-Läufe lassen sich für Videos aufzeichnen.',
-      'Automatisierte Läufe brauchen einen Checkout. Das Binary enthält Skills, Schemas, Workflows und Szenarien; die Node-Adapter in adapters/ bleiben im Repository und werden über AQK_HOME gefunden.',
+      'Automatisierte Szenario-Läufe für Desktop-Apps gibt es nur für Tauri v2 (WebdriverIO mit dem eingebetteten WebDriver in einem Debug-Build). Andere Desktop-Apps bekommen die manuellen Checklisten, geführte Szenarien und Prüfungen durch einen Agenten.',
+      'Die npm-Abhängigkeiten der Adapter sind nicht gebündelt: Sie werden einmal in dem Verzeichnis installiert, das aqk doctor nennt; bis dahin bleiben automatisierte Prüfungen not_checked.',
       'aqk ruft kein Modell auf. aqk review --agent gibt Skill, Verfahren und Schemas für Ihren Agenten aus, den Lauf schreibt der Agent.',
     ]}
   />

@@ -31,19 +31,23 @@ AQK is built for workflows where AI helps with volume and automation, while test
 - **20 `aqk-*` skills** for Codex, Claude Code, Cursor, Gemini CLI and other agents. Each skill defines its procedure
   once (`PROCEDURE.md`) and its manual checklist once (`CHECKLIST.md`), so humans and agents check
   against the same standard.
-- **`aqk` CLI** for guided manual reviews, scenario runs, reports, a release gate and
-  approval-gated GitHub Issue export. Every run is stored as schema-validated JSON in
+- **`aqk` CLI** for guided manual reviews, scenario runs, reports and trend reports across runs,
+  a release gate and approval-gated GitHub Issue export. Every run is stored as schema-validated JSON in
   `.aqk/runs/`.
 - **Workflows, scenarios, checklists and templates** you can use without any AI at all.
 - **Tutorial bundles** (captions, trace, documentation, YouTube metadata) generated only from
   scenario runs in which every step was verified.
 
 Automated runs use the **Playwright** adapter: scenarios run live in Chromium against your app,
-with axe-core scans, visual baselines, fixtures and an optional video recording. For animation-heavy
+with axe-core scans, visual baselines (with ignore regions for clocks or cursors), fixtures and an
+optional video recording. For animation-heavy
 sites it also emulates reduced motion, CPU throttling and mobile viewports and checks rendering,
 idle and compositor budgets (skill `aqk-motion-rendering-audit`, workflow `web-experience-review`).
-Steps a browser cannot perform stay `not_checked`. The **WebdriverIO** adapter (Tauri desktop, embedded WebDriver) is a preview: it runs
-scenarios live in a debug build of your app. Verified against a real Tauri v2 debug app on macOS, including `restart_app`/`persisted_after_restart` (the adapter restarts the app process itself); Linux and Windows are not verified.
+Steps a browser cannot perform stay `not_checked`. The **WebdriverIO** adapter (Tauri desktop,
+embedded WebDriver) runs the same scenarios live in a debug build of your app, including
+`restart_app`/`persisted_after_restart` (the adapter restarts the app process itself), replays the
+verified step cache and can record the app window for tutorial videos. It is verified against a
+real Tauri v2 debug app on macOS, Linux and Windows.
 
 ## Quick start
 
@@ -60,9 +64,9 @@ cd app-quality-kit
 cargo install --path crates/aqk-cli
 ```
 
-Setting `AQK_HOME` to a checkout makes `aqk` use that kit instead of the embedded one (for
-working on skills). The Node adapters under `adapters/` for automated scenario runs stay in the
-repository and need such a checkout.
+The Playwright and WebdriverIO adapter scripts are embedded too; only their npm dependencies are
+installed once (`aqk doctor` names the directory). Setting `AQK_HOME` to a checkout makes `aqk` use
+that kit instead of the embedded one (for working on skills).
 
 ### Verify the download
 

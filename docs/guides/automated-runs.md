@@ -7,7 +7,7 @@ order: 6
 ```sh
 aqk scenario run create-record --automated --driver playwright             # live: Playwright + axe-core
 aqk scenario run create-record --automated --driver playwright --dry-run   # no browser, all not_checked
-aqk scenario run create-record --automated --driver webdriverio            # Tauri desktop app (preview)
+aqk scenario run create-record --automated --driver webdriverio            # Tauri desktop app
 ```
 
 `aqk` resets fixtures (`testing.reset_command`), hands the scenario as JSON to
@@ -218,22 +218,26 @@ one check, a failure wins. A mapping to a check the workflow run does not have i
 same happens automatically when Node.js or the adapter's `node_modules` are missing, or Chromium
 cannot start. The app was not tested then, so nothing is counted against it either.
 
-## WebdriverIO (Tauri desktop, preview)
+## WebdriverIO (Tauri desktop)
 
 The adapter launches your Tauri app and runs the same scenario semantics as the Playwright adapter
 (steps, `expect`, assertions, axe-core, `visual_baseline`, fixtures, `allowed_hosts`, masking of
 secrets) through `@wdio/tauri-service` with the **embedded** WebDriver provider: a W3C server runs
 inside the app, so no external `tauri-driver` is needed, also on macOS.
 
-**Status: preview, verified on macOS only.** Verified live against a real Tauri v2 debug app (fixture
-`adapters/webdriverio/fixtures/tauri-app/`; macOS 27.3 on Apple silicon, Tauri 2.11.6,
-`@wdio/tauri-service` 1.5.1 with `tauri-plugin-wdio` and `tauri-plugin-wdio-webdriver` 1.5.1,
-WebdriverIO 9.33.1): launching the app, `fill`, `click`, `screenshot`, step `expect`,
-`no_console_errors`, `restart_app` with `persisted_after_restart` (the app process had a new PID
-afterwards and the saved note was still there) and a schema-valid `run.json` with evidence. The label
-stays preview because Linux and Windows have not been run: the Linux path (same code, `lsof`/`ps`)
-is untested and Windows is not supported for `restart_app`. Anything the adapter cannot do or cannot
-start is `not_checked`, never `passed`.
+**Status: verified on macOS, Linux and Windows.** Verified live against a real Tauri v2 debug app
+(fixture `adapters/webdriverio/fixtures/tauri-app/`; Tauri 2.11.6, `@wdio/tauri-service` 1.5.1 with
+`tauri-plugin-wdio` and `tauri-plugin-wdio-webdriver` 1.5.1, WebdriverIO 9.33.1):
+
+- **macOS** (27.3 on Apple silicon, run locally): launching the app, `fill`, `click`, `screenshot`,
+  step `expect`, `no_console_errors`, `restart_app` with `persisted_after_restart` (the app process
+  had a new PID afterwards and the saved note was still there) and a schema-valid `run.json` with
+  evidence.
+- **Linux** (Ubuntu 24.04) and **Windows** (`windows-latest`), on every change to the adapter in the
+  `Tauri live` CI workflow: `fill`, `click`, `screenshot`, `restart_app`, `persisted_after_restart`
+  and `no_console_errors`.
+
+Anything the adapter cannot do or cannot start is `not_checked`, never `passed`.
 
 `restart_app` is managed by the adapter (`adapters/webdriverio/restart.mjs`), because
 `@wdio/tauri-service` starts the embedded app once per run and has no restart API (and
