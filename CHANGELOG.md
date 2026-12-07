@@ -6,6 +6,10 @@ schemas and CLI behaviour.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Skills:** `aqk-tutorial-video` names `--record` (Playwright video, WebdriverIO screenshot video) as the recording source instead of OS screen capture.
+
 ## [0.6.1] - 2026-12-07
 
 ### Security

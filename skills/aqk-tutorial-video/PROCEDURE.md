@@ -3,7 +3,7 @@
 ## Prerequisites
 
 - A scenario and its latest passing run (see `aqk-user-journey-testing`).
-- Demo data only. Recording tools: driver screen capture (`tauri-mcp`/`playwright` video or OS capture), HyperFrames, FFmpeg (check with `ffmpeg -version`; missing = `not_checked`).
+- Demo data only. Recording tools: `aqk scenario run <id> --automated --record` (Playwright video for web apps, WebdriverIO screenshot video for Tauri apps), HyperFrames, FFmpeg (check with `ffmpeg -version`; missing = `not_checked`).
 - Target resolution/framerate from `.aqk/project.yaml` or the scenario (default 1920x1080, 30 fps).
 
 ## Checks
