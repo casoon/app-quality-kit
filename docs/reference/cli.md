@@ -63,7 +63,7 @@ Commands:
   install    Install AQK skills into .agents/skills/ (codex, agents), .claude/skills/ (claude), .cursor/skills/ (cursor) or .gemini/skills/ (gemini)
   skills     Manage and inspect AQK skills
   review     Run a skill review (manual checklist or agent-assisted)
-  scenario   Run a scenario guided, or automated (Playwright live, WebdriverIO preview)
+  scenario   Run a scenario guided, or automated (Playwright for web apps, WebdriverIO for Tauri desktop apps)
   workflow   List or run YAML workflow profiles
   video      Generate tutorial video artifacts from a verified passing scenario run
   axe        axe-core for agent sessions: serve the bundled axe and record the posted result
