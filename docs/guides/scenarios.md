@@ -48,7 +48,7 @@ steps:
     value: { duration_ms: 5000 }
 ```
 
-A `visual_baseline` assertion (`{ id, type: visual_baseline, target?, threshold? }`) captures a
+A `visual_baseline` assertion (`{ id, type: visual_baseline, target?, threshold?, ignore?, include_aa? }`) captures a
 screenshot of the page or the `target` element and compares it with
 `.aqk/baselines/<scenario id>/<id>.png`, creating that baseline on the first run; see
 [Visual baselines](../../guides/automated-runs/#visual-baselines).
