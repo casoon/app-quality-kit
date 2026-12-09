@@ -32,8 +32,11 @@ passed. Say why an item stays unchecked with `--reason`: `blocked_login`, `block
 grouped by reason.
 
 `aqk run finding add` assigns the next free `AQK-NNNN` id of the run, status `open`. After a successful retest, set it with `aqk run finding status <run-id> <finding-id> retested_pass`; the release gate counts every other status as not retested.
-`--check` ties the finding to a check; the finding then takes the check's category.
-Without it the category comes from `--skill`, else `functional`.
+`--check` ties the finding to a check; repeat it for a finding that covers several checks. The
+finding takes the category of the first check, without `--check` the category of `--skill`, else
+`functional`. Repeat `--steps` once per step to reproduce, in order; reports and exported issues
+list them numbered. `--reproducible false` marks a finding that does not reproduce reliably
+(default `true`).
 
 ## axe in an agent session
 

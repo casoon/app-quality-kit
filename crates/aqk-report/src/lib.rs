@@ -112,7 +112,7 @@ pub fn evaluate_release(run: &RunRecord, require_all_checked: bool) -> ReleaseEv
 /// retest for all findings: every finding whose status is not `retested_pass`
 /// (including `wont_fix` and `duplicate`) counts as not retested, and one with a
 /// severity in `block_on` blocks. A failed check blocks unless it is tied
-/// (`finding.check`) to a finding that is still tracked (not `retested_pass`);
+/// (one of `finding.check`) to a finding that is still tracked (not `retested_pass`);
 /// such a finding already carries the decision under the gate's rule. An `accepted_risk`
 /// finding does not block until its acceptance expires; the reason names how many there are.
 pub fn evaluate_release_with_gate(
@@ -170,9 +170,9 @@ pub fn evaluate_release_lang(
         .iter()
         .filter(|c| c.outcome == CheckOutcome::Failed)
         .filter(|c| {
-            !run.findings.iter().any(|f| {
-                f.check.as_deref() == Some(c.id.as_str()) && f.status != FindingStatus::RetestedPass
-            })
+            !run.findings
+                .iter()
+                .any(|f| f.check.contains(&c.id) && f.status != FindingStatus::RetestedPass)
         })
         .count();
 
@@ -554,6 +554,12 @@ pub fn render_markdown_lang(
                 lang.reproducible(),
                 lang.yes_no(f.reproducible)
             ));
+            if !f.steps.is_empty() {
+                md.push_str(&format!("- **{}:**\n", lang.steps_to_reproduce()));
+                for (n, step) in f.steps.iter().enumerate() {
+                    md.push_str(&format!("  {}. {step}\n", n + 1));
+                }
+            }
             if let Some(rec) = &f.recommendation {
                 md.push_str(&format!("- **{}:** {rec}\n", lang.recommendation()));
             }
@@ -1341,8 +1347,19 @@ pub fn export_finding_to_github_issue(
         finding.id,
         finding.title
     );
+    let steps = if finding.steps.is_empty() {
+        String::new()
+    } else {
+        let list: Vec<String> = finding
+            .steps
+            .iter()
+            .enumerate()
+            .map(|(n, s)| format!("{}. {s}", n + 1))
+            .collect();
+        format!("### Steps to reproduce\n{}\n\n", list.join("\n"))
+    };
     let body = format!(
-        "**Finding ID:** `{}`\n**Severity:** {}\n**Category:** `{}`\n**Reproducible:** {}\n\n### Expected\n{}\n\n### Observed\n{}\n\n### Recommendation\n{}\n",
+        "**Finding ID:** `{}`\n**Severity:** {}\n**Category:** `{}`\n**Reproducible:** {}\n\n{steps}### Expected\n{}\n\n### Observed\n{}\n\n### Recommendation\n{}\n",
         finding.id,
         finding.severity.display_label(),
         finding.category,

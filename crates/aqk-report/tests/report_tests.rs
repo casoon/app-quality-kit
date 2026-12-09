@@ -103,13 +103,14 @@ fn release_gate_blocks_on_open_critical_or_major_and_allows_minor() {
         title: "Slight alignment offset".into(),
         scenario: None,
         skill: None,
-        check: None,
+        check: Vec::new(),
         step: None,
         platform: None,
         source: None,
         expected: "Aligned".into(),
         observed: "2px off".into(),
         reproducible: true,
+        steps: Vec::new(),
         evidence: vec![],
         recommendation: None,
         github_issue: None,
@@ -171,13 +172,14 @@ fn renders_markdown_html_json_and_compares_runs() {
             title: "Missing toast".into(),
             scenario: None,
             skill: None,
-            check: None,
+            check: Vec::new(),
             step: None,
             platform: None,
             source: None,
             expected: "Toast".into(),
             observed: "None".into(),
             reproducible: true,
+            steps: Vec::new(),
             evidence: vec![],
             recommendation: None,
             github_issue: None,
@@ -228,13 +230,14 @@ fn github_issue_export_requires_approval_and_confirmed_status() {
         title: "Unconfirmed".into(),
         scenario: None,
         skill: None,
-        check: None,
+        check: Vec::new(),
         step: None,
         platform: None,
         source: None,
         expected: "A".into(),
         observed: "B".into(),
         reproducible: true,
+        steps: Vec::new(),
         evidence: vec![],
         recommendation: None,
         github_issue: None,
@@ -269,13 +272,14 @@ fn finding_for(check: Option<&str>, severity: Severity, status: FindingStatus) -
         title: "Finding".into(),
         scenario: None,
         skill: None,
-        check: check.map(String::from),
+        check: check.into_iter().map(String::from).collect(),
         step: None,
         platform: None,
         source: None,
         expected: "works".into(),
         observed: "broken".into(),
         reproducible: true,
+        steps: Vec::new(),
         evidence: vec![],
         recommendation: None,
         github_issue: None,
@@ -785,4 +789,26 @@ fn trend_improvement_is_not_a_regression_and_evidence_does_not_change_pass_rate(
     assert!(render_trend_markdown(&trend, Lang::En).contains("No regressions"));
     let json = render_trend_json(&trend, Lang::En).unwrap();
     assert!(json.contains("\"motion_failed\": 1") && json.contains("\"language\": \"en\""));
+}
+
+#[test]
+fn one_finding_can_cover_several_failed_checks() {
+    let gate = WorkflowReleaseGate::default();
+    let checks = vec![
+        check("kbd-01", CheckOutcome::Failed),
+        check("kbd-02", CheckOutcome::Failed),
+        check("kbd-03", CheckOutcome::Passed),
+    ];
+    let mut f = finding_for(Some("kbd-01"), Severity::Minor, FindingStatus::Open);
+    let partly = sample_run("r1", checks.clone(), vec![f.clone()]);
+    assert_eq!(
+        evaluate_release_with_gate(&partly, &gate, false).status,
+        ReleaseStatus::Blocked
+    );
+    f.check.push("kbd-02".into());
+    let both = sample_run("r1", checks, vec![f]);
+    assert_eq!(
+        evaluate_release_with_gate(&both, &gate, false).status,
+        ReleaseStatus::Ready
+    );
 }

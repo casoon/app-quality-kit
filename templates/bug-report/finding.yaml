@@ -10,6 +10,9 @@ source: manual
 expected: Visible confirmation notification appears after saving the record.
 observed: Form closes without any visible confirmation message.
 reproducible: true
+steps:
+  - Open a record and change its name.
+  - Click Save.
 evidence:
   - screenshots/step-005.png
 recommendation: Display a non-blocking toast confirmation after successful save.

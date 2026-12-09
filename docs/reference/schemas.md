@@ -32,6 +32,8 @@ All files AQK reads or writes are validated against the schemas in `schemas/` (J
 - **Scenario assertion types:** `visible`, `hidden`, `text_contains`, `text_equals`, `count_equals`, `count_gte`, `persisted_after_restart`, `no_console_errors`, `a11y_no_violations`, `visual_baseline`, `command_exit_zero`, `rendering_budget`, `idle_budget`, `reduced_motion_safe`, `css_compositor_audit`. The budget fields of the last four are flat fields of the assertion (`max_loaf_ms`, `max_raf_per_second`, ...); `checks` lists the checklist item IDs an assertion covers.
 
 The template `templates/bug-report/finding.yaml` shows a complete finding.
-- **`finding.check`:** optional ID of the run check a finding belongs to. A failed check tied to a
-  finding does not block on its own; the finding's severity decides.
+- **`finding.check`:** optional ID of the run check a finding belongs to, or a list of IDs when one
+  finding covers several checks. A failed check tied to a finding does not block on its own; the
+  finding's severity decides.
+- **`finding.steps`:** optional list of steps to reproduce, in order.
 - **`run.retest_of`:** optional run ID of the run a `regression` retest was derived from.

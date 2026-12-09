@@ -323,13 +323,14 @@ fn video_pipeline_blocks_failing_run_and_generates_bundle_for_passing_run() {
             title: "Broken save".to_string(),
             scenario: Some(scenario.id.clone()),
             skill: None,
-            check: None,
+            check: Vec::new(),
             step: Some(5),
             platform: Some("macos".to_string()),
             source: Some(ExecutionMode::Guided),
             expected: "Saved".to_string(),
             observed: "Error".to_string(),
             reproducible: true,
+            steps: Vec::new(),
             evidence: Vec::new(),
             recommendation: None,
             github_issue: None,
@@ -696,23 +697,27 @@ fn workflow_run_skeleton_finding_ids_and_retest() {
     let check_id = run.checks[0].id.clone();
     set_check(&mut run, &check_id, CheckOutcome::Failed, None, None, None).unwrap();
     assert!(set_check(&mut run, "missing", CheckOutcome::Passed, None, None, None).is_err());
-    let new = |check: Option<&str>| NewFinding {
+    let new = |check: &[&str]| NewFinding {
         severity: Severity::Minor,
         title: "t".into(),
         expected: "e".into(),
         observed: "o".into(),
         skill: None,
-        check: check.map(String::from),
+        check: check.iter().map(|c| c.to_string()).collect(),
+        steps: Vec::new(),
+        reproducible: true,
         evidence: None,
         recommendation: None,
     };
     assert_eq!(
-        add_finding(None, &mut run, new(Some(&check_id))).unwrap(),
+        add_finding(None, &mut run, new(&[&check_id])).unwrap(),
         "AQK-0001"
     );
-    assert_eq!(add_finding(None, &mut run, new(None)).unwrap(), "AQK-0002");
-    assert!(add_finding(None, &mut run, new(Some("missing"))).is_err());
+    assert_eq!(add_finding(None, &mut run, new(&[])).unwrap(), "AQK-0002");
+    assert!(add_finding(None, &mut run, new(&["missing"])).is_err());
+    assert!(add_finding(None, &mut run, new(&[&check_id, "missing"])).is_err());
     assert_eq!(run.findings[0].category, run.checks[0].category);
+    assert_eq!(run.findings.len(), 2, "a rejected finding is not added");
 
     save_run(tmp.path(), &run).unwrap();
     assert_eq!(
@@ -846,4 +851,63 @@ fn set_check_records_reason_only_for_not_checked() {
     );
     set_check(&mut run, "c", CheckOutcome::Failed, None, None, None).unwrap();
     assert_eq!(run.checks[2].reason, None);
+}
+
+#[test]
+fn finding_with_several_checks_steps_and_reproducible() {
+    use aqk_core::project::load_workflow;
+    use aqk_core::runs::{NewFinding, add_finding, build_workflow_run};
+
+    let kit = repo_root();
+    let tmp = tempdir().unwrap();
+    init_project(tmp.path(), "demo", "tauri", "npm run dev").unwrap();
+    let wf = load_workflow(&kit, tmp.path(), "quick-review").unwrap();
+    let mut run = build_workflow_run(&kit, tmp.path(), &wf, None).unwrap();
+    let a = run.checks[0].id.clone();
+    let b = run.checks[1].id.clone();
+    let id = add_finding(
+        None,
+        &mut run,
+        NewFinding {
+            severity: Severity::Major,
+            title: "Input lost".into(),
+            expected: "Kept".into(),
+            observed: "Gone".into(),
+            skill: None,
+            check: vec![a.clone(), b.clone(), a.clone()],
+            steps: vec!["Open the form".into(), "Type a name".into(), "Close".into()],
+            reproducible: false,
+            evidence: None,
+            recommendation: None,
+        },
+    )
+    .unwrap();
+    let f = run.findings.iter().find(|f| f.id == id).unwrap();
+    assert_eq!(
+        f.check,
+        vec![a.clone(), b.clone()],
+        "duplicates are dropped"
+    );
+    assert_eq!(f.steps.len(), 3);
+    assert!(!f.reproducible);
+    assert_eq!(f.category, run.checks[0].category);
+
+    // Several checks are stored as a list, one as a plain string; both validate and load.
+    let json = serde_json::to_value(f).unwrap();
+    assert_eq!(json["check"], serde_json::json!([a, b]));
+    let mut one = f.clone();
+    one.check.truncate(1);
+    assert_eq!(
+        serde_json::to_value(&one).unwrap()["check"],
+        serde_json::json!(a)
+    );
+    let back: Finding = serde_json::from_value(serde_json::to_value(&one).unwrap()).unwrap();
+    assert_eq!(back.check, vec![a]);
+    save_run(tmp.path(), &run).unwrap();
+    assert_eq!(
+        load_run(tmp.path(), &run.run_id).unwrap().1.findings[0]
+            .check
+            .len(),
+        2
+    );
 }
