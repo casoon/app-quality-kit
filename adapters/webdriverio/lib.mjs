@@ -491,7 +491,7 @@ export function visibilityProbeInPage(ms) {
       requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
-    setTimeout(() => resolve({ visibility: document.visibilityState, frames }), ms);
+    setTimeout(() => resolve({ visibility: document.visibilityState, focused: document.hasFocus(), frames }), ms);
   });
 }
 
@@ -510,4 +510,10 @@ export function visibilityWarning(probe, when) {
 export function rectInPage(el) {
   const r = el.getBoundingClientRect();
   return r.width > 0 && r.height > 0 ? [r.x, r.y, r.width, r.height] : null;
+}
+
+/** One-line description of a probe result for failure notes: "visibilityState=visible, hasFocus=false, 0 rAF callbacks". */
+export function describeProbe(probe) {
+  if (!probe) return "render probe unavailable";
+  return `visibilityState=${probe.visibility}, hasFocus=${probe.focused}, ${probe.frames} rAF callbacks in the probe window`;
 }

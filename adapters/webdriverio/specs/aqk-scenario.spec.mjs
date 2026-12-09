@@ -24,6 +24,7 @@ import {
   hostAllowed,
   installErrorHook,
   rectInPage,
+  describeProbe,
   visibilityProbeInPage,
   visibilityWarning,
   isAbortError,
@@ -503,7 +504,7 @@ async function execStepInner(step, i) {
   }
   if (ev.outcome === "failed") {
     aborted = i + 1;
-    record(stepResult(scenario, i, "failed", `${lead}Action executed; expectation failed: ${ev.note}`, evidence, extra));
+    record(stepResult(scenario, i, "failed", `${lead}Action executed; expectation failed: ${ev.note} [${describeProbe(await exec(visibilityProbeInPage, 300).catch(() => null))}]`, evidence, extra));
   } else if (ev.outcome === "passed") {
     record(stepResult(scenario, i, "passed", `${lead}Action executed; expectation met: ${ev.note}`, [...evidence, ...(ev.evidence || [])], extra));
   } else {
