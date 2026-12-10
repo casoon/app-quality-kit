@@ -6,6 +6,14 @@ schemas and CLI behaviour.
 
 ## [Unreleased]
 
+### Changed
+
+- **Pages:** the project site uses the current shared theme (0.27.0).
+
+### Fixed
+
+- **Docs:** the links between the guides Automated runs and Tutorial videos open the page instead of a missing `.md` file.
+
 ## [0.7.0] - 2026-12-07
 
 ### Added

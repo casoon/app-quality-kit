@@ -41,7 +41,7 @@ The WebdriverIO adapter builds `recording.mp4` from WebDriver screenshots of the
 content (encoded with FFmpeg) and writes the same `interaction-trace.json` format. Only the app is
 in the video, never other windows on the screen; there is no title bar and no mouse pointer.
 Prerequisite: FFmpeg on `PATH` (see
-[Automated runs](automated-runs.md#recording-a-desktop-run---record)). Without it the run is
+[Automated runs](../automated-runs/#recording-a-desktop-run---record)). Without it the run is
 unaffected, a warning notes that recording was skipped, and `aqk video create` has nothing to build
 from.
 
