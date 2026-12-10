@@ -21,6 +21,7 @@ export default defineConfig({
       repo: 'casoon/app-quality-kit',
       version,
       license: 'MIT OR Apache-2.0',
+      casoon: { path: '/tool-engineering/', label: 'Tool Engineering' },
       lang: 'en',
       showcase: false,
       docsGroups: {
