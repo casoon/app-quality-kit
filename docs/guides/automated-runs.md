@@ -344,7 +344,7 @@ full page.
 `aqk scenario run <id> --automated --driver webdriverio --record` takes WebDriver screenshots of
 the app while the steps run (up to 10 per second), encodes them with FFmpeg and writes
 `recording/recording.mp4` and `recording/interaction-trace.json` in the run directory (the input
-of `aqk video create`, see [Tutorial videos](tutorial-videos.md)). Each step is held for 700 ms
+of `aqk video create`, see [Tutorial videos](../tutorial-videos/)). Each step is held for 700 ms
 (`AQK_STEP_HOLD_MS`) so its result is visible.
 
 The video shows only the app's web content, never the screen: other windows, even ones covering
