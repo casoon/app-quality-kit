@@ -6,6 +6,8 @@ schemas and CLI behaviour.
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-12
+
 ### Added
 
 - **CLI:** `aqk run finding add` takes `--steps` (repeated, one step to reproduce each), `--reproducible false` and `--check` more than once for a finding that covers several checks; reports and exported issues list the steps. Details: [Recording runs](https://casoon.github.io/app-quality-kit/docs/guides/recording-runs/).
