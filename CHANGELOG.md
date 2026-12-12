@@ -6,6 +6,11 @@ schemas and CLI behaviour.
 
 ## [Unreleased]
 
+### Added
+
+- **CLI:** `aqk run finding add` takes `--steps` (repeated, one step to reproduce each), `--reproducible false` and `--check` more than once for a finding that covers several checks; reports and exported issues list the steps. Details: [Recording runs](https://casoon.github.io/app-quality-kit/docs/guides/recording-runs/).
+- **Schema:** findings have an optional `steps` list, and `check` takes a list of check IDs besides a single ID; a failed check counts as tied when any finding lists it.
+
 ### Changed
 
 - **Adapters:** a failed WebdriverIO step notes whether the app window was visible, had focus and rendered frames at that moment, so a window paused in the background can be told apart from an app bug. Details: [Window visibility (macOS)](https://casoon.github.io/app-quality-kit/docs/guides/automated-runs/#window-visibility-macos).

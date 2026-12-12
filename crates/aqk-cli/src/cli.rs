@@ -435,9 +435,15 @@ pub(crate) enum RunFindingAction {
         /// Skill the finding belongs to (name or shorthand)
         #[arg(long)]
         skill: Option<String>,
-        /// ID of the check this finding belongs to
+        /// ID of a check this finding belongs to; repeat for a finding that covers several checks
         #[arg(long)]
-        check: Option<String>,
+        check: Vec<String>,
+        /// One step to reproduce; repeat in order
+        #[arg(long)]
+        steps: Vec<String>,
+        /// Whether the finding reproduces reliably
+        #[arg(long, default_value_t = true, action = clap::ArgAction::Set)]
+        reproducible: bool,
         #[arg(long)]
         evidence: Option<String>,
         #[arg(long)]

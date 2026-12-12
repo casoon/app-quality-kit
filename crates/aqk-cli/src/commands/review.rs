@@ -112,13 +112,14 @@ pub(crate) fn cmd_review_manual(kit_root: &Path, cwd: &Path, skill_query: &str) 
                 title: item.title.clone(),
                 scenario: None,
                 skill: Some(skill.name.clone()),
-                check: None,
+                check: Vec::new(),
                 step: None,
                 platform: Some(current_platform().to_string()),
                 source: Some(ExecutionMode::Manual),
                 expected: item.title.clone(),
                 observed,
                 reproducible: true,
+                steps: Vec::new(),
                 evidence: evidence.clone(),
                 recommendation: if recommendation.trim().is_empty() {
                     None

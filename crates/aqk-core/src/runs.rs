@@ -331,29 +331,32 @@ pub struct NewFinding {
     pub expected: String,
     pub observed: String,
     pub skill: Option<String>,
-    pub check: Option<String>,
+    pub check: Vec<String>,
+    pub steps: Vec<String>,
+    pub reproducible: bool,
     pub evidence: Option<String>,
     pub recommendation: Option<String>,
 }
 
 /// Appends an open finding and returns its id. The category comes from the
-/// referenced check, else from the skill, else `functional`.
+/// first referenced check, else from the skill, else `functional`.
 pub fn add_finding(
     kit_root: Option<&Path>,
     run: &mut RunRecord,
-    new: NewFinding,
+    mut new: NewFinding,
 ) -> Result<String> {
-    let check_category = match &new.check {
-        Some(id) => Some(
-            run.checks
-                .iter()
-                .find(|c| &c.id == id)
-                .with_context(|| format!("Check '{id}' not found in run '{}'.", run.run_id))?
-                .category
-                .clone(),
-        ),
-        None => None,
-    };
+    let mut check_category = None;
+    for id in &new.check {
+        let category = &run
+            .checks
+            .iter()
+            .find(|c| &c.id == id)
+            .with_context(|| format!("Check '{id}' not found in run '{}'.", run.run_id))?
+            .category;
+        check_category.get_or_insert_with(|| category.clone());
+    }
+    let mut seen = std::collections::HashSet::new();
+    new.check.retain(|id| seen.insert(id.clone()));
     let skill = match (&new.skill, kit_root) {
         (Some(q), Some(kr)) => Some(resolve_skill(kr, q)?.name),
         (Some(q), None) => Some(q.clone()),
@@ -380,7 +383,8 @@ pub fn add_finding(
         source: Some(run.mode),
         expected: redact(&new.expected).into_owned(),
         observed: redact(&new.observed).into_owned(),
-        reproducible: true,
+        reproducible: new.reproducible,
+        steps: new.steps.iter().map(|s| redact(s).into_owned()).collect(),
         evidence: new.evidence.into_iter().collect(),
         recommendation: new.recommendation.map(|r| redact(&r).into_owned()),
         github_issue: None,

@@ -178,6 +178,9 @@ impl Lang {
             (false, _) => "false",
         }
     }
+    pub fn steps_to_reproduce(self) -> &'static str {
+        self.pick("Steps to reproduce", "Schritte zum Nachstellen")
+    }
     pub fn recommendation(self) -> &'static str {
         self.pick("Recommendation", "Empfehlung")
     }

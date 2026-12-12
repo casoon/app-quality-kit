@@ -49,9 +49,16 @@
     "scenario": { "type": "string" },
     "skill": { "type": "string" },
     "check": {
-      "type": "string",
-      "minLength": 1,
-      "description": "ID of the run check this finding belongs to."
+      "description": "ID of the run check this finding belongs to, or a list of IDs when it covers several checks.",
+      "oneOf": [
+        { "type": "string", "minLength": 1 },
+        {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "minItems": 2,
+          "uniqueItems": true
+        }
+      ]
     },
     "step": { "type": "integer", "minimum": 1 },
     "platform": {
@@ -65,6 +72,11 @@
     "expected": { "type": "string", "minLength": 1 },
     "observed": { "type": "string", "minLength": 1 },
     "reproducible": { "type": "boolean" },
+    "steps": {
+      "type": "array",
+      "description": "Steps to reproduce, in order.",
+      "items": { "type": "string", "minLength": 1 }
+    },
     "evidence": {
       "type": "array",
       "items": { "type": "string", "minLength": 1 }
