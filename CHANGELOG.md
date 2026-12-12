@@ -8,6 +8,7 @@ schemas and CLI behaviour.
 
 ### Changed
 
+- **Adapters:** a failed WebdriverIO step notes whether the app window was visible, had focus and rendered frames at that moment, so a window paused in the background can be told apart from an app bug. Details: [Window visibility (macOS)](https://casoon.github.io/app-quality-kit/docs/guides/automated-runs/#window-visibility-macos).
 - **Pages:** the project site uses the current shared theme (0.27.0).
 
 ### Fixed
