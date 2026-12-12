@@ -11,12 +11,12 @@ downloads the `aqk` release archive, verifies its checksum and signed build prov
 `READY`, and the gate output is written to the job summary.
 
 ```yaml
-- uses: casoon/app-quality-kit/integrations/github-actions/release-gate@v0.7.0
+- uses: casoon/app-quality-kit/integrations/github-actions/release-gate@v0.8.0
   with:
     run-id: run-20260115-100000-a1b2c3
 ```
 
-Without `version`, it installs the `aqk` release that matches its own tag, so `@v0.7.0` runs `aqk` v0.7.0.
+Without `version`, it installs the `aqk` release that matches its own tag, so `@v0.8.0` runs `aqk` v0.8.0.
 It supports Linux x64 and macOS runners, not Windows.
 
 The gate needs a recorded run. `aqk init` gitignores `.aqk/runs/`, so a run is not in a fresh
