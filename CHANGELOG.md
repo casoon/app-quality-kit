@@ -6,6 +6,8 @@ schemas and CLI behaviour.
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-15
+
 ### Fixed
 
 - **Adapters:** `rendering_budget` in the Playwright adapter measures up to the end of the last step; long frames of assertions that ran before it (axe-core, `reduced_motion_safe`, `css_compositor_audit`) no longer count against the app. Details: [Motion and rendering](https://casoon.github.io/app-quality-kit/docs/guides/automated-runs/#motion-and-rendering).
