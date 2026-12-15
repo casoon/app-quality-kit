@@ -6,6 +6,10 @@ schemas and CLI behaviour.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Adapters:** `rendering_budget` in the Playwright adapter measures up to the end of the last step; long frames of assertions that ran before it (axe-core, `reduced_motion_safe`, `css_compositor_audit`) no longer count against the app. Details: [Motion and rendering](https://casoon.github.io/app-quality-kit/docs/guides/automated-runs/#motion-and-rendering).
+
 ## [0.8.0] - 2026-12-12
 
 ### Added
@@ -52,7 +56,7 @@ schemas and CLI behaviour.
 ### Added
 
 - **Adapters:** the WebdriverIO adapter replays the verified step cache (`AQK_STEP_CACHE_JSON`) cache first, falls back to the scenario target and records `resolution` per check ([#29](https://github.com/casoon/app-quality-kit/issues/29)). Details: [Scenarios](https://casoon.github.io/app-quality-kit/docs/guides/scenarios/).
-- **Adapters:** `--record` works with the WebdriverIO driver: it writes an `interaction-trace.json` for `aqk video create` and captures the app window with `ffmpeg`; without `ffmpeg` or screen-recording permission the capture is skipped with a warning ([#30](https://github.com/casoon/app-quality-kit/issues/30)). Details: [Automated runs](https://casoon.github.io/app-quality-kit/docs/guides/automated-runs/).
+- **Adapters:** `--record` works with the WebdriverIO driver: it writes an `interaction-trace.json` for `aqk video create` and captures the app window with `ffmpeg`; without `ffmpeg` or screen-recording permission the capture is skipped with a warning ([#30](https://github.com/casoon/app-quality-kit/issues/30)). Details: [Motion and rendering](https://casoon.github.io/app-quality-kit/docs/guides/automated-runs/#motion-and-rendering).
 - **Reports:** `aqk report --trend` writes a trend report over the last runs (pass rate, `not_checked`, open findings, gate verdict, change from the oldest to the newest run), filterable by workflow or scenario ([#31](https://github.com/casoon/app-quality-kit/issues/31)). Details: [Reports and release gate](https://casoon.github.io/app-quality-kit/docs/guides/reports-and-release-gate/#trend-across-runs).
 - **Scenarios:** `visual_baseline` assertions take `ignore` regions (left out of the comparison, e.g. clocks or cursors) and `include_aa` ([#12](https://github.com/casoon/app-quality-kit/issues/12)). Details: [Visual baselines](https://casoon.github.io/app-quality-kit/docs/guides/automated-runs/#visual-baselines).
 - **Skills:** all 20 skills have eval cases now (seven were missing), and a core test checks this for every bundled skill ([#32](https://github.com/casoon/app-quality-kit/issues/32)). Details: [Agent skills](https://casoon.github.io/app-quality-kit/docs/guides/agent-skills/#evals).
@@ -118,7 +122,7 @@ schemas and CLI behaviour.
 ### Changed
 
 - **CI:** the release-gate action installs the `aqk` release matching its own tag when `version` is empty (`@v0.3.0` runs `aqk` v0.3.0) instead of the latest release.
-- **Playwright:** `restart_app` restarts a web app (page unloaded, storage kept) instead of stopping the run, and `persisted_after_restart` is evaluated after it. Details: [Automated runs](https://casoon.github.io/app-quality-kit/docs/guides/automated-runs/).
+- **Playwright:** `restart_app` restarts a web app (page unloaded, storage kept) instead of stopping the run, and `persisted_after_restart` is evaluated after it. Details: [Motion and rendering](https://casoon.github.io/app-quality-kit/docs/guides/automated-runs/#motion-and-rendering).
 - **Safety:** masking leaves addresses at reserved example domains (`example.com`, `*.test` …) and placeholders such as `<token>` or `${API_KEY}` readable.
 
 ## [0.3.0] - 2026-12-03

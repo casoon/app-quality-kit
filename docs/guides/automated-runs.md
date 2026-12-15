@@ -103,6 +103,9 @@ templates are listed under [bundled scenarios](../scenarios/#bundled-scenarios).
 
 **Assertions.** Budgets are flat fields of the assertion. An omitted budget uses its default;
 "opt-in" budgets are only checked when set. `checks` maps the assertion to checklist items.
+`rendering_budget` measures the steps only: from the start of the current document up to the end of the
+last step, whatever its position among the assertions. Other assertions run code of their own in the page
+(axe-core, the motion audits) or reload it, and those frames are not the app's.
 
 | Assertion | Budget fields (default) |
 | --- | --- |

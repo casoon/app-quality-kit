@@ -1,0 +1,14 @@
+{
+  "id": "fixture-motion-assert-order",
+  "title": "Assertion code is not the app's",
+  "objective": "A clean page stays within the rendering budget even when axe-core runs in it first: rendering is measured up to the last step.",
+  "steps": [
+    { "action": "navigate", "value": "motion.html?mode=clean" },
+    { "action": "emulate", "value": { "reduced_motion": "reduce", "cpu_throttle": 20 } },
+    { "action": "scroll_sweep", "value": { "step_px": 600, "pause_ms": 50 } }
+  ],
+  "assertions": [
+    { "id": "axe", "type": "a11y_no_violations" },
+    { "id": "rendering", "type": "rendering_budget", "max_loaf_ms": 200, "max_loaf_count": 3, "max_cls": 0.1 }
+  ]
+}

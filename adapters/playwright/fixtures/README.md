@@ -9,7 +9,8 @@ Static pages for Playwright runs and for the skill evals (`skills/aqk-*/evals/`)
   `?mode=clean`: a passive, cheap handler. Used by `rendering_budget`.
 - `idle.html` + `idle.js` – `?mode=loop`: perpetual `requestAnimationFrame` loop (about 2 ms of script per
   frame) and an infinite CSS animation; no mode: nothing runs. Used by `idle_budget`.
-- `scenario-motion-jank.json`, `scenario-motion-clean.json`, `scenario-idle-loop.json`,
+- `scenario-motion-jank.json`, `scenario-motion-clean.json`, `scenario-motion-assert-order.json` (axe-core runs
+  before `rendering_budget` under 20× throttling), `scenario-idle-loop.json`,
   `scenario-idle-clean.json`, `scenario-emulate.json` – the matching scenarios (`emulate`, `scroll_sweep`,
   `idle_wait`, `rendering_budget`, `idle_budget`). Long-animation-frame script attribution (`sourceURL`,
   `invoker`) is only reported for http(s) pages, so the live tests serve the fixtures from a loopback port.

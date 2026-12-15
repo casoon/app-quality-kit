@@ -473,6 +473,25 @@ fn live_rendering_budget_passes_on_clean_page() {
 }
 
 #[test]
+fn live_rendering_budget_ignores_frames_of_earlier_assertions() {
+    // axe-core runs first, under heavy CPU throttling: its long frames are the adapter's, not the page's.
+    let (tmp, run) = run_fixture_at("scenario-motion-assert-order.json", &serve_fixtures());
+    if !runnable(&run) {
+        return;
+    }
+    assert_eq!(outcome(&run, "assert-rendering"), CheckOutcome::Passed);
+    let report = evidence_json(&tmp, &run, "assert-rendering");
+    assert_eq!(budget(&report, "max_loaf_ms")["status"], "passed");
+    assert_eq!(report["emulation"]["cpu_throttle"]["applied"], true);
+    // axe-core is injected without a source URL; none of its frames may be in the measurement.
+    for frame in report["worst_frames"].as_array().unwrap() {
+        for script in frame["scripts"].as_array().unwrap() {
+            assert_ne!(script["source_url"], "", "{frame}");
+        }
+    }
+}
+
+#[test]
 fn live_rendering_budget_on_file_url_fails_but_says_attribution_is_unavailable() {
     let fixtures = repo_root().join("adapters/playwright/fixtures");
     let url = format!("file://{}", fixtures.join("index.html").display());
