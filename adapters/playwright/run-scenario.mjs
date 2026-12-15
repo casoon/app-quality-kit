@@ -429,20 +429,31 @@ async function sweepEvidence(cond, kind, result) {
   return { outcome: result.outcome, note: result.note, evidence: [writeEvidence(name, JSON.stringify(result.report, null, 2))] };
 }
 
+/** Collector, CDP metrics and URL as they are now: the inputs of a `rendering_budget` check. */
+async function snapshotRendering() {
+  return { c: await readCollector(), cdpEnd: await sampleCdp(), cdpStart: cdpBaseline, url: page.url(), cdpSupport: await cdpSupport() };
+}
+
+/**
+ * Rendering as it was when the last step finished. Taken before the first assertion runs: assertions run code of
+ * their own in the page (axe-core, the motion audits) and may reload it, and those frames are not the app's.
+ */
+let renderingAtStepsEnd = null;
+
 async function evalRenderingBudget(cond) {
-  const c = await readCollector();
+  const r = renderingAtStepsEnd ?? (await snapshotRendering());
+  const c = r.c;
   if (!c) return { outcome: "not_checked", note: "The page collector is not installed in this document, so rendering was not measured." };
-  const cdpEnd = await sampleCdp();
   return sweepEvidence(
     cond,
     "rendering_budget",
     evaluateRendering({
-      url: page.url(),
+      url: r.url,
       budgets: cond,
-      support: { long_animation_frame: c.loafSupported, layout_shift: c.shiftSupported, ...(await cdpSupport()) },
+      support: { long_animation_frame: c.loafSupported, layout_shift: c.shiftSupported, ...r.cdpSupport },
       loaf: c.loaf,
       shifts: c.shifts,
-      cdp: { start: hasAllMetrics(cdpBaseline) ? cdpBaseline : null, end: cdpEnd },
+      cdp: { start: hasAllMetrics(r.cdpStart) ? r.cdpStart : null, end: r.cdpEnd },
       emulation,
     }),
   );
@@ -911,6 +922,10 @@ for (let i = 0; i < steps.length; i++) {
       bbox,
     });
   }
+}
+
+if (!aborted && !notPerformed && assertions.some((a) => a && typeof a === "object" && a.type === "rendering_budget")) {
+  renderingAtStepsEnd = await snapshotRendering();
 }
 
 for (let i = 0; i < assertions.length; i++) {
