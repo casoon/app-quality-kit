@@ -6,6 +6,11 @@ schemas and CLI behaviour.
 
 ## [Unreleased]
 
+### Changed
+
+- **Pages:** the project site uses the current shared theme (0.30.2).
+
+
 ## [0.8.1] - 2026-12-15
 
 ### Fixed
