@@ -31,9 +31,11 @@ AQK is built for workflows where AI helps with volume and automation, while test
 - **20 `aqk-*` skills** for Codex, Claude Code, Cursor, Gemini CLI and other agents. Each skill defines its procedure
   once (`PROCEDURE.md`) and its manual checklist once (`CHECKLIST.md`), so humans and agents check
   against the same standard.
-- **`aqk` CLI** for guided manual reviews, scenario runs, reports and trend reports across runs,
-  a release gate and approval-gated GitHub Issue export. Every run is stored as schema-validated JSON in
-  `.aqk/runs/`.
+- **`aqk` CLI** for guided manual reviews, scenario runs, reports (`report.md`, `report.html` with
+  visual evidence gallery, `report.json`, `report.sarif`, `pr-comment.md`), trend reports with
+  flaky-check detection, a release gate, focused finding retests (`aqk run finding retest`),
+  eval summaries (`aqk eval summary`) and approval-gated GitHub Issue export. Every run is stored
+  as schema-validated JSON in `.aqk/runs/`.
 - **Workflows, scenarios, checklists and templates** you can use without any AI at all.
 - **Tutorial bundles** (captions, trace, documentation, YouTube metadata) generated only from
   scenario runs in which every step was verified.
@@ -65,8 +67,9 @@ cargo install --path crates/aqk-cli
 ```
 
 The Playwright and WebdriverIO adapter scripts are embedded too; only their npm dependencies are
-installed once (`aqk doctor` names the directory). Setting `AQK_HOME` to a checkout makes `aqk` use
-that kit instead of the embedded one (for working on skills).
+installed once (`aqk doctor --fix` installs them for configured adapters, and `aqk doctor` names the
+directory). Setting `AQK_HOME` to a checkout makes `aqk` use that kit instead of the embedded one
+(for working on skills).
 
 ### Verify the download
 
@@ -91,7 +94,8 @@ aqk doctor                        # tools, safety guards, project config
 aqk install --agent claude        # or: codex, cursor, gemini, agents; add --global for all projects
 aqk review usability --manual     # guided checklist, saved as a run
 aqk scenario run create-record --guided
-aqk report latest                 # report.md, report.html, report.json
+aqk report latest                 # report.md, report.html, report.json, report.sarif
+aqk report latest --format pr-comment  # compact Markdown summary for PR comments
 aqk release check                 # exit code 1 unless the release gate is READY
 ```
 

@@ -93,7 +93,7 @@ const alternates = [
       {
         label: 'Reports',
         title: 'Reports and release gate',
-        body: 'report.md, report.html and report.json per run. --compare lists the findings that are new or closed since the previous run, --trend shows pass rate and open findings over the last runs.',
+        body: 'report.md, report.html (with visual evidence gallery), report.json, report.sarif and pr-comment.md per run. --compare lists changes since the previous run, --trend tracks pass rate, open findings and flaky checks.',
         href: url('docs/guides/reports-and-release-gate/'),
         tone: 'brand',
       },
@@ -167,7 +167,7 @@ const alternates = [
     stages={[
       { label: 'Set up', artifact: '.aqk/project.yaml', title: 'aqk init', body: 'Reads package manager, framework and start command from the repo and writes them to `project.yaml`. `aqk doctor` then lists missing tools as `NOT CHECKED` and fails on a Tauri MCP bridge in production dependencies.' },
       { label: 'Review', artifact: 'run.json', title: 'aqk review', body: 'Walks through a skill checklist item by item: OK, Fail, N/A or Not Checked. A failure asks for severity, observed behaviour and evidence. An agent with the `aqk-*` skill writes the same `run.json`.' },
-      { label: 'Report', artifact: 'report.html', title: 'aqk report', body: 'Markdown, HTML and JSON next to the run. The pass rate is passed / (passed + failed); unchecked items are listed by reason and not counted.' },
+      { label: 'Report', artifact: 'report.html', title: 'aqk report', body: 'Markdown, HTML (with visual evidence gallery), JSON, SARIF and PR-comment Markdown next to the run. The pass rate is passed / (passed + failed); unchecked items are listed by reason and not counted.' },
       { label: 'Gate', artifact: 'exit 0 / 1', title: 'aqk release check', body: 'Prints `READY`, `BLOCKED` or `INCOMPLETE`. Exits 1 while a critical or major finding is not retested or nothing passed, so a release script or CI step stops there.' },
     ]}
   />
@@ -231,7 +231,7 @@ const alternates = [
     title="What AQK does not do yet"
     items={[
       'Automated scenario runs for desktop apps cover Tauri v2 only (WebdriverIO with the embedded WebDriver in a debug build). Other desktop apps get the manual checklists, guided scenarios and agent-driven reviews.',
-      'The adapters’ npm dependencies are not bundled: install them once in the directory aqk doctor names, until then automated checks stay not_checked.',
+      'The adapters’ npm dependencies are not bundled: run `aqk doctor --fix` (or `npm install` in the directory `aqk doctor` names) once; until then automated checks stay not_checked.',
       'aqk does not call a model. aqk review --agent prints the skill, procedure and schemas for your agent, and the agent writes the run.',
     ]}
   />
