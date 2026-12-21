@@ -502,6 +502,8 @@ pub(crate) enum ReportFormat {
     Md,
     Html,
     Json,
+    Sarif,
+    PrComment,
     All,
 }
 

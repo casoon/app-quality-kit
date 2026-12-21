@@ -6,10 +6,22 @@ schemas and CLI behaviour.
 
 ## [Unreleased]
 
+### Added
+
+- **Reports:** `--format sarif` writes a SARIF 2.1.0 report (`report.sarif`, also included in `--format all`) for GitHub Code Scanning and IDEs; `retested_pass` findings are skipped and active `accepted_risk` findings are emitted as `note`.
+- **Reports:** `--format pr-comment` writes a compact Markdown summary (`pr-comment.md`) with gate status, executed-only pass rate, delta against the previous run, active findings, `not_checked` reasons and warnings.
+- **Reports:** `report.html` renders a visual evidence gallery for checks that carry visual screenshot images.
+- **Trends:** `aqk report --trend` detects and lists flaky checks that flipped between `passed` and `failed` within the trend window.
+
 ### Changed
 
+- **Core/Report:** split `crates/aqk-report/src/lib.rs` into focused modules (`gate`, `summary`, `render_md`, `render_html`, `render_json`, `render_pr_comment`, `sarif`, `trend`, `github`) with the same public API.
 - **Pages:** the project site uses the current shared theme (0.30.4).
 
+### Fixed
+
+- **CI:** run `adapters/playwright/motion-audit.test.mjs` and `adapters/playwright/motion-metrics.test.mjs` in the `site` CI job.
+- **Core:** map `aqk-motion-rendering-audit` to category `performance` in `skill_category()` instead of falling through to `functional`.
 
 ## [0.8.1] - 2026-12-15
 

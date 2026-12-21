@@ -29,7 +29,7 @@ pub fn skill_category(skill_name: &str) -> &'static str {
         "data_integrity"
     } else if skill_name.contains("error-handling") {
         "error_handling"
-    } else if skill_name.contains("performance") {
+    } else if skill_name.contains("performance") || skill_name.contains("motion-rendering") {
         "performance"
     } else if skill_name.contains("cross-platform") {
         "cross_platform"
@@ -545,4 +545,32 @@ pub fn import_automated(
         }
     }
     Ok(imported)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::skill_category;
+
+    #[test]
+    fn skill_category_maps_motion_rendering_to_performance() {
+        assert_eq!(skill_category("aqk-motion-rendering-audit"), "performance");
+        assert_eq!(skill_category("aqk-performance-review"), "performance");
+        assert_eq!(skill_category("aqk-usability-review"), "usability");
+        assert_eq!(skill_category("aqk-visual-ui-audit"), "visual");
+        assert_eq!(skill_category("aqk-accessibility-audit"), "accessibility");
+        assert_eq!(skill_category("aqk-keyboard-navigation"), "keyboard");
+        assert_eq!(
+            skill_category("aqk-data-integrity-testing"),
+            "data_integrity"
+        );
+        assert_eq!(
+            skill_category("aqk-error-handling-review"),
+            "error_handling"
+        );
+        assert_eq!(
+            skill_category("aqk-cross-platform-testing"),
+            "cross_platform"
+        );
+        assert_eq!(skill_category("aqk-exploratory-testing"), "functional");
+    }
 }

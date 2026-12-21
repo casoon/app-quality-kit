@@ -7,10 +7,12 @@ order: 4
 ## Reports
 
 ```sh
-aqk report latest                 # report.md, report.html, report.json
-aqk report <run-id>               # the same for a specific run
-aqk report latest --format html   # md | html | json | all
-aqk report latest --compare       # also compare with the previous run
+aqk report latest                      # report.md, report.html, report.json, report.sarif
+aqk report <run-id>                    # the same for a specific run
+aqk report latest --format html        # md | html | json | sarif | pr-comment | all
+aqk report latest --compare            # also compare with the previous run
+aqk report latest --format sarif       # SARIF 2.1.0 for GitHub Code Scanning / IDEs
+aqk report latest --format pr-comment  # compact Markdown summary for pull request comments
 ```
 
 Reports are written next to the latest run in `.aqk/runs/<run-id>/`. They show passed, failed,
@@ -45,7 +47,8 @@ the report lists them oldest first. It contains:
 - the number of **run warnings** and of **motion/rendering checks** per run (checks whose ID,
   category or title names motion, rendering, LoAF, CLS, animation, compositor or jank), and how
   many of them failed. These counts are informational: they never change the pass rate, which
-  stays `passed / (passed + failed)` and ignores `not_checked` and `na`.
+  stays `passed / (passed + failed)` and ignores `not_checked` and `na`;
+- **flaky checks**: check IDs that flipped between `passed` and `failed` within the window.
 
 With no matching run the command prints a message and writes nothing; with one run it writes the
 timeline and says that a trend needs at least two runs. The report language follows

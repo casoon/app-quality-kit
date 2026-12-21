@@ -5,7 +5,8 @@ use aqk_core::project::{list_runs, load_project};
 use aqk_core::runs::release_gate_for;
 use aqk_report::{
     Lang, build_trend, compare_runs, render_html_lang, render_json_lang, render_markdown_lang,
-    render_trend_html, render_trend_json, render_trend_markdown,
+    render_pr_comment, render_sarif_with_gate, render_trend_html, render_trend_json,
+    render_trend_markdown,
 };
 use std::fs;
 use std::path::Path;
@@ -58,15 +59,34 @@ pub(crate) fn cmd_report(
             fs::write(&p, &js)?;
             println!("{js}\nSaved: {}", p.display());
         }
+        ReportFormat::Sarif => {
+            let sarif = render_sarif_with_gate(latest, &gate, false)?;
+            let p = run_dir.join("report.sarif");
+            fs::write(&p, &sarif)?;
+            println!("{sarif}\nSaved: {}", p.display());
+        }
+        ReportFormat::PrComment => {
+            let cmp = if runs.len() > index + 1 {
+                Some(compare_runs(&runs[index + 1].1, latest))
+            } else {
+                None
+            };
+            let md = render_pr_comment(latest, &gate, false, cmp.as_ref(), lang);
+            let p = run_dir.join("pr-comment.md");
+            fs::write(&p, &md)?;
+            println!("{md}\nSaved: {}", p.display());
+        }
         ReportFormat::All => {
             let md = render_markdown_lang(latest, &gate, false, lang);
             let html = render_html_lang(latest, &gate, false, lang);
             let js = render_json_lang(latest, &gate, false, lang)?;
+            let sarif = render_sarif_with_gate(latest, &gate, false)?;
             fs::write(run_dir.join("report.md"), &md)?;
             fs::write(run_dir.join("report.html"), &html)?;
             fs::write(run_dir.join("report.json"), &js)?;
+            fs::write(run_dir.join("report.sarif"), &sarif)?;
             println!(
-                "Generated report.md, report.html, and report.json in {}",
+                "Generated report.md, report.html, report.json, and report.sarif in {}",
                 run_dir.display()
             );
         }
@@ -150,6 +170,12 @@ pub(crate) fn cmd_trend(
             let p = dir.join("trend.json");
             fs::write(&p, &js)?;
             println!("{js}\nSaved: {}", p.display());
+        }
+        ReportFormat::Sarif => {
+            bail!("SARIF format is only supported for single-run reports, not --trend.");
+        }
+        ReportFormat::PrComment => {
+            bail!("pr-comment format is only supported for single-run reports, not --trend.");
         }
         ReportFormat::All => {
             fs::write(dir.join("trend.md"), &md)?;

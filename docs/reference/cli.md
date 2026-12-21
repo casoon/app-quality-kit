@@ -34,8 +34,8 @@ order: 1
 | `aqk baseline accept <run-id> [--assertion ID]` | copy the run's `visual_baseline` screenshots over the baselines in `.aqk/baselines/` and print what was replaced; see [Automated runs](../../guides/automated-runs/#visual-baselines) |
 | `aqk run retest <run-id>` | create a `regression` run with the failed checks and open findings of a run, referencing it as `retest_of` |
 | `aqk video create <scenario> [--recording FILE]` | build the tutorial bundle from the latest passing run |
-| `aqk report [<run-id>] [--format md\|html\|json\|all] [--compare]` | write reports for a run (default: the latest) |
-| `aqk report latest [--format md\|html\|json\|all] [--compare]` | same, always for the latest run |
+| `aqk report [<run-id>] [--format md\|html\|json\|sarif\|pr-comment\|all] [--compare]` | write reports for a run (default: the latest) |
+| `aqk report latest [--format md\|html\|json\|sarif\|pr-comment\|all] [--compare]` | same, always for the latest run |
 | `aqk report --trend [--last N] [--workflow ID] [--scenario ID] [--format md\|html\|json\|all]` | trend report over the last N (default 10) matching runs in chronological order, written to `.aqk/trend/`; see [Reports and release gate](../../guides/reports-and-release-gate/) |
 | `aqk release check [--run RUN-ID] [--require-all-checked]` | evaluate the release gate of the given run (default: the most recently started run), using the blocking rule of the run's workflow; exit 1 unless `READY` |
 | `aqk issues export --repo OWNER/NAME --approve` | create GitHub Issues for confirmed findings |

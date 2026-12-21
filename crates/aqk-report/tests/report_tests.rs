@@ -812,3 +812,156 @@ fn one_finding_can_cover_several_failed_checks() {
         ReleaseStatus::Ready
     );
 }
+
+#[test]
+fn sarif_maps_severities_skips_retested_and_marks_accepted_risk() {
+    use aqk_core::models::RiskAcceptance;
+
+    let mut crit = finding_for(Some("c1"), Severity::Critical, FindingStatus::Open);
+    crit.id = "AQK-0001".into();
+    crit.category = "accessibility".into();
+    crit.evidence = vec!["evidence/a11y.json".into()];
+
+    let mut minor = finding_for(Some("c2"), Severity::Minor, FindingStatus::Confirmed);
+    minor.id = "AQK-0002".into();
+    minor.category = "visual".into();
+
+    let mut retested = finding_for(Some("c3"), Severity::Major, FindingStatus::RetestedPass);
+    retested.id = "AQK-0003".into();
+
+    let mut accepted = finding_for(Some("c4"), Severity::Major, FindingStatus::AcceptedRisk);
+    accepted.id = "AQK-0004".into();
+    accepted.category = "performance".into();
+    accepted.acceptance = Some(RiskAcceptance {
+        reason: "Deferred".into(),
+        accepted_by: "qa".into(),
+        expires: Utc::now().date_naive() + chrono::Duration::days(7),
+    });
+
+    let run = sample_run(
+        "run-sarif",
+        vec![check("c1", CheckOutcome::Passed)],
+        vec![crit, minor, retested, accepted],
+    );
+    let raw = aqk_report::render_sarif(&run, false).unwrap();
+    let v: serde_json::Value = serde_json::from_str(&raw).unwrap();
+
+    assert_eq!(v["version"], "2.1.0");
+    let results = v["runs"][0]["results"].as_array().unwrap();
+    assert_eq!(results.len(), 3);
+
+    assert_eq!(results[0]["ruleId"], "aqk/accessibility");
+    assert_eq!(results[0]["level"], "error");
+    assert_eq!(
+        results[0]["locations"][0]["physicalLocation"]["artifactLocation"]["uri"],
+        "evidence/a11y.json"
+    );
+    assert_eq!(
+        results[0]["partialFingerprints"]["aqkFindingId/v1"],
+        "AQK-0001"
+    );
+
+    assert_eq!(results[1]["ruleId"], "aqk/visual");
+    assert_eq!(results[1]["level"], "warning");
+    assert_eq!(
+        results[1]["locations"][0]["physicalLocation"]["artifactLocation"]["uri"],
+        ".aqk/runs/run-sarif/run.json"
+    );
+
+    assert_eq!(results[2]["ruleId"], "aqk/performance");
+    assert_eq!(results[2]["level"], "note");
+    assert_eq!(results[2]["properties"]["acceptedRisk"], true);
+
+    let rules = v["runs"][0]["tool"]["driver"]["rules"].as_array().unwrap();
+    assert_eq!(rules.len(), 3);
+}
+
+#[test]
+fn pr_comment_includes_gate_delta_and_active_findings() {
+    let prev = sample_run(
+        "run-prev",
+        vec![
+            check("c1", CheckOutcome::Passed),
+            check("c2", CheckOutcome::Failed),
+        ],
+        vec![],
+    );
+    let mut active = finding_for(Some("c2"), Severity::Major, FindingStatus::Open);
+    active.id = "AQK-0010".into();
+    active.title = "Broken save".into();
+    let mut done = finding_for(Some("c1"), Severity::Minor, FindingStatus::RetestedPass);
+    done.id = "AQK-0011".into();
+    done.title = "Already fixed".into();
+
+    let mut curr = sample_run(
+        "run-curr",
+        vec![
+            check("c1", CheckOutcome::Passed),
+            check("c2", CheckOutcome::Passed),
+            check("c3", CheckOutcome::NotChecked),
+        ],
+        vec![active, done],
+    );
+    curr.warnings = vec!["Window minimized".into()];
+
+    let cmp = compare_runs(&prev, &curr);
+    let md = aqk_report::render_pr_comment(
+        &curr,
+        &WorkflowReleaseGate::default(),
+        false,
+        Some(&cmp),
+        Lang::En,
+    );
+
+    assert!(md.contains("### AQK BLOCKED — `run-curr`"));
+    assert!(md.contains("100.0% (+50.0%)"));
+    assert!(md.contains("AQK-0010"));
+    assert!(md.contains("Broken save"));
+    assert!(!md.contains("AQK-0011"));
+    assert!(md.contains("#### Not Checked"));
+    assert!(md.contains("#### Warnings"));
+    assert!(md.contains("Window minimized"));
+}
+
+#[test]
+fn html_report_renders_visual_evidence_gallery() {
+    let mut visual = check("vis-01", CheckOutcome::Failed);
+    visual.title = "Header layout".into();
+    visual.evidence = vec![
+        "evidence/visual-header.png".into(),
+        "evidence/visual-header-diff.png".into(),
+    ];
+    let run = sample_run("run-vis", vec![visual], vec![]);
+    let html = render_html(&run, false);
+    assert!(html.contains("<h2>Visual Evidence</h2>"));
+    assert!(html.contains("src=\"evidence/visual-header.png\""));
+    assert!(html.contains("src=\"evidence/visual-header-diff.png\""));
+}
+
+#[test]
+fn trend_detects_flaky_checks() {
+    let r1 = trend_run(
+        "r1",
+        0,
+        vec![
+            check("stable-ok", CheckOutcome::Passed),
+            check("flip", CheckOutcome::Passed),
+        ],
+        vec![],
+    );
+    let r2 = trend_run(
+        "r2",
+        1,
+        vec![
+            check("stable-ok", CheckOutcome::Passed),
+            check("flip", CheckOutcome::Failed),
+        ],
+        vec![],
+    );
+    let trend = build_trend(&[r1, r2], Lang::En);
+    assert_eq!(trend.flaky_checks, vec!["flip"]);
+    assert!(render_trend_markdown(&trend, Lang::En).contains("## Flaky Checks"));
+    assert!(render_trend_html(&trend, Lang::En).contains("<h2>Flaky Checks</h2>"));
+    let json = render_trend_json(&trend, Lang::En).unwrap();
+    assert!(json.contains("\"flaky_checks\""));
+}
