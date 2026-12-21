@@ -47,6 +47,123 @@ impl DoctorReport {
     }
 }
 
+/// Outcome of attempting to install missing dependencies for a single adapter.
+#[derive(Debug, Clone)]
+pub struct AdapterFixResult {
+    pub adapter: String,
+    pub path: Option<String>,
+    pub fixed: bool,
+    pub detail: String,
+}
+
+/// Installs npm dependencies for any configured Node adapter whose required package
+/// is not yet installed. Skips safely when `npm` is unavailable or when an adapter
+/// directory cannot be resolved; never reports `fixed: true` unless `npm install` exits 0.
+pub fn fix_missing_adapters(kit_root: Option<&Path>, project_root: &Path) -> Vec<AdapterFixResult> {
+    let mut results = Vec::new();
+    let npm_available = Command::new("npm")
+        .arg("--version")
+        .output()
+        .is_ok_and(|o| o.status.success());
+    if !npm_available {
+        results.push(AdapterFixResult {
+            adapter: "npm".to_string(),
+            path: None,
+            fixed: false,
+            detail: "npm is not available on PATH; cannot install adapter dependencies."
+                .to_string(),
+        });
+        return results;
+    }
+
+    let project = crate::project::load_project(project_root).ok();
+    let mut targets: Vec<(&str, &[&str])> = Vec::new();
+    if let Some(proj) = &project {
+        let configured: Vec<&str> = [
+            &proj.drivers.primary,
+            &proj.drivers.regression,
+            &proj.drivers.frontend,
+        ]
+        .into_iter()
+        .flatten()
+        .map(String::as_str)
+        .collect();
+        if configured.contains(&"playwright") {
+            targets.push(("playwright", &["@playwright", "test"]));
+        }
+        if configured.contains(&"webdriverio") {
+            targets.push(("webdriverio", &["@wdio", "cli"]));
+        }
+        if proj.video.renderer == "hyperframes" {
+            targets.push(("hyperframes", &["hyperframes"]));
+        }
+    } else {
+        targets.push(("playwright", &["@playwright", "test"]));
+    }
+
+    for (adapter, pkg) in targets {
+        let (adapter_dir, _) = match crate::kit::resolve_adapter_dir(kit_root, adapter) {
+            Ok(found) => found,
+            Err(err) => {
+                results.push(AdapterFixResult {
+                    adapter: adapter.to_string(),
+                    path: None,
+                    fixed: false,
+                    detail: format!("could not resolve adapter directory: {err:#}"),
+                });
+                continue;
+            }
+        };
+        let pkg_json = pkg
+            .iter()
+            .fold(adapter_dir.join("node_modules"), |p, part| p.join(part))
+            .join("package.json");
+        if pkg_json.is_file() {
+            results.push(AdapterFixResult {
+                adapter: adapter.to_string(),
+                path: Some(adapter_dir.display().to_string()),
+                fixed: false,
+                detail: "already installed.".to_string(),
+            });
+            continue;
+        }
+        if !adapter_dir.join("package.json").is_file() {
+            results.push(AdapterFixResult {
+                adapter: adapter.to_string(),
+                path: Some(adapter_dir.display().to_string()),
+                fixed: false,
+                detail: "no package.json found; skipped.".to_string(),
+            });
+            continue;
+        }
+        let status = Command::new("npm")
+            .args(["install", "--no-audit", "--no-fund"])
+            .current_dir(&adapter_dir)
+            .status();
+        match status {
+            Ok(s) if s.success() => results.push(AdapterFixResult {
+                adapter: adapter.to_string(),
+                path: Some(adapter_dir.display().to_string()),
+                fixed: true,
+                detail: "installed dependencies via npm install.".to_string(),
+            }),
+            Ok(s) => results.push(AdapterFixResult {
+                adapter: adapter.to_string(),
+                path: Some(adapter_dir.display().to_string()),
+                fixed: false,
+                detail: format!("npm install exited with {s}."),
+            }),
+            Err(err) => results.push(AdapterFixResult {
+                adapter: adapter.to_string(),
+                path: Some(adapter_dir.display().to_string()),
+                fixed: false,
+                detail: format!("failed to run npm install: {err}."),
+            }),
+        }
+    }
+    results
+}
+
 pub fn run_doctor(project_root: &Path) -> DoctorReport {
     let mut items = Vec::new();
 

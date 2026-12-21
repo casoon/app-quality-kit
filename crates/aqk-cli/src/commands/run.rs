@@ -202,6 +202,36 @@ pub(crate) fn cmd_run(cwd: &Path, action: RunAction) -> Result<()> {
             );
             Ok(())
         }
+        RunAction::Finding {
+            action: RunFindingAction::Retest { run_id, finding_id },
+        } => {
+            let (_, source) = load_run(cwd, &run_id)?;
+            let mut run = aqk_core::runs::build_finding_retest_run(&source, &finding_id)?;
+            run.git_commit = git_commit_short(cwd);
+            let saved = save_run(cwd, &run)?;
+            println!(
+                "Created finding retest run {} for {} (from {}): {} check(s) reset to not_checked.",
+                run.run_id,
+                finding_id,
+                source.run_id,
+                run.checks.len()
+            );
+            println!("  saved to {}", relative(&saved, cwd).display());
+            if let Some(sc) = &run.scenario {
+                println!("  next: aqk scenario run {sc} --automated");
+            }
+            for c in &run.checks {
+                println!(
+                    "  next: aqk run check {} {} passed --evidence <path>",
+                    run.run_id, c.id
+                );
+            }
+            println!(
+                "  then: aqk run finding status {} {} retested_pass --evidence <path>",
+                run.run_id, finding_id
+            );
+            Ok(())
+        }
         RunAction::Import { run_id, from } => {
             let (_, mut run) = load_run(cwd, &run_id)?;
             let (_, source) = load_run(cwd, &from)?;

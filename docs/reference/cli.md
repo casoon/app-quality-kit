@@ -10,7 +10,7 @@ order: 1
 | Command | Purpose |
 | --- | --- |
 | `aqk init [--name N] [--framework F] [--start CMD]` | create `.aqk/` with `project.yaml` and a sample scenario (defaults: directory name; without flags the package manager comes from the lockfile, the framework is `tauri` if `src-tauri/` or a Tauri package exists, else `web`, and the start command is `<pm> run <script>` for the first `package.json` script among `dev:mock`, `tauri` (Tauri only, as `tauri dev`) and `dev`; the sources are printed) |
-| `aqk doctor` | check tools, project config, `application.url`, the configured drivers and the Tauri MCP guard; fails on errors |
+| `aqk doctor [--fix]` | check tools, project config, `application.url`, the configured drivers and the Tauri MCP guard; `--fix` installs missing npm dependencies for configured Node adapters; fails on errors |
 | `aqk knowledge [<url-or-window-label>]` | print the domain hints of all matching `knowledge` entries (secrets masked); without an argument list the entries and flag missing files; see [Project config](../project-config/#domain-hints-knowledge) |
 | `aqk install --agent codex\|claude\|cursor\|gemini\|agents [--global]` | copy the `aqk-*` skills into the project or home directory |
 | `aqk skills list` | list skills with their descriptions |
@@ -26,11 +26,13 @@ order: 1
 | `aqk run finding add <run-id> --severity S --title T --expected E --observed O [--skill SKILL] [--check CHECK-ID]... [--steps STEP]... [--reproducible true\|false] [--evidence PATH] [--recommendation T]` | add an open finding with the next free `AQK-NNNN` id |
 | `aqk run finding status <run-id> <finding-id> open\|confirmed\|retested_pass\|wont_fix\|duplicate [--evidence PATH]` | set a finding's status, e.g. `retested_pass` after a successful retest |
 | `aqk run finding accept-risk <run-id> <finding-id> --reason T --by NAME --until YYYY-MM-DD` | mark a finding `accepted_risk`; the release gate lets it pass until the date; see [Reports and release gate](../../guides/reports-and-release-gate/) |
+| `aqk run finding retest <run-id> <finding-id>` | create a focused `regression` run for a single finding with its linked checks reset to `not_checked` and print the next re-verification commands |
 | `aqk run validate <run-id>` | validate `run.json` against `run.schema.json` |
 | `aqk run import <run-id> --from <automated-run-id>` | set checks of a run from an automated scenario run, for every assertion that names them in `checks:`; see [Automated runs](../../guides/automated-runs/#results-in-a-workflow-run) |
 | `aqk axe serve --run <run-id> [--check ID] [--port N]` | serve the bundled axe-core to a page the agent drives and record posted results in the check (default `a11y-05`); see [Recording runs](../../guides/recording-runs/#axe-in-an-agent-session) |
 | `aqk eval list` | list the eval cases of all skills (kit checkout only) |
 | `aqk eval grade <skill>/<case> <run.json>` | grade the run an agent produced for an eval case; exit 1 if a grader fails; see [Agent skills](../../guides/agent-skills/#evals) |
+| `aqk eval summary [--dir PATH] [--format md\|json]` | grade all matching eval run JSON files in a directory (default `.aqk/eval-results`) and print a benchmark summary table; missing cases stay `not_checked` |
 | `aqk baseline accept <run-id> [--assertion ID]` | copy the run's `visual_baseline` screenshots over the baselines in `.aqk/baselines/` and print what was replaced; see [Automated runs](../../guides/automated-runs/#visual-baselines) |
 | `aqk run retest <run-id>` | create a `regression` run with the failed checks and open findings of a run, referencing it as `retest_of` |
 | `aqk video create <scenario> [--recording FILE]` | build the tutorial bundle from the latest passing run |

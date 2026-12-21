@@ -8,6 +8,9 @@ schemas and CLI behaviour.
 
 ### Added
 
+- **CLI:** `aqk doctor --fix` installs missing npm dependencies for configured Node adapters (`playwright`, `webdriverio`, `hyperframes`) before running the diagnostics.
+- **CLI:** `aqk run finding retest <run-id> <finding-id>` creates a focused regression run with the finding's linked checks reset to `not_checked` and prints the follow-up verification commands.
+- **CLI:** `aqk eval summary [--dir PATH] [--format md|json]` grades a directory of eval run JSON files (default `.aqk/eval-results`) into a benchmark summary table; missing cases stay `not_checked`.
 - **Reports:** `--format sarif` writes a SARIF 2.1.0 report (`report.sarif`, also included in `--format all`) for GitHub Code Scanning and IDEs; `retested_pass` findings are skipped and active `accepted_risk` findings are emitted as `note`.
 - **Reports:** `--format pr-comment` writes a compact Markdown summary (`pr-comment.md`) with gate status, executed-only pass rate, delta against the previous run, active findings, `not_checked` reasons and warnings.
 - **Reports:** `report.html` renders a visual evidence gallery for checks that carry visual screenshot images.
@@ -15,6 +18,7 @@ schemas and CLI behaviour.
 
 ### Changed
 
+- **Adapters:** split `adapters/playwright/run-scenario.mjs` into focused modules (`helpers.mjs`, `motion-runner.mjs`, `run-scenario.mjs`).
 - **Core/Report:** split `crates/aqk-report/src/lib.rs` into focused modules (`gate`, `summary`, `render_md`, `render_html`, `render_json`, `render_pr_comment`, `sarif`, `trend`, `github`) with the same public API.
 - **Pages:** the project site uses the current shared theme (0.30.4).
 

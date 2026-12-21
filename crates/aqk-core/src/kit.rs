@@ -29,6 +29,10 @@ const ADAPTER_FILES: &[(&str, &[u8])] = &[
         include_bytes!("../../../adapters/hyperframes/render-tutorial.mjs"),
     ),
     (
+        "playwright/helpers.mjs",
+        include_bytes!("../../../adapters/playwright/helpers.mjs"),
+    ),
+    (
         "playwright/package.json",
         include_bytes!("../../../adapters/playwright/package.json"),
     ),
@@ -47,6 +51,10 @@ const ADAPTER_FILES: &[(&str, &[u8])] = &[
     (
         "playwright/motion-metrics.mjs",
         include_bytes!("../../../adapters/playwright/motion-metrics.mjs"),
+    ),
+    (
+        "playwright/motion-runner.mjs",
+        include_bytes!("../../../adapters/playwright/motion-runner.mjs"),
     ),
     (
         "playwright/step-cache.mjs",

@@ -27,7 +27,11 @@ pub(crate) enum Commands {
         start: Option<String>,
     },
     /// Check required tools, environment safety, and Tauri MCP production guards
-    Doctor,
+    Doctor {
+        /// Install missing npm dependencies for configured Node adapters
+        #[arg(long)]
+        fix: bool,
+    },
     /// Install AQK skills into .agents/skills/ (codex, agents), .claude/skills/ (claude), .cursor/skills/ (cursor) or .gemini/skills/ (gemini)
     Install {
         #[arg(long, value_enum)]
@@ -140,6 +144,21 @@ pub(crate) enum EvalAction {
         /// run.json the agent produced
         run_json: std::path::PathBuf,
     },
+    /// Grade a directory of eval run JSON files and print a benchmark summary table
+    Summary {
+        /// Directory containing `<skill>__<case>.json` or `<skill>/<case>/run.json` (default: .aqk/eval-results)
+        #[arg(long)]
+        dir: Option<std::path::PathBuf>,
+        /// Output format: md or json
+        #[arg(long, value_enum, default_value = "md")]
+        format: EvalSummaryFormat,
+    },
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+pub(crate) enum EvalSummaryFormat {
+    Md,
+    Json,
 }
 
 #[derive(Subcommand)]
@@ -472,6 +491,8 @@ pub(crate) enum RunFindingAction {
         #[arg(long)]
         until: chrono::NaiveDate,
     },
+    /// Create a focused regression run to re-verify a single finding
+    Retest { run_id: String, finding_id: String },
 }
 
 #[derive(Subcommand)]

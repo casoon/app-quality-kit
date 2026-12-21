@@ -23,10 +23,11 @@ fn run_cli() -> Result<()> {
             framework,
             start,
         }) => init::cmd_init(&cwd, name, framework, start),
-        Some(Commands::Doctor) => doctor::cmd_doctor(&cwd),
+        Some(Commands::Doctor { fix }) => doctor::cmd_doctor(&cwd, fix),
         Some(Commands::Eval { action }) => match action {
             EvalAction::List => eval::cmd_list(),
             EvalAction::Grade { case, run_json } => eval::cmd_grade(&case, &run_json),
+            EvalAction::Summary { dir, format } => eval::cmd_summary(&cwd, dir.as_deref(), format),
         },
         Some(Commands::Baseline {
             action: BaselineAction::Accept { run_id, assertion },

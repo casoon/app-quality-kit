@@ -440,6 +440,56 @@ pub fn build_retest_run(source: &RunRecord) -> Result<RunRecord> {
     })
 }
 
+/// Builds a focused regression run to re-verify a single finding.
+///
+/// The referenced checks (from `finding.check`) are copied as `not_checked` so they must be
+/// re-verified with evidence before the finding can be marked `retested_pass`.
+pub fn build_finding_retest_run(source: &RunRecord, finding_id: &str) -> Result<RunRecord> {
+    let finding = source
+        .findings
+        .iter()
+        .find(|f| f.id == finding_id)
+        .with_context(|| {
+            format!(
+                "Finding '{finding_id}' not found in run '{}'.",
+                source.run_id
+            )
+        })?
+        .clone();
+    let checks: Vec<CheckResult> = source
+        .checks
+        .iter()
+        .filter(|c| finding.check.contains(&c.id))
+        .map(|c| CheckResult {
+            outcome: CheckOutcome::NotChecked,
+            note: Some(format!(
+                "Retest of {} for finding {} in {}",
+                c.id, finding.id, source.run_id
+            )),
+            evidence: Vec::new(),
+            reason: None,
+            ..c.clone()
+        })
+        .collect();
+    Ok(RunRecord {
+        warnings: Vec::new(),
+        run_id: new_run_id(),
+        project: source.project.clone(),
+        started_at: Utc::now(),
+        finished_at: None,
+        mode: source.mode,
+        workflow: Some("regression".to_string()),
+        retest_of: Some(source.run_id.clone()),
+        skill: finding.skill.clone(),
+        scenario: finding.scenario.clone().or_else(|| source.scenario.clone()),
+        platform: source.platform.clone(),
+        git_commit: None,
+        tool_versions: Default::default(),
+        checks,
+        findings: vec![finding],
+    })
+}
+
 /// The blocking rule of the run's workflow. Falls back to the default rule when
 /// the run has no workflow, the workflow cannot be found, or it defines no gate.
 pub fn release_gate_for(
@@ -572,5 +622,87 @@ mod tests {
             "cross_platform"
         );
         assert_eq!(skill_category("aqk-exploratory-testing"), "functional");
+    }
+
+    #[test]
+    fn finding_retest_run_copies_only_linked_checks_as_not_checked() {
+        use super::build_finding_retest_run;
+        use crate::models::{
+            CheckOutcome, CheckResult, ExecutionMode, Finding, FindingStatus, RunRecord, Severity,
+        };
+        use chrono::Utc;
+
+        let source = RunRecord {
+            warnings: vec![],
+            run_id: "run-orig".into(),
+            project: "demo".into(),
+            started_at: Utc::now(),
+            finished_at: None,
+            mode: ExecutionMode::Agent,
+            workflow: Some("quick-review".into()),
+            retest_of: None,
+            skill: None,
+            scenario: Some("login".into()),
+            platform: Some("macos".into()),
+            git_commit: Some("abc".into()),
+            tool_versions: Default::default(),
+            checks: vec![
+                CheckResult {
+                    id: "c1".into(),
+                    category: "functional".into(),
+                    title: "One".into(),
+                    outcome: CheckOutcome::Failed,
+                    note: None,
+                    evidence: vec!["ev.png".into()],
+                    reason: None,
+                    step: None,
+                    resolution: None,
+                },
+                CheckResult {
+                    id: "c2".into(),
+                    category: "functional".into(),
+                    title: "Two".into(),
+                    outcome: CheckOutcome::Passed,
+                    note: None,
+                    evidence: vec![],
+                    reason: None,
+                    step: None,
+                    resolution: None,
+                },
+            ],
+            findings: vec![Finding {
+                id: "AQK-0001".into(),
+                category: "functional".into(),
+                severity: Severity::Major,
+                status: FindingStatus::Open,
+                title: "Save fails".into(),
+                scenario: None,
+                skill: Some("aqk-user-journey-testing".into()),
+                check: vec!["c1".into()],
+                step: None,
+                platform: None,
+                source: None,
+                expected: "Saved".into(),
+                observed: "Error".into(),
+                reproducible: true,
+                steps: vec![],
+                evidence: vec![],
+                recommendation: None,
+                github_issue: None,
+                created_at: None,
+                acceptance: None,
+            }],
+        };
+
+        let retest = build_finding_retest_run(&source, "AQK-0001").unwrap();
+        assert_eq!(retest.retest_of.as_deref(), Some("run-orig"));
+        assert_eq!(retest.scenario.as_deref(), Some("login"));
+        assert_eq!(retest.findings.len(), 1);
+        assert_eq!(retest.findings[0].id, "AQK-0001");
+        assert_eq!(retest.checks.len(), 1);
+        assert_eq!(retest.checks[0].id, "c1");
+        assert_eq!(retest.checks[0].outcome, CheckOutcome::NotChecked);
+        assert!(retest.checks[0].evidence.is_empty());
+        assert!(build_finding_retest_run(&source, "AQK-9999").is_err());
     }
 }
