@@ -52,7 +52,7 @@ aqk report latest
 aqk release check
 ```
 
-`report latest` writes `report.md`, `report.html` and `report.json` next to the run.
+`report latest` writes `report.md`, `report.html`, `report.json` and `report.sarif` next to the run.
 `release check` prints the gate status and exits with 1 unless it is `READY`.
 
 Next: [agent skills](../../guides/agent-skills/) to let Codex or Claude Code run the same checks.

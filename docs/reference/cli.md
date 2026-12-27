@@ -74,7 +74,7 @@ Commands:
   run        Create, fill in and validate runs (for agents and scripts)
   knowledge  Print the domain hints for a URL or window label (`knowledge` in project.yaml); without an argument, list the entries
   report     Render quality reports for a run (`aqk report <run-id>`) or the latest one, and compare runs
-  release    Evaluate release readiness gate from the latest run
+  release    Evaluate the release gate of the newest workflow run
   issues     Export confirmed findings to GitHub Issues (approval required)
   help       Print this message or the help of the given subcommand(s)
 

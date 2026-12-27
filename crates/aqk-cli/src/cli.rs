@@ -121,7 +121,7 @@ pub(crate) enum Commands {
         #[command(subcommand)]
         action: Option<ReportAction>,
     },
-    /// Evaluate release readiness gate from the latest run
+    /// Evaluate the release gate of the newest workflow run
     Release {
         #[command(subcommand)]
         action: ReleaseAction,
