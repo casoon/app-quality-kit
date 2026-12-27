@@ -766,3 +766,159 @@ fn motion_scenario_fixtures_match_the_scenario_schema() {
         );
     }
 }
+
+const GUARD_PAGE: &str = r#"<!doctype html><html lang="en"><title>Guard</title><main><h1>Guard</h1>
+<a href="http://blocked.invalid/">Leave</a> <a href="/redirect">Redirect</a>
+<a href="/other">Stay</a> <a target="_blank" href="http://blocked.invalid/">New window</a>
+<iframe title="Embed" src="http://blocked.invalid/embed"></iframe> <button disabled aria-busy="true">Save</button>
+<img src="data:," data-info="token=abc123secret">
+<script>setTimeout(() => {
+  const b = document.querySelector("button");
+  b.disabled = false; b.setAttribute("aria-busy", "false");
+}, 900)</script></main></html>"#;
+
+/// Serves [`GUARD_PAGE`]; `/redirect` answers with a redirect to a host that is not allowed.
+fn serve_guard_page() -> String {
+    use std::io::{Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/", listener.local_addr().unwrap());
+    std::thread::spawn(move || {
+        for mut stream in listener.incoming().flatten() {
+            let mut buf = [0; 4096];
+            let n = stream.read(&mut buf).unwrap_or(0);
+            let head = if buf[..n].starts_with(b"GET /redirect ") {
+                "302 Found\r\nLocation: http://blocked.invalid/"
+            } else {
+                "200 OK\r\nContent-Type: text/html"
+            };
+            let _ = write!(
+                stream,
+                "HTTP/1.1 {head}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{GUARD_PAGE}",
+                GUARD_PAGE.len()
+            );
+        }
+    });
+    url
+}
+
+fn run_on(url: &str, scenario: serde_json::Value) -> (tempfile::TempDir, RunRecord) {
+    let tmp = tempdir().unwrap();
+    init_project(tmp.path(), "GuardApp", "web", "npm run dev").unwrap();
+    let mut cfg = load_project(tmp.path()).unwrap();
+    cfg.application.url = Some(url.to_string());
+    let mut full = serde_json::json!({ "id": "guard", "title": "Guard", "objective": "Guard" });
+    for (k, v) in scenario.as_object().unwrap() {
+        full[k] = v.clone();
+    }
+    let run = run_automated_scenario_recorded(
+        &repo_root(),
+        tmp.path(),
+        &cfg,
+        &serde_json::from_value(full).unwrap(),
+        AutomatedDriver::Playwright,
+        false,
+        false,
+    )
+    .unwrap();
+    (tmp, run)
+}
+
+fn note<'a>(run: &'a RunRecord, id: &str) -> &'a str {
+    let check = run.checks.iter().find(|c| c.id == id).unwrap();
+    check.note.as_deref().unwrap_or_default()
+}
+
+#[test]
+fn live_links_and_redirects_to_other_hosts_fail_the_step() {
+    let url = serve_guard_page();
+    for step in [
+        serde_json::json!({ "action": "click", "target": "Leave" }),
+        serde_json::json!({ "action": "click", "target": "Redirect" }),
+        serde_json::json!({ "action": "click", "target": "New window" }),
+        serde_json::json!({ "action": "navigate", "value": "/redirect" }),
+    ] {
+        let (_tmp, run) = run_on(
+            &url,
+            serde_json::json!({ "steps": [step, { "action": "screenshot" }] }),
+        );
+        if !runnable(&run) {
+            return;
+        }
+        assert_eq!(outcome(&run, "step-01"), CheckOutcome::Failed, "{step}");
+        assert!(
+            note(&run, "step-01").contains("http://blocked.invalid/ blocked"),
+            "{}",
+            note(&run, "step-01")
+        );
+        assert_eq!(outcome(&run, "step-02"), CheckOutcome::NotChecked);
+    }
+
+    let (_tmp, run) = run_on(
+        &url,
+        serde_json::json!({ "steps": [
+            { "action": "click", "target": "Stay", "expect": { "type": "url_contains", "value": "/other" } }
+        ] }),
+    );
+    assert_eq!(outcome(&run, "step-01"), CheckOutcome::Passed);
+
+    let (_tmp, run) = run_on(
+        &format!("{url}redirect"),
+        serde_json::json!({ "steps": [{ "action": "screenshot" }] }),
+    );
+    assert_eq!(outcome(&run, "step-01"), CheckOutcome::NotChecked);
+    assert!(note(&run, "step-01").contains("redirects to http://blocked.invalid/"));
+}
+
+#[test]
+fn live_states_are_awaited_and_idle_wait_has_a_default() {
+    let expect = |e: serde_json::Value| serde_json::json!({ "action": "assert", "expect": e });
+    let button = serde_json::json!({ "role": "button", "label": "Save" });
+    let (_tmp, run) = run_on(
+        &serve_guard_page(),
+        serde_json::json!({ "steps": [
+            expect(serde_json::json!({ "type": "enabled", "target": button, "timeout_ms": 4000 })),
+            { "action": "navigate", "value": "/" },
+            expect(serde_json::json!({
+                "type": "attribute_equals", "target": button, "attribute": "aria-busy",
+                "value": "false", "timeout_ms": 4000
+            })),
+            expect(serde_json::json!({ "type": "disabled", "target": button, "timeout_ms": 300 })),
+            { "action": "idle_wait" }
+        ] }),
+    );
+    if !runnable(&run) {
+        return;
+    }
+    assert_eq!(outcome(&run, "step-01"), CheckOutcome::Passed);
+    assert_eq!(outcome(&run, "step-03"), CheckOutcome::Passed);
+    assert_eq!(outcome(&run, "step-04"), CheckOutcome::Failed);
+
+    let (_tmp, run) = run_on(
+        &serve_guard_page(),
+        serde_json::json!({ "steps": [{ "action": "idle_wait" }] }),
+    );
+    assert_eq!(outcome(&run, "step-01"), CheckOutcome::Passed);
+}
+
+#[test]
+fn live_evidence_and_steps_hold_no_secrets() {
+    let (tmp, run) = run_on(
+        &serve_guard_page(),
+        serde_json::json!({
+            "fixtures": { "start": "/other?session=demo-session" },
+            "steps": [{ "action": "navigate", "value": "{{fixture.start}}" }],
+            "assertions": [{ "id": "a11y", "type": "a11y_no_violations" }]
+        }),
+    );
+    if !runnable(&run) {
+        return;
+    }
+    let step = run.checks[0].step.as_ref().unwrap();
+    assert_eq!(step.fixture.as_deref(), Some("start"));
+    assert!(step.value.is_none());
+
+    let axe = run.checks.iter().find(|c| c.id == "assert-a11y").unwrap();
+    let raw = fs::read_to_string(tmp.path().join(&axe.evidence[0])).unwrap();
+    assert!(raw.contains("token=[redacted]"), "{raw}");
+    assert!(!raw.contains("abc123secret"));
+}

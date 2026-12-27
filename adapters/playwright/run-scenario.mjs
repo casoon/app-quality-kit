@@ -32,7 +32,8 @@ import { dirname, isAbsolute, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { StaleCacheError, parseStepCache, performCacheFirst } from "./step-cache.mjs";
 import { auditInitScript } from "./motion-audit.mjs";
-import { installCollector } from "./motion-metrics.mjs";
+import { DEFAULT_IDLE_MS, installCollector } from "./motion-metrics.mjs";
+import { guardNavigation, watchNewWindows } from "./navigation-guard.mjs";
 import {
   IMPACT_TO_SEVERITY,
   MOTION_ASSERTIONS,
@@ -77,7 +78,7 @@ const needsMotion =
 
 /** `extra`: `resolution` ("cache" | "scenario"), `reason`, or the `target` actually used. */
 function stepResult(i, outcome, note, evidence = [], { target, ...extra } = {}) {
-  const step = stepRecord(steps[i]);
+  const step = stepRecord(parsed.steps[i]); // unresolved: keeps fixture names, not their values
   if (target != null) step.target = target;
   return {
     id: stepId(i),
@@ -186,6 +187,13 @@ if (needsMotion) {
   await context.addInitScript({ content: auditInitScript() });
 }
 const page = await context.newPage();
+let blockedNavigation = null; // address of a navigation the guard cancelled, until a step reports it
+const guard = {
+  hostAllowed: (href) => checkHostAllowed(href, allowedHosts),
+  onBlocked: (href) => (blockedNavigation = href),
+};
+await guardNavigation(context, page, guard);
+watchNewWindows(context, page, guard);
 const sinceStart = () => Date.now() - videoT0;
 const consoleErrors = [];
 page.on("console", (m) => {
@@ -294,13 +302,20 @@ async function evaluate(cond) {
       case "disabled": {
         const loc = locate(cond.target);
         await loc.waitFor({ state: "attached", timeout });
-        const en = await loc.isEnabled();
-        return (type === "enabled") === en ? pass(`Target is ${type}.`) : fail(`Target is ${en ? "enabled" : "disabled"}.`);
+        const { done, en } = await poll(Date.now() + timeout, async () => {
+          const en = await loc.isEnabled({ timeout });
+          return { done: (type === "enabled") === en, en };
+        });
+        return done ? pass(`Target is ${type}.`) : fail(`Target is ${en ? "enabled" : "disabled"}.`);
       }
       case "attribute_equals": {
         if (!cond.attribute) return skip("No `attribute` given.");
-        const got = await locate(cond.target).getAttribute(cond.attribute, { timeout });
-        return got === String(v)
+        const loc = locate(cond.target);
+        const { done, got } = await poll(Date.now() + timeout, async () => {
+          const got = await loc.getAttribute(cond.attribute, { timeout });
+          return { done: got === String(v), got };
+        });
+        return done
           ? pass(`Attribute ${cond.attribute} equals "${v}".`)
           : fail(`Attribute ${cond.attribute} is ${got === null ? "absent" : `"${got}"`}, expected "${v}".`);
       }
@@ -360,7 +375,17 @@ async function runAxe() {
 
 // ---- network bounds ----------------------------------------------------------------------
 
-const hostAllowed = (href) => checkHostAllowed(href, allowedHosts);
+const { hostAllowed } = guard;
+
+/** Fails the step during (or right after) which the guard cancelled a navigation. */
+function reportBlockedNavigation(i) {
+  if (!blockedNavigation) return;
+  const note = `Navigation to ${blockedNavigation} blocked: host is neither local nor listed in testing.allowed_hosts.`;
+  blockedNavigation = null;
+  if (i < 0 || (aborted && aborted !== i + 1)) return;
+  aborted = i + 1;
+  results[i] = { ...results[i], outcome: "failed", note };
+}
 
 // ---- step execution ----------------------------------------------------------------------
 
@@ -454,10 +479,15 @@ try {
   await page.goto(baseUrl, { timeout: 10000 });
 } catch (e) {
   await browser.close();
+  if (blockedNavigation) {
+    emit(allNotChecked(`${baseUrl} redirects to ${blockedNavigation}, a host that is neither local nor listed in testing.allowed_hosts.`));
+    process.exit(0);
+  }
   emit(allNotChecked(`App not reachable at ${baseUrl} (start the dev server or set the project's application.url): ${firstLine(e)}`));
   process.exit(0);
 }
 
+const MAY_NAVIGATE = ["open_navigation", "click", "double_click", "press", "check", "uncheck", "select"];
 const traceEvents = [];
 
 /** Human-readable target description for the trace (never the typed value: no secrets in traces). */
@@ -530,21 +560,24 @@ async function execStep(step, i) {
   const ev = await evaluate(exp);
   if (ev.outcome === "failed") {
     aborted = i + 1;
-    results.push(stepResult(i, "failed", `${lead}Action executed; expectation failed: ${ev.note}`, evidence, extra));
+    results.push(stepResult(i, "failed", `${lead}Action executed; expectation failed: ${ev.note}`, [...evidence, ...(ev.evidence || [])], extra));
   } else if (ev.outcome === "passed") {
     results.push(stepResult(i, "passed", `${lead}Action executed; expectation met: ${ev.note}`, [...evidence, ...(ev.evidence || [])], extra));
   } else {
     // Action ran but its expectation could not be evaluated: not a pass.
-    results.push(stepResult(i, "not_checked", `${lead}Action executed; expectation not evaluated: ${ev.note}`, evidence, extra));
+    results.push(stepResult(i, "not_checked", `${lead}Action executed; expectation not evaluated: ${ev.note}`, [...evidence, ...(ev.evidence || [])], extra));
   }
 }
 
 for (let i = 0; i < steps.length; i++) {
   const step = steps[i];
+  reportBlockedNavigation(i - 1);
   const skipped = Boolean(aborted || notPerformed);
   const startMs = sinceStart();
   const bbox = skipped ? null : await boundingBoxOf(step);
   await execStep(step, i);
+  if (!skipped && MAY_NAVIGATE.includes(step.action)) await page.waitForTimeout(50); // the request follows the event
+  reportBlockedNavigation(i);
   if (record && !skipped && stepHoldMs > 0) await page.waitForTimeout(stepHoldMs);
   const res = results[results.length - 1];
   if (record && !skipped) {
@@ -561,6 +594,8 @@ for (let i = 0; i < steps.length; i++) {
     });
   }
 }
+
+reportBlockedNavigation(steps.length - 1);
 
 if (!aborted && !notPerformed && assertions.some((a) => a && typeof a === "object" && a.type === "rendering_budget")) {
   await motion.captureStepsEnd();

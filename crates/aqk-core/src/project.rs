@@ -116,6 +116,9 @@ pub fn init_project(
         } else {
             "# backend: mock  # app runs against a mock backend; persistence checks stay not_checked"
         };
+        let quoted =
+            |s: &str| -> Result<String> { Ok(serde_yaml_ng::to_string(s)?.trim_end().to_string()) };
+        let (name, framework, start_cmd) = (quoted(name)?, quoted(framework)?, quoted(start_cmd)?);
         let content = format!(
             r#"project:
   name: {name}
@@ -301,13 +304,13 @@ pub fn list_workflows(kit_root: &Path) -> Result<Vec<Workflow>> {
 
 pub fn save_run(project_root: &Path, run: &RunRecord) -> Result<PathBuf> {
     let run_dir = project_root.join(AQK_DIR).join("runs").join(&run.run_id);
-    fs::create_dir_all(&run_dir)?;
     let mut run = run.clone();
     run.enforce_evidence();
     crate::redact::redact_run(&mut run);
     let json = serde_json::to_string_pretty(&run)?;
     let val: serde_json::Value = serde_json::from_str(&json)?;
     crate::schema::validate_value(SchemaKind::Run, &val)?;
+    fs::create_dir_all(&run_dir)?;
     let run_file = run_dir.join("run.json");
     fs::write(&run_file, json)?;
     Ok(run_file)

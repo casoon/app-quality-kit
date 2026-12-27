@@ -200,6 +200,21 @@ fn default_name(run: &RunRecord) -> String {
     }
 }
 
+/// Names of the fixtures a step's target or value refers to (`{{fixture.<key>}}`).
+fn fixture_refs(value: &Value) -> Vec<String> {
+    match value {
+        Value::String(s) => s
+            .split("{{fixture.")
+            .skip(1)
+            .filter_map(|rest| rest.split_once("}}"))
+            .map(|(key, _)| key.to_string())
+            .collect(),
+        Value::Array(items) => items.iter().flat_map(fixture_refs).collect(),
+        Value::Object(map) => map.values().flat_map(fixture_refs).collect(),
+        _ => Vec::new(),
+    }
+}
+
 pub fn load_trace_if_recorded(project_root: &Path, run_id: &str) -> Result<Option<RecordedTrace>> {
     let path = recording_dir(project_root, run_id).join("interaction-trace.json");
     if !path.is_file() {
@@ -257,7 +272,17 @@ pub fn extract_scenario(
         let n = steps.len() + 1;
         let mut note = None;
         let mut value = None;
-        if is_typed_action(&rec.action) {
+        for key in [&target, &rec.value]
+            .into_iter()
+            .flatten()
+            .flat_map(fixture_refs)
+        {
+            if !fixtures.contains_key(&key) {
+                fixtures.insert(key.clone(), Value::String(FIXTURE_PLACEHOLDER.to_string()));
+                fixture_order.push(key);
+            }
+        }
+        if is_typed_action(&rec.action) || rec.fixture.is_some() {
             let key = rec.fixture.clone().unwrap_or_else(|| {
                 let base = target
                     .as_ref()

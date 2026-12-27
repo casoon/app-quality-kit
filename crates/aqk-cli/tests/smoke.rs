@@ -1192,7 +1192,7 @@ fn report_trend_handles_zero_one_and_many_runs() {
     assert!(!tmp.path().join(".aqk/trend").exists());
 
     // One run: timeline plus a note, no delta.
-    write_trend_run(tmp.path(), "r1", 1, "wf-a", &["passed", "passed"]);
+    write_trend_run(tmp.path(), "r1", 1, "quick-review", &["passed", "passed"]);
     let out = aqk(tmp.path(), &["report", "--trend", "--format", "md"]);
     assert!(out.status.success());
     assert!(stdout(&out).contains("needs at least two runs"));
@@ -1202,10 +1202,10 @@ fn report_trend_handles_zero_one_and_many_runs() {
         tmp.path(),
         "r2",
         2,
-        "wf-a",
+        "quick-review",
         &["passed", "failed", "not_checked"],
     );
-    write_trend_run(tmp.path(), "r3", 3, "wf-b", &["passed"]);
+    write_trend_run(tmp.path(), "r3", 3, "visual-review", &["passed"]);
     let out = aqk(tmp.path(), &["report", "--trend"]);
     assert!(out.status.success());
     for f in ["trend.md", "trend.html", "trend.json"] {
@@ -1220,7 +1220,14 @@ fn report_trend_handles_zero_one_and_many_runs() {
 
     let out = aqk(
         tmp.path(),
-        &["report", "--trend", "--workflow", "wf-a", "--format", "md"],
+        &[
+            "report",
+            "--trend",
+            "--workflow",
+            "quick-review",
+            "--format",
+            "md",
+        ],
     );
     let md = stdout(&out);
     assert!(md.contains("**REGRESSION**") && md.contains("| r2 |") && !md.contains("| r3 |"));
@@ -1256,4 +1263,129 @@ fn report_trend_flags_are_validated() {
             .status
             .success()
     );
+}
+
+/// Writes a run with one check and, for `Some(status)`, one critical finding on it.
+fn write_gate_run(dir: &Path, id: &str, day: u32, extra: serde_json::Value, finding: Option<&str>) {
+    let run_dir = dir.join(".aqk/runs").join(id);
+    fs::create_dir_all(&run_dir).unwrap();
+    let open = finding.is_some_and(|s| s != "retested_pass");
+    let mut run = serde_json::json!({
+        "run_id": id, "project": "smoke", "mode": "manual",
+        "started_at": format!("2026-12-{day:02}T10:00:00Z"),
+        "checks": [{
+            "id": "c-1", "category": "usability", "title": "Check",
+            "outcome": if open { "failed" } else { "passed" }
+        }],
+        "findings": finding.iter().map(|status| serde_json::json!({
+            "id": "AQK-0001", "category": "usability", "severity": "critical", "status": status,
+            "title": "Broken", "check": "c-1", "expected": "E", "observed": "O",
+            "reproducible": true
+        })).collect::<Vec<_>>()
+    });
+    for (k, v) in extra.as_object().unwrap() {
+        run[k] = v.clone();
+    }
+    fs::write(run_dir.join("run.json"), run.to_string()).unwrap();
+}
+
+#[test]
+fn release_check_is_not_answered_by_a_newer_unrelated_run() {
+    let tmp = tempfile::tempdir().unwrap();
+    init(tmp.path());
+    let write = |id: &str, day: u32, extra: serde_json::Value, finding: Option<&str>| {
+        write_gate_run(tmp.path(), id, day, extra, finding);
+    };
+    let gate = || {
+        let out = aqk_kit(tmp.path(), &["release", "check"]);
+        (out.status.success(), stdout(&out))
+    };
+    let review = serde_json::json!({ "workflow": "release-review" });
+    write("review", 1, review, Some("open"));
+
+    // Neither a scenario run nor a clean run of another workflow hides the blocked review.
+    write(
+        "scenario",
+        2,
+        serde_json::json!({ "scenario": "smoke-check" }),
+        None,
+    );
+    let (ready, out) = gate();
+    assert!(!ready && out.contains("Run: review"), "{out}");
+    write(
+        "quick",
+        3,
+        serde_json::json!({ "workflow": "quick-review" }),
+        None,
+    );
+    let (ready, out) = gate();
+    assert!(
+        !ready && out.contains("Run: review") && out.contains("[BLOCKED]"),
+        "{out}"
+    );
+
+    // A passed retest clears it; the retest is named.
+    let retest = serde_json::json!({ "workflow": "regression", "retest_of": "review" });
+    write("retest", 4, retest, Some("retested_pass"));
+    let (ready, out) = gate();
+    assert!(ready && out.contains("[READY]"), "{out}");
+    let out = aqk_kit(tmp.path(), &["release", "check", "--run", "review"]);
+    assert!(!out.status.success());
+}
+
+#[test]
+fn release_check_fails_when_the_workflow_is_invalid() {
+    let tmp = tempfile::tempdir().unwrap();
+    init(tmp.path());
+    let dir = tmp.path().join(".aqk/workflows");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(
+        dir.join("strict.yaml"),
+        "id: strict\nrelease_gate:\n  block_on: [minr]\n",
+    )
+    .unwrap();
+    write_gate_run(
+        tmp.path(),
+        "r",
+        1,
+        serde_json::json!({ "workflow": "strict" }),
+        None,
+    );
+    for args in [&["release", "check"][..], &["report", "latest"][..]] {
+        let out = aqk_kit(tmp.path(), args);
+        assert!(!out.status.success(), "{args:?}");
+        assert!(!stdout(&out).contains("READY"));
+        let err = String::from_utf8_lossy(&out.stderr).to_string();
+        assert!(
+            err.contains("workflow 'strict' could not be loaded"),
+            "{err}"
+        );
+    }
+}
+
+#[test]
+fn report_compares_with_the_previous_run_of_the_same_kind() {
+    let tmp = tempfile::tempdir().unwrap();
+    init(tmp.path());
+    let quick = || serde_json::json!({ "workflow": "quick-review" });
+    write_gate_run(tmp.path(), "first", 1, quick(), Some("open"));
+    write_gate_run(
+        tmp.path(),
+        "other",
+        2,
+        serde_json::json!({ "scenario": "x" }),
+        None,
+    );
+    write_gate_run(tmp.path(), "second", 3, quick(), None);
+    let compare = |id: &str| {
+        let args = ["report", id, "--format", "html", "--compare"];
+        stdout(&aqk_kit(tmp.path(), &args))
+    };
+    let out = compare("second");
+    assert!(out.contains("(first -> second)"), "{out}");
+    assert!(
+        out.contains("Resolved findings: [\"AQK-0001\"] (IDs of first)"),
+        "{out}"
+    );
+    assert!(compare("other").contains("no earlier run"));
 }

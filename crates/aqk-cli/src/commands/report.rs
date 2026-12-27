@@ -1,7 +1,8 @@
 use crate::cli::*;
 use anyhow::{Context, Result, bail};
 use aqk_core::kit::resolve_kit_root;
-use aqk_core::project::{list_runs, load_project};
+use aqk_core::models::RunRecord;
+use aqk_core::project::{RunEntry, list_runs, load_project};
 use aqk_core::runs::release_gate_for;
 use aqk_report::{
     Lang, build_trend, compare_runs, render_html_lang, render_json_lang, render_markdown_lang,
@@ -32,7 +33,8 @@ pub(crate) fn cmd_report(
     };
     let (run_path, latest) = &runs[index];
     let run_dir = run_path.parent().unwrap_or(cwd);
-    let gate = release_gate_for(resolve_kit_root().as_deref(), cwd, latest);
+    let gate = release_gate_for(resolve_kit_root().as_deref(), cwd, latest)?;
+    let previous = previous_run(&runs, index);
     let configured = load_project(cwd)
         .map(|p| p.review.language)
         .unwrap_or_else(|_| "en".to_string());
@@ -66,11 +68,7 @@ pub(crate) fn cmd_report(
             println!("{sarif}\nSaved: {}", p.display());
         }
         ReportFormat::PrComment => {
-            let cmp = if runs.len() > index + 1 {
-                Some(compare_runs(&runs[index + 1].1, latest))
-            } else {
-                None
-            };
+            let cmp = previous.map(|p| compare_runs(p, latest));
             let md = render_pr_comment(latest, &gate, false, cmp.as_ref(), lang);
             let p = run_dir.join("pr-comment.md");
             fs::write(&p, &md)?;
@@ -92,8 +90,12 @@ pub(crate) fn cmd_report(
         }
     }
 
-    if compare && runs.len() > index + 1 {
-        let cmp = compare_runs(&runs[index + 1].1, latest);
+    if compare {
+        let Some(previous) = previous else {
+            println!("\nRun comparison: no earlier run of the same workflow, scenario and skill.");
+            return Ok(());
+        };
+        let cmp = compare_runs(previous, latest);
         println!(
             "\nRun comparison ({} -> {}):",
             cmp.previous_run_id, cmp.current_run_id
@@ -102,9 +104,28 @@ pub(crate) fn cmd_report(
             println!("  Pass rate delta: {delta:+.1}%");
         }
         println!("  New findings:      {:?}", cmp.new_findings);
-        println!("  Resolved findings: {:?}", cmp.resolved_findings);
+        println!(
+            "  Resolved findings: {:?} (IDs of {})",
+            cmp.resolved_findings, cmp.previous_run_id
+        );
     }
     Ok(())
+}
+
+/// The run to compare `runs[index]` (newest first) with: the run it retests, else the next older
+/// run of the same workflow, scenario and skill.
+fn previous_run(runs: &[RunEntry], index: usize) -> Option<&RunRecord> {
+    let current = &runs[index].1;
+    let mut older = runs[index + 1..].iter().map(|(_, r)| r);
+    match &current.retest_of {
+        Some(source) => older.find(|r| r.run_id == *source),
+        None => older.find(|r| {
+            r.workflow == current.workflow
+                && r.scenario == current.scenario
+                && r.skill == current.skill
+                && r.retest_of.is_none()
+        }),
+    }
 }
 
 /// `aqk report --trend`: Markdown, HTML and JSON trend over the last `last` runs matching the
@@ -132,9 +153,12 @@ pub(crate) fn cmd_trend(
     let window: Vec<_> = matching
         .into_iter()
         .skip(skip)
-        .map(|r| {
-            let gate = release_gate_for(kit_root.as_deref(), cwd, &r);
-            (r, gate)
+        .filter_map(|r| match release_gate_for(kit_root.as_deref(), cwd, &r) {
+            Ok(gate) => Some((r, gate)),
+            Err(err) => {
+                eprintln!("warning: Skipping run: {err:#}");
+                None
+            }
         })
         .collect();
 

@@ -67,7 +67,7 @@ pub fn cache_path(project_root: &Path, scenario_id: &str) -> Result<PathBuf> {
 }
 
 /// FNV-1a: stable across Rust versions and platforms, unlike `DefaultHasher`.
-fn fnv1a(s: &str) -> String {
+pub(crate) fn fnv1a(s: &str) -> String {
     let mut h: u64 = 0xcbf29ce484222325;
     for b in s.bytes() {
         h ^= u64::from(b);

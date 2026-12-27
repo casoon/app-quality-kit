@@ -1,6 +1,6 @@
 use crate::models::{CheckOutcome, CheckResult, ExecutionMode, ProjectConfig, RunRecord, Scenario};
 use crate::network::{allowed_hosts_env, host_allowed};
-use crate::project::{current_platform, git_commit_short};
+use crate::project::{AQK_DIR, current_platform, git_commit_short};
 use crate::video::command_exists;
 use anyhow::Result;
 use chrono::Utc;
@@ -90,6 +90,26 @@ fn adapter_dependency(driver: AutomatedDriver) -> [&'static str; 2] {
         AutomatedDriver::Playwright => ["@playwright", "test"],
         AutomatedDriver::WebdriverIo => ["@wdio", "cli"],
     }
+}
+
+/// Masks secrets in the JSON evidence an adapter wrote (axe results quote the page's HTML).
+fn redact_json_evidence(dir: &Path) -> Result<()> {
+    if !dir.is_dir() {
+        return Ok(());
+    }
+    for entry in std::fs::read_dir(dir)? {
+        let path = entry?.path();
+        if path.extension().and_then(|e| e.to_str()) != Some("json") {
+            continue;
+        }
+        let original: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path)?)?;
+        let mut masked = original.clone();
+        crate::redact::redact_json(&mut masked);
+        if masked != original {
+            std::fs::write(&path, serde_json::to_string_pretty(&masked)?)?;
+        }
+    }
+    Ok(())
 }
 
 /// Runs an automated scenario via the configured TypeScript adapter (WebdriverIO or Playwright).
@@ -269,6 +289,13 @@ pub fn run_automated_scenario_recorded(
             cmd.env("AQK_APP_BINARY", binary);
         }
         let output = cmd.output()?;
+        redact_json_evidence(
+            &project_root
+                .join(AQK_DIR)
+                .join("runs")
+                .join(&run_id)
+                .join("evidence"),
+        )?;
 
         if output.status.success() {
             let stdout = String::from_utf8_lossy(&output.stdout);

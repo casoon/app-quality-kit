@@ -1,7 +1,8 @@
 use crate::gate::ReleaseStatus;
 use crate::i18n::Lang;
 use crate::summary::{not_checked_by_reason, resolution_counts, summarize_run_lang};
-use aqk_core::models::{RunRecord, WorkflowReleaseGate};
+use aqk_core::models::{FindingStatus, RunRecord, WorkflowReleaseGate};
+use std::path::Path;
 
 pub fn render_html(run: &RunRecord, require_all_checked: bool) -> String {
     render_html_with_gate(run, &WorkflowReleaseGate::default(), require_all_checked)
@@ -47,16 +48,53 @@ pub fn render_html_lang(
 
     let mut finding_cards = String::new();
     for f in &run.findings {
+        let class = if f.status == FindingStatus::RetestedPass {
+            "finding resolved"
+        } else {
+            "finding"
+        };
         finding_cards.push_str(&format!(
-            "<div class=\"finding\"><h3>{} <span class=\"badge\">{}</span> {}</h3><p><strong>{}:</strong> {}</p><p><strong>{}:</strong> {}</p></div>",
+            "<div class=\"{class}\"><h3>{} <span class=\"badge\">{}</span> {}</h3>",
             escape_html(&f.id),
             escape_html(lang.severity(f.severity)),
-            escape_html(&f.title),
-            lang.expected(),
-            escape_html(&f.expected),
-            lang.observed(),
-            escape_html(&f.observed)
+            escape_html(&f.title)
         ));
+        let mut line = |label: &str, text: &str| {
+            finding_cards.push_str(&format!(
+                "<p><strong>{label}:</strong> {}</p>",
+                escape_html(text)
+            ));
+        };
+        line(lang.category(), &f.category);
+        line(lang.status(), &lang.finding_status(f.status));
+        line(lang.expected(), &f.expected);
+        line(lang.observed(), &f.observed);
+        line(lang.reproducible(), lang.yes_no(f.reproducible));
+        if let Some(rec) = &f.recommendation {
+            line(lang.recommendation(), rec);
+        }
+        if let Some(a) = &f.acceptance {
+            let accepted = lang.accepted_by_until(&a.accepted_by, a.expires);
+            line(lang.accepted_risk(), &format!("{} ({accepted})", a.reason));
+        }
+        if !f.steps.is_empty() {
+            finding_cards.push_str(&format!(
+                "<p><strong>{}:</strong></p><ol>",
+                lang.steps_to_reproduce()
+            ));
+            for step in &f.steps {
+                finding_cards.push_str(&format!("<li>{}</li>", escape_html(step)));
+            }
+            finding_cards.push_str("</ol>");
+        }
+        if !f.evidence.is_empty() {
+            finding_cards.push_str(&format!(
+                "<p><strong>{}:</strong> {}</p>",
+                lang.evidence(),
+                escape_html(&f.evidence.join(", "))
+            ));
+        }
+        finding_cards.push_str("</div>");
     }
     if finding_cards.is_empty() {
         finding_cards.push_str(&format!("<p>{}</p>", lang.no_findings()));
@@ -116,7 +154,10 @@ pub fn render_html_lang(
         })
         .collect();
     if !visual_checks.is_empty() {
-        visual_gallery.push_str("<h2>Visual Evidence</h2>\n  <div class=\"gallery\">");
+        visual_gallery.push_str(&format!(
+            "<h2>{}</h2>\n  <div class=\"gallery\">",
+            lang.visual_evidence()
+        ));
         for c in visual_checks {
             let images: Vec<_> = c
                 .evidence
@@ -132,9 +173,10 @@ pub fn render_html_lang(
                 escape_html(&c.title)
             ));
             for img in images {
-                let src = escape_html(img);
+                let src = escape_html(&evidence_href(img, &run.run_id));
                 visual_gallery.push_str(&format!(
-                    "<a href=\"{src}\"><img src=\"{src}\" alt=\"{src}\" loading=\"lazy\"></a>"
+                    "<a href=\"{src}\"><img src=\"{src}\" alt=\"{}\" loading=\"lazy\"></a>",
+                    escape_html(img)
                 ));
             }
             visual_gallery.push_str("</div></figure>");
@@ -158,6 +200,7 @@ pub fn render_html_lang(
   table {{ width: 100%; border-collapse: collapse; margin: 1.5rem 0; }}
   th, td {{ border-bottom: 1px solid #e5e7eb; padding: 0.6rem; text-align: left; }}
   .finding {{ border-left: 4px solid #dc2626; padding: 0.75rem 1rem; margin: 1rem 0; background: #fef2f2; border-radius: 4px; }}
+  .finding.resolved {{ border-left-color: #16a34a; background: #f0fdf4; }}
   .badge {{ font-size: 0.8rem; background: #1f2937; color: #fff; padding: 0.15rem 0.5rem; border-radius: 4px; }}
   .gallery {{ display: grid; gap: 1rem; margin: 1.5rem 0; }}
   .gallery-item {{ border: 1px solid #e5e7eb; border-radius: 8px; padding: 0.75rem; margin: 0; background: #f9fafb; }}
@@ -218,6 +261,18 @@ pub fn render_html_lang(
         visual_gallery = visual_gallery,
         finding_cards = finding_cards,
     )
+}
+
+/// Link from `.aqk/runs/<run-id>/report.html` to an evidence path, which is relative to the
+/// project root.
+fn evidence_href(evidence: &str, run_id: &str) -> String {
+    if evidence.contains("://") || Path::new(evidence).is_absolute() {
+        return evidence.to_string();
+    }
+    match evidence.strip_prefix(&format!(".aqk/runs/{run_id}/")) {
+        Some(in_run_dir) => in_run_dir.to_string(),
+        None => format!("../../../{evidence}"),
+    }
 }
 
 pub(crate) fn escape_html(input: &str) -> String {

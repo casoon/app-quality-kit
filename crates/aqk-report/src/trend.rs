@@ -5,6 +5,7 @@ use crate::summary::summarize_run_lang;
 use anyhow::Result;
 use aqk_core::models::{CheckOutcome, RunRecord, Severity, WorkflowReleaseGate};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
 
 /// A metric of the trend report that can regress between the oldest and the newest run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -76,7 +77,8 @@ pub struct TrendReport {
     pub runs: Vec<TrendEntry>,
     /// `None` when fewer than two runs are in the window.
     pub delta: Option<TrendDelta>,
-    /// Check IDs that flipped between `passed` and `failed` across the window.
+    /// Checks that failed after they had passed on the same commit, as
+    /// `<scenario or workflow>/<check id>`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub flaky_checks: Vec<String>,
 }
@@ -170,25 +172,39 @@ pub fn build_trend(runs: &[(RunRecord, WorkflowReleaseGate)], lang: Lang) -> Tre
     }
 }
 
-/// Returns sorted check IDs that were observed as both `passed` and `failed`
-/// across the provided runs.
+/// Returns the checks that failed after they had passed on the same commit, sorted, as
+/// `<scenario or workflow>/<check id>`. A check that only went from `failed` to `passed` was
+/// fixed, and one that fails on a later commit regressed; neither is flaky. Runs are compared
+/// within the same workflow, scenario and skill: `step-01` is another check in every scenario.
 fn detect_flaky_checks(runs: &[(RunRecord, WorkflowReleaseGate)]) -> Vec<String> {
-    use std::collections::BTreeMap;
-    let mut seen: BTreeMap<&str, (bool, bool)> = BTreeMap::new();
-    for (run, _) in runs {
+    let mut ordered: Vec<&RunRecord> = runs.iter().map(|(run, _)| run).collect();
+    ordered.sort_by_key(|run| run.started_at);
+    let mut passed = BTreeSet::new();
+    let mut flaky = BTreeSet::new();
+    for run in ordered {
         for c in &run.checks {
-            let entry = seen.entry(c.id.as_str()).or_insert((false, false));
+            let key = (
+                &run.workflow,
+                &run.scenario,
+                &run.skill,
+                &run.git_commit,
+                &c.id,
+            );
             match c.outcome {
-                CheckOutcome::Passed => entry.0 = true,
-                CheckOutcome::Failed => entry.1 = true,
+                CheckOutcome::Passed => {
+                    passed.insert(key);
+                }
+                CheckOutcome::Failed if passed.contains(&key) => {
+                    flaky.insert(match run.scenario.as_ref().or(run.workflow.as_ref()) {
+                        Some(series) => format!("{series}/{}", c.id),
+                        None => c.id.clone(),
+                    });
+                }
                 _ => {}
             }
         }
     }
-    seen.into_iter()
-        .filter(|&(_, (p, f))| p && f)
-        .map(|(id, _)| id.to_string())
-        .collect()
+    flaky.into_iter().collect()
 }
 
 fn trend_delta(old: &TrendEntry, new: &TrendEntry) -> TrendDelta {

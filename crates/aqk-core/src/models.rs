@@ -139,6 +139,15 @@ impl Finding {
             .as_ref()
             .filter(|a| self.status == FindingStatus::AcceptedRisk && a.expires >= today)
     }
+
+    /// Identifies the same problem in different runs by scenario, checks and title. The `id`
+    /// does not: every run numbers its findings from `AQK-0001`.
+    pub fn fingerprint(&self) -> String {
+        let mut checks = self.check.clone();
+        checks.sort();
+        let title = self.title.trim().to_lowercase();
+        crate::step_cache::fnv1a(&serde_json::json!([self.scenario, checks, title]).to_string())
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

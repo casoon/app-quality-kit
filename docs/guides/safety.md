@@ -26,7 +26,8 @@ Entries are `host`, `host:port` or `*.host`; a wildcard matches subdomains only,
 
 - `aqk doctor` reports an error when `application.url` points to a host that is neither local nor listed.
 - `aqk scenario run --automated` does not start the adapter for such a URL; every check is `not_checked` with the reason.
-- The Playwright adapter receives the effective list as `AQK_ALLOWED_HOSTS` and fails a `navigate` step to an absolute URL outside it. Relative paths resolve against `application.url`. Sub-resource requests (scripts, images, API calls) are not blocked.
+- The Playwright adapter receives the effective list as `AQK_ALLOWED_HOSTS` and fails every step that leads the page to a host outside it: a `navigate` step, a link, a form, a script or a server redirect. The request is cancelled before it is sent. If `application.url` itself redirects to such a host, for example a login page, every check is `not_checked` until the host is listed. Sub-resource requests (scripts, images, API calls) and iframes are not blocked. A new window that opens such a host is closed and fails the step, but its first request may already have been sent.
+- The WebdriverIO adapter checks `navigate` steps only; it cannot intercept links and redirects inside the app.
 - Agent skills open only `application.url` or listed hosts.
 
 Keep credentials, tokens and personal data out of fixtures, screenshots, recordings and reports.
@@ -44,5 +45,5 @@ testing:
 
 Entries are compared case-insensitively; one starting with `@` allows every address at that domain. List demo accounts and test values only, never a real secret.
 
-Masking applies to check notes and finding text (title, expected, observed, recommendation) in every run, to notes from automated adapters, to axe notes and the string values of axe evidence JSON (`html`, `failureSummary`), and to video captions and documentation. It is pattern based and a safety net: it does not replace keeping real credentials and personal data out of the reviewed app. Screenshots, recordings and scenario files are not scanned.
+Masking applies to check titles, notes and recorded steps, finding text (title, expected, observed, steps, recommendation, risk acceptance), warnings and evidence URLs in every run, to the string values of the JSON evidence of automated runs and `aqk axe serve` (for example `html` and `failureSummary` of axe results), and to video captions and documentation. It is pattern based and a safety net: it does not replace keeping real credentials and personal data out of the reviewed app. Screenshots, recordings, evidence file names and scenario files are not scanned. A step whose value comes from a fixture is stored with the fixture's name, not its value.
 How to report a vulnerability in AQK itself: [SECURITY.md](https://github.com/casoon/app-quality-kit/blob/main/SECURITY.md).
