@@ -6,6 +6,14 @@ schemas and CLI behaviour.
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-27
+
+### Breaking
+
+- **Adapters:** the Playwright adapter blocks links, scripts and redirects to hosts outside `testing.allowed_hosts`, not only `navigate` steps; the step fails. An app that redirects to an external login must list that host. Details: [Network bounds](https://casoon.github.io/app-quality-kit/docs/guides/safety/#network-bounds).
+- **Release gate:** `aqk release check` without `--run` evaluates the newest workflow run with its retests applied; a newer scenario, review or retest run no longer hides a blocked one. Details: [Release gate](https://casoon.github.io/app-quality-kit/docs/guides/reports-and-release-gate/#release-gate).
+- **Release gate:** `aqk release check` and `aqk report` stop with an error when the run's workflow is missing or invalid, instead of using the default gate.
+
 ### Added
 
 - **CLI:** `aqk doctor --fix` installs missing npm dependencies for configured Node adapters (`playwright`, `webdriverio`, `hyperframes`) before running the diagnostics.
@@ -21,16 +29,12 @@ schemas and CLI behaviour.
 - **Adapters:** split `adapters/playwright/run-scenario.mjs` into focused modules (`helpers.mjs`, `motion-runner.mjs`, `run-scenario.mjs`).
 - **Core/Report:** split `crates/aqk-report/src/lib.rs` into focused modules (`gate`, `summary`, `render_md`, `render_html`, `render_json`, `render_pr_comment`, `sarif`, `trend`, `github`) with the same public API.
 - **Pages:** the project site uses the current shared theme (0.30.4).
-- **Contributors:** CI runs the live Playwright adapter tests with Chromium; with `AQK_REQUIRE_LIVE_TESTS` set, they fail instead of skipping when the adapter cannot run.
+- **Contributors:** CI runs the live Playwright adapter tests with Chromium; with `AQK_REQUIRE_LIVE_TESTS` set, they fail instead of skipping when the adapter cannot run. The unit tests of the motion audits run in CI as well.
 
 ### Fixed
 
-- **Adapters:** the Playwright adapter blocks links, scripts and redirects to hosts outside `testing.allowed_hosts`, not only `navigate` steps; the step fails. Details: [Network bounds](https://casoon.github.io/app-quality-kit/docs/guides/safety/#network-bounds).
 - **Adapters:** `enabled`, `disabled` and `attribute_equals` wait for the state up to `timeout_ms` instead of looking once.
 - **Adapters:** automated runs mask secrets in their JSON evidence, and Playwright step records keep the fixture name instead of the resolved value. Details: [Masking of secrets](https://casoon.github.io/app-quality-kit/docs/guides/safety/#masking-of-secrets).
-- **CI:** run `adapters/playwright/motion-audit.test.mjs` and `adapters/playwright/motion-metrics.test.mjs` in the `site` CI job.
-- **CLI:** `aqk release check` without `--run` evaluates the newest workflow run with its retests applied; a newer scenario, review or retest run no longer hides a blocked one. Details: [Release gate](https://casoon.github.io/app-quality-kit/docs/guides/reports-and-release-gate/#release-gate).
-- **CLI:** `aqk release check` and `aqk report` stop with an error when the run's workflow is missing or invalid, instead of using the default gate.
 - **CLI:** a guided scenario run with a failed step is saved, and `aqk run finding add --check step-NN` works for scenarios of every category.
 - **CLI:** findings of manual reviews and guided scenarios are tied to their check, so minor findings and accepted risks no longer block the gate.
 - **CLI:** `aqk init` accepts project names such as `@acme/app`, `App: Beta` or `2048`.
