@@ -31,6 +31,29 @@ jobs:
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
 
+  # The adapter tests skip themselves without Chromium; here they have to run.
+  playwright-live:
+    name: Playwright live
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Install adapter dependencies and Chromium
+        working-directory: adapters/playwright
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      # One test at a time: some of them measure frame times.
+      - name: Run live tests
+        env:
+          AQK_REQUIRE_LIVE_TESTS: "1"
+        run: cargo test -p aqk-core --test playwright_adapter -- --test-threads=1
+
   site:
     name: Site
     runs-on: ubuntu-latest
