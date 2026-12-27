@@ -1,6 +1,7 @@
 //! Runs the Playwright adapter against the static fixture in `adapters/playwright/fixtures/`.
 //! The live tests skip (and say so) when Node, the adapter dependencies or Chromium are missing:
 //! `cd adapters/playwright && npm install && npx playwright install chromium`.
+//! With `AQK_REQUIRE_LIVE_TESTS` set (as in CI) they fail instead of skipping.
 
 use aqk_core::automated::{AutomatedDriver, run_automated_scenario_recorded};
 use aqk_core::models::{CheckOutcome, RunRecord, Scenario};
@@ -51,6 +52,12 @@ fn run_fixture_in(
 fn runnable(run: &RunRecord) -> bool {
     let ran = run.passed_checks() + run.failed_checks() > 0;
     if !ran {
+        let notes: Vec<_> = run.checks.iter().filter_map(|c| c.note.as_ref()).collect();
+        assert!(
+            std::env::var_os("AQK_REQUIRE_LIVE_TESTS").is_none(),
+            "AQK_REQUIRE_LIVE_TESTS is set, but the Playwright adapter did not run: {notes:?} {:?}",
+            run.warnings
+        );
         eprintln!(
             "skipping: Playwright adapter not runnable here (npm install, playwright install chromium)"
         );

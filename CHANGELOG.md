@@ -21,6 +21,7 @@ schemas and CLI behaviour.
 - **Adapters:** split `adapters/playwright/run-scenario.mjs` into focused modules (`helpers.mjs`, `motion-runner.mjs`, `run-scenario.mjs`).
 - **Core/Report:** split `crates/aqk-report/src/lib.rs` into focused modules (`gate`, `summary`, `render_md`, `render_html`, `render_json`, `render_pr_comment`, `sarif`, `trend`, `github`) with the same public API.
 - **Pages:** the project site uses the current shared theme (0.30.4).
+- **Contributors:** CI runs the live Playwright adapter tests with Chromium; with `AQK_REQUIRE_LIVE_TESTS` set, they fail instead of skipping when the adapter cannot run.
 
 ### Fixed
 
