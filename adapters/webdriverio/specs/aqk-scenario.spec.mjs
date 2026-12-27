@@ -208,15 +208,21 @@ async function evaluate(cond) {
       }
       case "enabled":
       case "disabled": {
-        const el = await locate(cond.target, timeout);
-        const en = await browser.isElementEnabled(el);
-        return (type === "enabled") === en ? pass(`Target is ${type}.`) : fail(`Target is ${en ? "enabled" : "disabled"}.`);
+        const { done, en } = await poll(Date.now() + timeout, async () => {
+          const el = await locate(cond.target, timeout);
+          const en = await unlessStale(() => browser.isElementEnabled(el), null);
+          return { done: (type === "enabled") === en, en };
+        });
+        return done ? pass(`Target is ${type}.`) : fail(`Target is ${en ? "enabled" : "disabled"}.`);
       }
       case "attribute_equals": {
         if (!cond.attribute) return skip("No `attribute` given.");
-        const el = await locate(cond.target, timeout);
-        const got = await browser.getElementAttribute(el, cond.attribute);
-        return got === String(v)
+        const { done, got } = await poll(Date.now() + timeout, async () => {
+          const el = await locate(cond.target, timeout);
+          const got = await unlessStale(() => browser.getElementAttribute(el, cond.attribute), null);
+          return { done: got === String(v), got };
+        });
+        return done
           ? pass(`Attribute ${cond.attribute} equals "${v}".`)
           : fail(`Attribute ${cond.attribute} is ${got == null ? "absent" : `"${got}"`}, expected "${v}".`);
       }
@@ -504,11 +510,11 @@ async function execStepInner(step, i) {
   }
   if (ev.outcome === "failed") {
     aborted = i + 1;
-    record(stepResult(scenario, i, "failed", `${lead}Action executed; expectation failed: ${ev.note} [${describeProbe(await exec(visibilityProbeInPage, 300).catch(() => null))}]`, evidence, extra));
+    record(stepResult(scenario, i, "failed", `${lead}Action executed; expectation failed: ${ev.note} [${describeProbe(await exec(visibilityProbeInPage, 300).catch(() => null))}]`, [...evidence, ...(ev.evidence || [])], extra));
   } else if (ev.outcome === "passed") {
     record(stepResult(scenario, i, "passed", `${lead}Action executed; expectation met: ${ev.note}`, [...evidence, ...(ev.evidence || [])], extra));
   } else {
-    record(stepResult(scenario, i, "not_checked", `${lead}Action executed; expectation not evaluated: ${ev.note}`, evidence, extra));
+    record(stepResult(scenario, i, "not_checked", `${lead}Action executed; expectation not evaluated: ${ev.note}`, [...evidence, ...(ev.evidence || [])], extra));
   }
 }
 

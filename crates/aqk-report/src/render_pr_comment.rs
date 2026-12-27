@@ -14,11 +14,7 @@ pub fn render_pr_comment(
     lang: Lang,
 ) -> String {
     let summary = summarize_run_lang(run, gate, require_all_checked, lang);
-    let badge = match summary.release.status {
-        crate::gate::ReleaseStatus::Ready => "READY",
-        crate::gate::ReleaseStatus::Blocked => "BLOCKED",
-        crate::gate::ReleaseStatus::Incomplete => "INCOMPLETE",
-    };
+    let badge = lang.release_status_name(summary.release.status);
 
     let rate = summary
         .overall_pass_rate_percent
@@ -35,14 +31,28 @@ pub fn render_pr_comment(
         summary.run_id, summary.release.reason
     );
 
-    md.push_str("| Metric | Value |\n| --- | --- |\n");
-    md.push_str(&format!("| Pass rate (executed) | {rate}{delta_str} |\n"));
     md.push_str(&format!(
-        "| Checks | {} passed · {} failed · {} not checked · {} N/A |\n",
-        summary.total_passed, summary.total_failed, summary.total_not_checked, summary.total_na
+        "| {} | {} |\n| --- | --- |\n",
+        lang.metric(),
+        lang.value()
     ));
     md.push_str(&format!(
-        "| Open findings | {} P0 · {} P1 · {} P2 · {} P3 |\n",
+        "| {} | {rate}{delta_str} |\n",
+        lang.pr_pass_rate()
+    ));
+    md.push_str(&format!(
+        "| {} | {} |\n",
+        lang.pr_checks(),
+        lang.pr_check_counts(
+            summary.total_passed,
+            summary.total_failed,
+            summary.total_not_checked,
+            summary.total_na
+        )
+    ));
+    md.push_str(&format!(
+        "| {} | {} P0 · {} P1 · {} P2 · {} P3 |\n",
+        lang.open_findings(),
         summary.release.open_critical,
         summary.release.open_major,
         summary.release.open_minor,
@@ -51,12 +61,15 @@ pub fn render_pr_comment(
 
     if let Some(cmp) = comparison {
         md.push_str(&format!(
-            "| Compared to | `{}` (new: {}, resolved: {}, newly failing: {}, newly passing: {}) |\n",
+            "| {} | `{}` ({}) |\n",
+            lang.pr_compared_to(),
             cmp.previous_run_id,
-            cmp.new_findings.len(),
-            cmp.resolved_findings.len(),
-            cmp.newly_failing_checks.len(),
-            cmp.newly_passing_checks.len()
+            lang.pr_comparison(
+                cmp.new_findings.len(),
+                cmp.resolved_findings.len(),
+                cmp.newly_failing_checks.len(),
+                cmp.newly_passing_checks.len()
+            )
         ));
     }
 
@@ -68,7 +81,7 @@ pub fn render_pr_comment(
         .collect();
 
     if !active_findings.is_empty() {
-        md.push_str("\n#### Active Findings\n\n");
+        md.push_str(&format!("\n#### {}\n\n", lang.pr_active_findings()));
         for f in active_findings.iter().take(15) {
             md.push_str(&format!(
                 "- **{}** `{}` — {} (`{}`)\n",
@@ -79,13 +92,13 @@ pub fn render_pr_comment(
             ));
         }
         if active_findings.len() > 15 {
-            md.push_str(&format!("- … and {} more\n", active_findings.len() - 15));
+            md.push_str(&format!("- {}\n", lang.pr_more(active_findings.len() - 15)));
         }
     }
 
     let groups = not_checked_by_reason(run);
     if !groups.is_empty() {
-        md.push_str("\n#### Not Checked\n\n");
+        md.push_str(&format!("\n#### {}\n\n", lang.not_checked()));
         for (reason, ids) in &groups {
             md.push_str(&format!(
                 "- **{}** ({}): {}\n",
@@ -97,7 +110,7 @@ pub fn render_pr_comment(
     }
 
     if !run.warnings.is_empty() {
-        md.push_str("\n#### Warnings\n\n");
+        md.push_str(&format!("\n#### {}\n\n", lang.run_warnings_count()));
         for w in &run.warnings {
             md.push_str(&format!("- {w}\n"));
         }

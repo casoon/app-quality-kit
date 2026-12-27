@@ -14,7 +14,7 @@ summary.
 | Input | Default | Meaning |
 |---|---|---|
 | `version` | the action's tag | `aqk` release to use, e.g. `v0.8.1` (the `v` is optional). Left empty, `…/release-gate@v0.8.1` installs `aqk` v0.8.1; used from a branch or commit, it falls back to the latest release and says so in a notice. |
-| `run-id` | most recently started run | Run to gate on, passed as `--run`. |
+| `run-id` | newest workflow run | Run to gate on, passed as `--run`. |
 | `working-directory` | `.` | Directory that contains `.aqk/`. |
 | `require-all-checked` | `false` | `true` passes `--require-all-checked`: any `not_checked` check makes the gate `INCOMPLETE`. |
 | `verify-attestation` | `true` | Run `gh attestation verify` on the archive. The checksum is always verified. |
@@ -44,7 +44,7 @@ recordings, `run.json`) are **not committed by default**. Pick one:
 
 - **Commit the run you gate on.** Add it explicitly, for example
   `git add -f .aqk/runs/<run-id>/run.json`, and pass `run-id: <run-id>`. Without `run-id` the
-  gate takes the most recently started run in the checkout. Do not commit evidence that
+  gate takes the newest workflow run in the checkout and applies its retests. Do not commit evidence that
   contains secrets or personal data.
 - **Pass it as an artifact.** Upload `.aqk/runs/<run-id>/` from the job that recorded the run
   (`actions/upload-artifact`), download it into `.aqk/runs/` in the gate job

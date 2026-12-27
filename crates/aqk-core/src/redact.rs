@@ -175,17 +175,38 @@ pub fn redact_in_place(text: &mut String) {
     }
 }
 
-/// Masks the free text of a run: check notes and finding text. `save_run` calls it, so every
-/// path that stores a run is covered.
+/// Evidence is a file path or a URL. Only URLs are masked: a masked path would no longer point
+/// to its file.
+fn redact_evidence(evidence: &mut [String]) {
+    for e in evidence.iter_mut().filter(|e| e.contains("://")) {
+        redact_in_place(e);
+    }
+}
+
+/// Masks the free text of a run: warnings, check titles, notes and recorded steps, finding text
+/// and evidence URLs. `save_run` calls it, so every path that stores a run is covered.
 pub fn redact_run(run: &mut RunRecord) {
+    run.warnings.iter_mut().for_each(redact_in_place);
     for check in &mut run.checks {
+        redact_in_place(&mut check.title);
         redact_opt(&mut check.note);
+        redact_evidence(&mut check.evidence);
+        if let Some(step) = &mut check.step {
+            step.target.iter_mut().for_each(redact_json);
+            step.value.iter_mut().for_each(redact_json);
+        }
     }
     for finding in &mut run.findings {
         redact_in_place(&mut finding.title);
         redact_in_place(&mut finding.expected);
         redact_in_place(&mut finding.observed);
         redact_opt(&mut finding.recommendation);
+        finding.steps.iter_mut().for_each(redact_in_place);
+        redact_evidence(&mut finding.evidence);
+        if let Some(acceptance) = &mut finding.acceptance {
+            redact_in_place(&mut acceptance.reason);
+            redact_in_place(&mut acceptance.accepted_by);
+        }
     }
 }
 

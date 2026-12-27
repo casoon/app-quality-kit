@@ -14,7 +14,7 @@ schemas and CLI behaviour.
 - **Reports:** `--format sarif` writes a SARIF 2.1.0 report (`report.sarif`, also included in `--format all`) for GitHub Code Scanning and IDEs; `retested_pass` findings are skipped and active `accepted_risk` findings are emitted as `note`.
 - **Reports:** `--format pr-comment` writes a compact Markdown summary (`pr-comment.md`) with gate status, executed-only pass rate, delta against the previous run, active findings, `not_checked` reasons and warnings.
 - **Reports:** `report.html` renders a visual evidence gallery for checks that carry visual screenshot images.
-- **Trends:** `aqk report --trend` detects and lists flaky checks that flipped between `passed` and `failed` within the trend window.
+- **Trends:** `aqk report --trend` lists flaky checks: checks that failed after they had passed on the same commit.
 
 ### Changed
 
@@ -24,8 +24,19 @@ schemas and CLI behaviour.
 
 ### Fixed
 
+- **Adapters:** the Playwright adapter blocks links, scripts and redirects to hosts outside `testing.allowed_hosts`, not only `navigate` steps; the step fails. Details: [Network bounds](https://casoon.github.io/app-quality-kit/docs/guides/safety/#network-bounds).
+- **Adapters:** `enabled`, `disabled` and `attribute_equals` wait for the state up to `timeout_ms` instead of looking once.
+- **Adapters:** automated runs mask secrets in their JSON evidence, and Playwright step records keep the fixture name instead of the resolved value. Details: [Masking of secrets](https://casoon.github.io/app-quality-kit/docs/guides/safety/#masking-of-secrets).
 - **CI:** run `adapters/playwright/motion-audit.test.mjs` and `adapters/playwright/motion-metrics.test.mjs` in the `site` CI job.
+- **CLI:** `aqk release check` without `--run` evaluates the newest workflow run with its retests applied; a newer scenario, review or retest run no longer hides a blocked one. Details: [Release gate](https://casoon.github.io/app-quality-kit/docs/guides/reports-and-release-gate/#release-gate).
+- **CLI:** `aqk release check` and `aqk report` stop with an error when the run's workflow is missing or invalid, instead of using the default gate.
+- **CLI:** a guided scenario run with a failed step is saved, and `aqk run finding add --check step-NN` works for scenarios of every category.
+- **CLI:** findings of manual reviews and guided scenarios are tied to their check, so minor findings and accepted risks no longer block the gate.
+- **CLI:** `aqk init` accepts project names such as `@acme/app`, `App: Beta` or `2048`.
 - **Core:** map `aqk-motion-rendering-audit` to category `performance` in `skill_category()` instead of falling through to `functional`.
+- **Core:** masking also covers recorded steps, titles, warnings, steps to reproduce and evidence URLs.
+- **Reports:** `--compare` compares with the previous run of the same workflow, scenario and skill (or the retested run) and matches findings by content instead of their ID.
+- **Reports:** finding cards in `report.html` show status, recommendation, steps, evidence and risk acceptance.
 
 ## [0.8.1] - 2026-12-15
 

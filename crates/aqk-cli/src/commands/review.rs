@@ -112,7 +112,7 @@ pub(crate) fn cmd_review_manual(kit_root: &Path, cwd: &Path, skill_query: &str) 
                 title: item.title.clone(),
                 scenario: None,
                 skill: Some(skill.name.clone()),
-                check: Vec::new(),
+                check: vec![item.id.clone()],
                 step: None,
                 platform: Some(current_platform().to_string()),
                 source: Some(ExecutionMode::Manual),

@@ -93,8 +93,10 @@ aqk run retest <run-id>
 
 Creates a new run with `workflow: regression` and `retest_of: <run-id>`. It contains the failed
 checks (reset to `not_checked`) and the open findings of the source run, copied with their ids.
-Re-run the checks, set the outcomes with `aqk run check`, and the release gate evaluates the
-retest on its own. A finding is only fixed once the retest has verified it.
+Re-run the checks, set the outcomes with `aqk run check` and the finding status with
+`aqk run finding status`. `aqk release check` applies these results to the source run, so everything
+the retest did not cover still counts; `--run <retest-id>` evaluates the retest on its own. A finding
+is only fixed once the retest has verified it.
 
 ## Release gate per workflow
 

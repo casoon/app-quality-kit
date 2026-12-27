@@ -4,6 +4,9 @@ use aqk_core::models::{FindingStatus, RunRecord, Severity, WorkflowReleaseGate};
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
+/// File every result is located in: committed and the same for all runs.
+const RESULT_URI: &str = ".aqk/project.yaml";
+
 fn sarif_level(severity: Severity, accepted: bool) -> &'static str {
     if accepted {
         return "note";
@@ -34,7 +37,7 @@ pub fn render_sarif_with_gate(
 
     let mut categories: BTreeSet<&str> = BTreeSet::new();
     let mut results: Vec<Value> = Vec::new();
-    let fallback_uri = format!(".aqk/runs/{}/run.json", run.run_id);
+    let run_uri = format!(".aqk/runs/{}/run.json", run.run_id);
 
     for f in &run.findings {
         if f.status == FindingStatus::RetestedPass {
@@ -52,11 +55,16 @@ pub fn render_sarif_with_gate(
             message.push_str(&format!(" Recommendation: {rec}"));
         }
 
-        let uri = f
+        // The run's files have a different path in every run, which would make every upload a new
+        // alert. They are related locations; the result itself sits on the project file.
+        let related: Vec<Value> = f
             .evidence
-            .first()
+            .iter()
             .map(String::as_str)
-            .unwrap_or(fallback_uri.as_str());
+            .chain([run_uri.as_str()])
+            .map(|uri| json!({ "physicalLocation": { "artifactLocation": { "uri": uri } } }))
+            .collect();
+        let fingerprint = f.fingerprint();
 
         results.push(json!({
             "ruleId": rule_id,
@@ -64,11 +72,14 @@ pub fn render_sarif_with_gate(
             "message": { "text": message },
             "locations": [{
                 "physicalLocation": {
-                    "artifactLocation": { "uri": uri }
+                    "artifactLocation": { "uri": RESULT_URI }
                 }
             }],
+            "relatedLocations": related,
+            // GitHub Code Scanning tracks alerts by `primaryLocationLineHash` only.
             "partialFingerprints": {
-                "aqkFindingId/v1": f.id
+                "primaryLocationLineHash": fingerprint,
+                "aqkFinding/v1": fingerprint
             },
             "properties": {
                 "findingId": f.id,

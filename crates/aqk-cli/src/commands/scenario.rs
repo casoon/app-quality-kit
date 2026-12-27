@@ -12,7 +12,7 @@ use aqk_core::project::{
     current_platform, git_commit_short, load_project, load_scenario, resolve_fixture_template,
     save_run,
 };
-use aqk_core::runs::load_run;
+use aqk_core::runs::{finding_category, load_run};
 use aqk_core::step_cache;
 use chrono::Utc;
 use dialoguer::{Confirm, Input};
@@ -204,16 +204,14 @@ fn cmd_scenario_guided(cwd: &Path, kit_root: Option<&Path>, scenario_id: &str) -
                 .interact_text()?;
             findings.push(Finding {
                 id: format!("AQK-{finding_seq:04}"),
-                category: scenario
-                    .category
-                    .clone()
-                    .unwrap_or_else(|| "functional".to_string()),
+                category: finding_category(scenario.category.as_deref().unwrap_or("functional"))
+                    .to_string(),
                 severity: Severity::Major,
                 status: FindingStatus::Open,
                 title: format!("Scenario '{}' failed at step {step_num}", scenario.id),
                 scenario: Some(scenario.id.clone()),
                 skill: Some("aqk-user-journey-testing".to_string()),
-                check: Vec::new(),
+                check: vec![format!("step-{step_num:02}")],
                 step: Some(step_num as u32),
                 platform: Some(current_platform().to_string()),
                 source: Some(ExecutionMode::Guided),

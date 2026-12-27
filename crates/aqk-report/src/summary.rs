@@ -1,7 +1,7 @@
 use crate::gate::{ReleaseEvaluation, evaluate_release_lang};
 use crate::i18n::Lang;
 use aqk_core::models::{
-    CheckOutcome, NotCheckedReason, Resolution, RunRecord, WorkflowReleaseGate,
+    CheckOutcome, Finding, NotCheckedReason, Resolution, RunRecord, WorkflowReleaseGate,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -38,7 +38,9 @@ pub struct RunComparison {
     pub previous_run_id: String,
     pub current_run_id: String,
     pub pass_rate_delta: Option<f64>,
+    /// IDs in the current run.
     pub new_findings: Vec<String>,
+    /// IDs in the previous run.
     pub resolved_findings: Vec<String>,
     pub newly_failing_checks: Vec<String>,
     pub newly_passing_checks: Vec<String>,
@@ -158,6 +160,22 @@ pub fn summarize_run_lang(
     }
 }
 
+/// IDs of the open findings of `run` that are not among the open findings of `other`. Findings
+/// are matched by [`Finding::fingerprint`]: every run numbers its findings from `AQK-0001`.
+fn open_only_in(run: &RunRecord, other: &RunRecord) -> Vec<String> {
+    let known: BTreeSet<String> = other
+        .findings
+        .iter()
+        .filter(|f| f.status.is_open())
+        .map(Finding::fingerprint)
+        .collect();
+    run.findings
+        .iter()
+        .filter(|f| f.status.is_open() && !known.contains(&f.fingerprint()))
+        .map(|f| f.id.clone())
+        .collect()
+}
+
 pub fn compare_runs(previous: &RunRecord, current: &RunRecord) -> RunComparison {
     let prev_summary = summarize_run(previous, false);
     let curr_summary = summarize_run(current, false);
@@ -169,22 +187,6 @@ pub fn compare_runs(previous: &RunRecord, current: &RunRecord) -> RunComparison 
         (Some(p), Some(c)) => Some(((c - p) * 10.0).round() / 10.0),
         _ => None,
     };
-
-    let prev_open: BTreeSet<String> = previous
-        .findings
-        .iter()
-        .filter(|f| f.status.is_open())
-        .map(|f| f.id.clone())
-        .collect();
-    let curr_open: BTreeSet<String> = current
-        .findings
-        .iter()
-        .filter(|f| f.status.is_open())
-        .map(|f| f.id.clone())
-        .collect();
-
-    let new_findings = curr_open.difference(&prev_open).cloned().collect();
-    let resolved_findings = prev_open.difference(&curr_open).cloned().collect();
 
     let prev_checks: BTreeMap<&str, CheckOutcome> = previous
         .checks
@@ -208,8 +210,8 @@ pub fn compare_runs(previous: &RunRecord, current: &RunRecord) -> RunComparison 
         previous_run_id: previous.run_id.clone(),
         current_run_id: current.run_id.clone(),
         pass_rate_delta,
-        new_findings,
-        resolved_findings,
+        new_findings: open_only_in(current, previous),
+        resolved_findings: open_only_in(previous, current),
         newly_failing_checks,
         newly_passing_checks,
     }

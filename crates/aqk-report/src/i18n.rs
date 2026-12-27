@@ -199,6 +199,60 @@ impl Lang {
     pub fn evidence(self) -> &'static str {
         self.pick("Evidence", "Belege")
     }
+    pub fn visual_evidence(self) -> &'static str {
+        self.pick("Visual Evidence", "Visuelle Belege")
+    }
+
+    pub fn pr_pass_rate(self) -> &'static str {
+        self.pick("Pass rate (executed)", "Erfolgsquote (ausgeführt)")
+    }
+    pub fn pr_checks(self) -> &'static str {
+        self.pick("Checks", "Prüfpunkte")
+    }
+    pub fn pr_check_counts(
+        self,
+        passed: usize,
+        failed: usize,
+        not_checked: usize,
+        na: usize,
+    ) -> String {
+        match self {
+            Self::En => {
+                format!("{passed} passed · {failed} failed · {not_checked} not checked · {na} N/A")
+            }
+            Self::De => format!(
+                "{passed} bestanden · {failed} fehlgeschlagen · {not_checked} nicht geprüft · {na} nicht anwendbar"
+            ),
+        }
+    }
+    pub fn pr_compared_to(self) -> &'static str {
+        self.pick("Compared to", "Verglichen mit")
+    }
+    pub fn pr_comparison(
+        self,
+        new: usize,
+        resolved: usize,
+        failing: usize,
+        passing: usize,
+    ) -> String {
+        match self {
+            Self::En => format!(
+                "new: {new}, resolved: {resolved}, newly failing: {failing}, newly passing: {passing}"
+            ),
+            Self::De => format!(
+                "neu: {new}, behoben: {resolved}, neu fehlgeschlagen: {failing}, neu bestanden: {passing}"
+            ),
+        }
+    }
+    pub fn pr_active_findings(self) -> &'static str {
+        self.pick("Active Findings", "Aktive Befunde")
+    }
+    pub fn pr_more(self, n: usize) -> String {
+        match self {
+            Self::En => format!("… and {n} more"),
+            Self::De => format!("… und {n} weitere"),
+        }
+    }
 
     pub fn trend_title(self) -> &'static str {
         self.pick("Quality Trend", "Qualitätsverlauf")

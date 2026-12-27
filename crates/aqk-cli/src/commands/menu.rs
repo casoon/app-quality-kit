@@ -1,12 +1,11 @@
 use crate::cli::WorkflowAction;
 use crate::commands::common::require_kit_root;
+use crate::commands::release::{evaluate_project, print_verdict};
 use crate::commands::review::cmd_review_manual;
 use crate::commands::video::cmd_create as cmd_video_create;
 use crate::commands::workflow::cmd_workflow;
 use anyhow::Result;
-use aqk_core::project::{list_runs, load_latest_run, load_project};
-use aqk_core::runs::release_gate_for;
-use aqk_report::evaluate_release_with_gate;
+use aqk_core::project::{list_runs, load_project};
 use dialoguer::{Input, Select};
 use std::path::Path;
 
@@ -54,10 +53,7 @@ pub(crate) fn run_interactive_menu(cwd: &Path) -> Result<()> {
             cmd_video_create(cwd, scenario, None)
         }
         8 => {
-            let (_, latest) = load_latest_run(cwd)?;
-            let gate = release_gate_for(Some(&kit_root), cwd, &latest);
-            let eval = evaluate_release_with_gate(&latest, &gate, false);
-            println!("Release Gate [{}]: {}", eval.status, eval.reason);
+            print_verdict(&evaluate_project(cwd, false)?);
             Ok(())
         }
         9 => cmd_workflow(

@@ -38,6 +38,31 @@ pub fn skill_category(skill_name: &str) -> &'static str {
     }
 }
 
+/// Categories `finding.schema.json` allows.
+const FINDING_CATEGORIES: [&str; 11] = [
+    "functional",
+    "usability",
+    "visual",
+    "accessibility",
+    "keyboard",
+    "data_integrity",
+    "error_handling",
+    "performance",
+    "cross_platform",
+    "security",
+    "documentation",
+];
+
+/// Finding category for a check category. Scenario checks carry the scenario's topic
+/// (`navigation`, `crud`, ...), which is no finding category: such findings are `functional`.
+pub fn finding_category(check_category: &str) -> &str {
+    if FINDING_CATEGORIES.contains(&check_category) {
+        check_category
+    } else {
+        "functional"
+    }
+}
+
 pub fn new_run_id() -> String {
     format!(
         "run-{}-{}",
@@ -353,7 +378,7 @@ pub fn add_finding(
             .find(|c| &c.id == id)
             .with_context(|| format!("Check '{id}' not found in run '{}'.", run.run_id))?
             .category;
-        check_category.get_or_insert_with(|| category.clone());
+        check_category.get_or_insert_with(|| finding_category(category).to_string());
     }
     let mut seen = std::collections::HashSet::new();
     new.check.retain(|id| seen.insert(id.clone()));
@@ -490,20 +515,50 @@ pub fn build_finding_retest_run(source: &RunRecord, finding_id: &str) -> Result<
     })
 }
 
-/// The blocking rule of the run's workflow. Falls back to the default rule when
-/// the run has no workflow, the workflow cannot be found, or it defines no gate.
+/// Applies the results of a retest run to its source run, so the gate sees the source run as it
+/// stands after the retest. Checks the retest did not evaluate and findings it left open keep
+/// the state of the source run; findings the retest added are appended.
+pub fn apply_retest(source: &mut RunRecord, retest: &RunRecord) {
+    for check in &retest.checks {
+        if check.outcome == CheckOutcome::NotChecked {
+            continue;
+        }
+        if let Some(c) = source.checks.iter_mut().find(|c| c.id == check.id) {
+            *c = check.clone();
+        }
+    }
+    for finding in &retest.findings {
+        let same = finding.fingerprint();
+        match source.findings.iter_mut().find(|f| f.fingerprint() == same) {
+            Some(f) if !finding.status.is_open() => *f = finding.clone(),
+            Some(_) => {}
+            None => source.findings.push(finding.clone()),
+        }
+    }
+}
+
+/// The blocking rule of the run's workflow. A run without a workflow and a workflow without a
+/// gate use the default rule. A workflow that is missing or invalid is an error: the default
+/// rule could be weaker than the one the run was made for.
 pub fn release_gate_for(
     kit_root: Option<&Path>,
     project_root: &Path,
     run: &RunRecord,
-) -> WorkflowReleaseGate {
-    let (Some(kit_root), Some(workflow)) = (kit_root, run.workflow.as_deref()) else {
-        return WorkflowReleaseGate::default();
+) -> Result<WorkflowReleaseGate> {
+    let Some(workflow) = run.workflow.as_deref() else {
+        return Ok(WorkflowReleaseGate::default());
     };
-    load_workflow(kit_root, project_root, workflow)
-        .ok()
-        .and_then(|wf| wf.release_gate)
-        .unwrap_or_default()
+    let gate = kit_root
+        .context("AQK kit files not found.")
+        .and_then(|kit_root| load_workflow(kit_root, project_root, workflow))
+        .with_context(|| {
+            format!(
+                "Cannot determine the release gate of run '{}': its workflow '{workflow}' could not be loaded",
+                run.run_id
+            )
+        })?
+        .release_gate;
+    Ok(gate.unwrap_or_default())
 }
 
 /// One check of a workflow run set from an automated run by [`import_automated`].

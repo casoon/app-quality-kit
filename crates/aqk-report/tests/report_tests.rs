@@ -854,19 +854,17 @@ fn sarif_maps_severities_skips_retested_and_marks_accepted_risk() {
     assert_eq!(results[0]["level"], "error");
     assert_eq!(
         results[0]["locations"][0]["physicalLocation"]["artifactLocation"]["uri"],
-        "evidence/a11y.json"
+        ".aqk/project.yaml"
     );
-    assert_eq!(
-        results[0]["partialFingerprints"]["aqkFindingId/v1"],
-        "AQK-0001"
-    );
+    let related = |r: &serde_json::Value, i: usize| {
+        r["relatedLocations"][i]["physicalLocation"]["artifactLocation"]["uri"].clone()
+    };
+    assert_eq!(related(&results[0], 0), "evidence/a11y.json");
+    assert_eq!(results[0]["properties"]["findingId"], "AQK-0001");
 
     assert_eq!(results[1]["ruleId"], "aqk/visual");
     assert_eq!(results[1]["level"], "warning");
-    assert_eq!(
-        results[1]["locations"][0]["physicalLocation"]["artifactLocation"]["uri"],
-        ".aqk/runs/run-sarif/run.json"
-    );
+    assert_eq!(related(&results[1], 0), ".aqk/runs/run-sarif/run.json");
 
     assert_eq!(results[2]["ruleId"], "aqk/performance");
     assert_eq!(results[2]["level"], "note");
@@ -927,15 +925,77 @@ fn pr_comment_includes_gate_delta_and_active_findings() {
 fn html_report_renders_visual_evidence_gallery() {
     let mut visual = check("vis-01", CheckOutcome::Failed);
     visual.title = "Header layout".into();
+    // Evidence paths are relative to the project root, report.html lies in the run directory.
     visual.evidence = vec![
-        "evidence/visual-header.png".into(),
-        "evidence/visual-header-diff.png".into(),
+        ".aqk/runs/run-vis/evidence/visual-header.png".into(),
+        "shots/visual-header-diff.png".into(),
     ];
     let run = sample_run("run-vis", vec![visual], vec![]);
     let html = render_html(&run, false);
     assert!(html.contains("<h2>Visual Evidence</h2>"));
     assert!(html.contains("src=\"evidence/visual-header.png\""));
-    assert!(html.contains("src=\"evidence/visual-header-diff.png\""));
+    assert!(html.contains("src=\"../../../shots/visual-header-diff.png\""));
+    let german = render_html_lang(&run, &WorkflowReleaseGate::default(), false, Lang::De);
+    assert!(german.contains("<h2>Visuelle Belege</h2>"));
+}
+
+#[test]
+fn html_finding_card_shows_status_recommendation_steps_and_evidence() {
+    let mut f = finding_for(Some("c1"), Severity::Major, FindingStatus::RetestedPass);
+    f.recommendation = Some("Use <button>".into());
+    f.steps = vec!["Open settings".into()];
+    f.evidence = vec!["shots/a.png".into()];
+    let run = sample_run("run-card", vec![check("c1", CheckOutcome::Passed)], vec![f]);
+    let html = render_html(&run, false);
+    for part in [
+        "class=\"finding resolved\"",
+        "<strong>Status:</strong> retested_pass",
+        "Use &lt;button&gt;",
+        "<li>Open settings</li>",
+        "<strong>Evidence:</strong> shots/a.png",
+    ] {
+        assert!(html.contains(part), "missing {part}");
+    }
+}
+
+#[test]
+fn findings_are_matched_by_content_not_by_their_id_in_the_run() {
+    let titled = |id: &str, title: &str| {
+        let mut f = finding_for(Some("c1"), Severity::Major, FindingStatus::Open);
+        f.id = id.into();
+        f.title = title.into();
+        f
+    };
+    let checks = || vec![check("c1", CheckOutcome::Failed)];
+    let prev = sample_run(
+        "run-a",
+        checks(),
+        vec![
+            titled("AQK-0001", "Save fails"),
+            titled("AQK-0002", "Crash"),
+        ],
+    );
+    let curr = sample_run(
+        "run-b",
+        checks(),
+        vec![titled("AQK-0001", "Typo"), titled("AQK-0002", "Save fails")],
+    );
+    let cmp = compare_runs(&prev, &curr);
+    assert_eq!(cmp.new_findings, ["AQK-0001"]);
+    assert_eq!(cmp.resolved_findings, ["AQK-0002"]);
+
+    let fingerprints = |run: &RunRecord| -> Vec<String> {
+        let raw = aqk_report::render_sarif(run, false).unwrap();
+        let v: serde_json::Value = serde_json::from_str(&raw).unwrap();
+        let results = v["runs"][0]["results"].as_array().unwrap().clone();
+        results
+            .iter()
+            .map(|r| r["partialFingerprints"]["primaryLocationLineHash"].to_string())
+            .collect()
+    };
+    let (prev, curr) = (fingerprints(&prev), fingerprints(&curr));
+    assert_eq!(prev[0], curr[1]);
+    assert_ne!(prev[0], curr[0]);
 }
 
 #[test]
@@ -964,4 +1024,26 @@ fn trend_detects_flaky_checks() {
     assert!(render_trend_html(&trend, Lang::En).contains("<h2>Flaky Checks</h2>"));
     let json = render_trend_json(&trend, Lang::En).unwrap();
     assert!(json.contains("\"flaky_checks\""));
+}
+
+#[test]
+fn trend_flaky_needs_the_same_scenario_and_commit_and_a_fail_after_a_pass() {
+    use CheckOutcome::{Failed, Passed};
+    let run = |day: i64, scenario: &str, commit: &str, outcome: CheckOutcome| {
+        let (mut run, gate) = trend_run("r", day, vec![check("step-01", outcome)], vec![]);
+        run.run_id = format!("r{day}");
+        run.scenario = Some(scenario.into());
+        run.git_commit = Some(commit.into());
+        (run, gate)
+    };
+    let flaky =
+        |runs: &[(RunRecord, WorkflowReleaseGate)]| build_trend(runs, Lang::En).flaky_checks;
+
+    assert!(flaky(&[run(0, "login", "a", Passed), run(1, "export", "a", Failed)]).is_empty());
+    assert!(flaky(&[run(0, "login", "a", Failed), run(1, "login", "a", Passed)]).is_empty());
+    assert!(flaky(&[run(0, "login", "a", Passed), run(1, "login", "b", Failed)]).is_empty());
+    assert_eq!(
+        flaky(&[run(1, "login", "a", Failed), run(0, "login", "a", Passed)]),
+        ["login/step-01"]
+    );
 }

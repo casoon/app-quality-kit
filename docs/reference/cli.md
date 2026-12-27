@@ -39,7 +39,7 @@ order: 1
 | `aqk report [<run-id>] [--format md\|html\|json\|sarif\|pr-comment\|all] [--compare]` | write reports for a run (default: the latest) |
 | `aqk report latest [--format md\|html\|json\|sarif\|pr-comment\|all] [--compare]` | same, always for the latest run |
 | `aqk report --trend [--last N] [--workflow ID] [--scenario ID] [--format md\|html\|json\|all]` | trend report over the last N (default 10) matching runs in chronological order, written to `.aqk/trend/`; see [Reports and release gate](../../guides/reports-and-release-gate/) |
-| `aqk release check [--run RUN-ID] [--require-all-checked]` | evaluate the release gate of the given run (default: the most recently started run), using the blocking rule of the run's workflow; exit 1 unless `READY` |
+| `aqk release check [--run RUN-ID] [--require-all-checked]` | evaluate the release gate of the given run (default: the newest workflow run with its retests applied; a blocked run of another workflow is reported first), using the blocking rule of the run's workflow; exit 1 unless `READY` |
 | `aqk issues export --repo OWNER/NAME --approve` | create GitHub Issues for confirmed findings |
 
 Runs that are not valid JSON or fail `run.schema.json` are skipped by every command that lists

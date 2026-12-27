@@ -24,7 +24,14 @@ behaviour, evidence and recommendation. Unchecked items are listed grouped by th
 **Pass rates count executed checks only** (`passed / (passed + failed)`). A category in which
 nothing was executed shows *not checked* instead of a percentage.
 
-`--compare` prints the change in pass rate and the findings that are new or no longer open.
+`--compare` prints the change in pass rate and the findings that are new or no longer open. A run is
+compared with the run it retests, otherwise with the previous run of the same workflow, scenario
+and skill; `pr-comment` uses the same run. Findings are matched by scenario, checks and title, because
+every run numbers its findings from `AQK-0001`.
+
+In `report.sarif` every result is located in `.aqk/project.yaml`, with the evidence and `run.json` as
+related locations. The path and the fingerprint stay the same from run to run, so GitHub Code
+Scanning recognises a finding again instead of opening a new alert.
 
 ### Trend across runs
 
@@ -48,7 +55,9 @@ the report lists them oldest first. It contains:
   category or title names motion, rendering, LoAF, CLS, animation, compositor or jank), and how
   many of them failed. These counts are informational: they never change the pass rate, which
   stays `passed / (passed + failed)` and ignores `not_checked` and `na`;
-- **flaky checks**: check IDs that flipped between `passed` and `failed` within the window.
+- **flaky checks**: checks that failed after they had passed on the same commit, within the same
+  workflow, scenario and skill. A check that was fixed (`failed`, then `passed`) or fails on a later
+  commit is not listed.
 
 With no matching run the command prints a message and writes nothing; with one run it writes the
 timeline and says that a trend needs at least two runs. The report language follows
@@ -69,7 +78,14 @@ aqk release check --require-all-checked
 | `INCOMPLETE` | nothing passed; any check is `not_checked` while the workflow sets `require_all_checked` (all bundled workflows do) or `--require-all-checked` is given; or fewer checks are evaluated than the workflow's `min_checked` share |
 | `READY` | every finding of a blocking severity is `retested_pass` or a valid `accepted_risk`, and all executed checks passed or tied to a non-blocking finding |
 
-The blocking rule comes from the `release_gate` of the run's workflow (`block_on`, `require_all_checked`, `min_checked`; see [Recording runs](../recording-runs/)). A run without a workflow, or a workflow without `release_gate`, uses the default.
+Without `--run` the gate evaluates the newest run of a workflow. A run of a single scenario or skill
+does not stand for a release and only counts when the project has no workflow run. Retest runs
+(`retest_of`) are applied to the run they retest: a check or finding the retest verified replaces the
+one of the source run, everything else keeps its state. If the newest run of another workflow is
+`BLOCKED`, the gate reports that run; clear it with a retest, or name the run to gate on with `--run`,
+which evaluates exactly that run.
+
+The blocking rule comes from the `release_gate` of the run's workflow (`block_on`, `require_all_checked`, `min_checked`; see [Recording runs](../recording-runs/)). A run without a workflow, or a workflow without `release_gate`, uses the default. If the run's workflow file is missing or invalid, `aqk release check` and `aqk report` stop with an error instead of using the default, and `--trend` skips the run with a warning.
 
 The gate enforces retest for all findings: `wont_fix` and `duplicate` do not clear it, only `retested_pass` does. An accepted `wont_fix` minor still passes under the default rule and blocks only if the workflow blocks on `minor`. The reason names the statuses, e.g. `1 P1 Major finding(s) not retested (wont_fix)`.
 
