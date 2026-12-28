@@ -200,6 +200,11 @@
           ],
           "description": "Action input. Objects: emulate { reduced_motion, cpu_throttle, viewport }, scroll_sweep { step_px, pause_ms, cycles }, idle_wait { duration_ms } (or a number of ms)."
         },
+        "dialog": {
+          "type": "string",
+          "enum": ["accept", "dismiss"],
+          "description": "Answer to a native dialog (confirm, prompt, alert) this step opens. A confirm or prompt without an answer is dismissed and the step is not_checked. Playwright only."
+        },
         "expect": { "$ref": "#/$defs/expectation" },
         "note": { "type": "string" },
         "caption": { "type": "string" }

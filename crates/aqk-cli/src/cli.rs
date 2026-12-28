@@ -213,8 +213,9 @@ pub(crate) enum ScenarioAction {
         guided: bool,
         #[arg(long)]
         automated: bool,
-        #[arg(long, value_enum, default_value = "webdriverio")]
-        driver: DriverArg,
+        /// Default: playwright for web projects, else `drivers.regression` of project.yaml if it is one of these, else webdriverio
+        #[arg(long, value_enum)]
+        driver: Option<DriverArg>,
         /// With --automated: start no session, record every check as not_checked
         #[arg(long)]
         dry_run: bool,
@@ -534,7 +535,7 @@ pub(crate) enum ReleaseAction {
     Check {
         #[arg(long)]
         require_all_checked: bool,
-        /// Run to evaluate (default: the most recently started run)
+        /// Run to evaluate (default: the newest workflow run with its retests applied; a blocked run of another workflow comes first)
         #[arg(long)]
         run: Option<String>,
     },

@@ -778,13 +778,16 @@ const GUARD_PAGE: &str = r#"<!doctype html><html lang="en"><title>Guard</title><
 <a href="http://blocked.invalid/">Leave</a> <a href="/redirect">Redirect</a>
 <a href="/other">Stay</a> <a target="_blank" href="http://blocked.invalid/">New window</a>
 <iframe title="Embed" src="http://blocked.invalid/embed"></iframe> <button disabled aria-busy="true">Save</button>
+<button onclick="if (confirm('Delete it?')) this.textContent = 'Deleted'">Delete</button>
+<button onclick="alert('Hello'); this.textContent = 'Greeted'">Greet</button>
 <img src="data:," data-info="token=abc123secret">
 <script>setTimeout(() => {
   const b = document.querySelector("button");
   b.disabled = false; b.setAttribute("aria-busy", "false");
 }, 900)</script></main></html>"#;
 
-/// Serves [`GUARD_PAGE`]; `/redirect` answers with a redirect to a host that is not allowed.
+/// Serves [`GUARD_PAGE`]; `/redirect` answers with a redirect to a host that is not allowed,
+/// `/missing` and `/boom` serve the page with HTTP 404 and 500.
 fn serve_guard_page() -> String {
     use std::io::{Read, Write};
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -795,6 +798,10 @@ fn serve_guard_page() -> String {
             let n = stream.read(&mut buf).unwrap_or(0);
             let head = if buf[..n].starts_with(b"GET /redirect ") {
                 "302 Found\r\nLocation: http://blocked.invalid/"
+            } else if buf[..n].starts_with(b"GET /missing ") {
+                "404 Not Found\r\nContent-Type: text/html"
+            } else if buf[..n].starts_with(b"GET /boom ") {
+                "500 Internal Server Error\r\nContent-Type: text/html"
             } else {
                 "200 OK\r\nContent-Type: text/html"
             };
@@ -874,6 +881,107 @@ fn live_links_and_redirects_to_other_hosts_fail_the_step() {
     );
     assert_eq!(outcome(&run, "step-01"), CheckOutcome::NotChecked);
     assert!(note(&run, "step-01").contains("redirects to http://blocked.invalid/"));
+}
+
+#[test]
+fn run_without_app_url_is_not_checked_and_starts_no_reset() {
+    let tmp = tempdir().unwrap();
+    init_project(tmp.path(), "NoUrl", "web", "npm run dev").unwrap();
+    let mut cfg = load_project(tmp.path()).unwrap();
+    assert!(cfg.application.url.is_none());
+    cfg.testing.reset_command = Some("echo reset > reset-ran".to_string());
+    let scenario = serde_json::json!({
+        "id": "no-url", "title": "No URL", "objective": "No URL",
+        "steps": [{ "action": "screenshot" }]
+    });
+    let run = run_automated_scenario_recorded(
+        &repo_root(),
+        tmp.path(),
+        &cfg,
+        &serde_json::from_value(scenario).unwrap(),
+        AutomatedDriver::Playwright,
+        false,
+        false,
+    )
+    .unwrap();
+    assert_eq!(outcome(&run, "step-01"), CheckOutcome::NotChecked);
+    assert!(!tmp.path().join("reset-ran").exists());
+}
+
+#[test]
+fn live_http_error_pages_fail_unless_the_step_expects_them() {
+    let url = serve_guard_page();
+    let heading = serde_json::json!({ "type": "visible", "target": { "role": "heading" } });
+    let in_url = serde_json::json!({ "type": "url_contains", "value": "/missing" });
+    for (path, expect, want) in [
+        ("/missing", None, CheckOutcome::Failed),
+        ("/boom", None, CheckOutcome::Failed),
+        // The URL is right on a broken page, too; its content says that the error page is meant.
+        ("/missing", Some(in_url), CheckOutcome::Failed),
+        ("/missing", Some(heading), CheckOutcome::Passed),
+    ] {
+        let mut step = serde_json::json!({ "action": "navigate", "value": path });
+        if let Some(e) = &expect {
+            step["expect"] = e.clone();
+        }
+        let (_tmp, run) = run_on(&url, serde_json::json!({ "steps": [step] }));
+        if !runnable(&run) {
+            return;
+        }
+        assert_eq!(outcome(&run, "step-01"), want, "{path} {expect:?}");
+        assert!(note(&run, "step-01").contains("HTTP "));
+    }
+
+    // An error at the app's own address: nothing was tested, unless the scenario opens a page first.
+    let boom = format!("{url}boom");
+    let (_tmp, run) = run_on(
+        &boom,
+        serde_json::json!({ "steps": [{ "action": "screenshot" }] }),
+    );
+    assert_eq!(outcome(&run, "step-01"), CheckOutcome::NotChecked);
+    assert!(note(&run, "step-01").contains("answered HTTP 500"));
+    let (_tmp, run) = run_on(
+        &boom,
+        serde_json::json!({ "steps": [{ "action": "navigate", "value": "/" }] }),
+    );
+    assert_eq!(outcome(&run, "step-01"), CheckOutcome::Passed);
+}
+
+#[test]
+fn live_native_dialogs_are_answered_as_the_step_says() {
+    let url = serve_guard_page();
+    let click = |name: &str, dialog: Option<&str>, then: &str| {
+        let mut step = serde_json::json!({
+            "action": "click", "target": { "role": "button", "label": name },
+            "expect": { "type": "visible", "target": { "role": "button", "label": then }, "timeout_ms": 1000 }
+        });
+        if let Some(d) = dialog {
+            step["dialog"] = d.into();
+        }
+        let scenario = serde_json::json!({ "steps": [step, { "action": "screenshot" }] });
+        run_on(&url, scenario).1
+    };
+
+    let run = click("Delete", Some("accept"), "Deleted");
+    if !runnable(&run) {
+        return;
+    }
+    assert_eq!(outcome(&run, "step-01"), CheckOutcome::Passed);
+    assert!(note(&run, "step-01").contains("confirm dialog \"Delete it?\" accepted"));
+    let step = run.checks[0].step.as_ref().unwrap();
+    assert_eq!(step.dialog.as_deref(), Some("accept"));
+
+    let run = click("Delete", Some("dismiss"), "Delete");
+    assert_eq!(outcome(&run, "step-01"), CheckOutcome::Passed);
+
+    // No answer given: neither a pass nor a failure of the app.
+    let run = click("Delete", None, "Deleted");
+    assert_eq!(outcome(&run, "step-01"), CheckOutcome::NotChecked);
+    assert!(note(&run, "step-01").contains("dialog: accept"));
+    assert_eq!(outcome(&run, "step-02"), CheckOutcome::NotChecked);
+
+    let run = click("Greet", None, "Greeted");
+    assert_eq!(outcome(&run, "step-01"), CheckOutcome::Passed);
 }
 
 #[test]

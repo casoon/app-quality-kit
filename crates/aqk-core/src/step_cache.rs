@@ -310,6 +310,7 @@ mod tests {
             target: Some(target),
             value: None,
             fixture: None,
+            dialog: None,
         }
     }
 

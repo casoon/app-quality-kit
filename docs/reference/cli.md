@@ -15,7 +15,7 @@ order: 1
 | `aqk install --agent codex\|claude\|cursor\|gemini\|agents [--global]` | copy the `aqk-*` skills into the project or home directory |
 | `aqk skills list` | list skills with their descriptions |
 | `aqk review <skill> [--manual\|--agent]` | guided checklist (default) or the hand-over for an agent |
-| `aqk scenario run <id> [--guided\|--automated] [--driver webdriverio\|playwright] [--dry-run]` | guided (default) or automated run; Playwright executes live, `--dry-run` records everything as `not_checked` |
+| `aqk scenario run <id> [--guided\|--automated] [--driver webdriverio\|playwright] [--dry-run]` | guided (default) or automated run; without `--driver` web projects use Playwright, others `drivers.regression` or WebdriverIO; runs are live, `--dry-run` records everything as `not_checked` |
 | `aqk scenario extract <run-id> [--name ID] [--out FILE] [--force]` | build a scenario from the `passed` steps with evidence of a run; typed values become fixture references; see [Scenarios](../../guides/scenarios/#extract-a-scenario-from-a-run) |
 | `aqk scenario cache list` | list the cached step resolutions (scenario, step, target, verifying run, app state); see [Scenarios](../../guides/scenarios/#step-cache) |
 | `aqk scenario cache clear [<scenario>]` | delete the step cache of a scenario, or of all |

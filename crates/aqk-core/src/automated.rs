@@ -57,6 +57,16 @@ impl AutomatedDriver {
             Self::Playwright => "playwright",
         }
     }
+
+    /// The driver of a run without `--driver`. The WebdriverIO adapter only starts Tauri apps, so a
+    /// web project always gets Playwright, whatever `drivers.regression` says.
+    pub fn for_project(project: &ProjectConfig) -> Self {
+        match project.drivers.regression.as_deref() {
+            _ if project.project.framework == "web" => Self::Playwright,
+            Some("playwright") => Self::Playwright,
+            _ => Self::WebdriverIo,
+        }
+    }
 }
 
 pub fn run_fixture_reset(project_root: &Path, project: &ProjectConfig) -> Result<Option<String>> {
@@ -177,6 +187,12 @@ pub fn run_automated_scenario_recorded(
 
     let blocked = if !command_exists("node") {
         Some("Node.js not installed; automated driver could not execute.".to_string())
+    } else if driver == AutomatedDriver::Playwright && !dry_run && project.application.url.is_none()
+    {
+        Some(
+            "application.url is not set in .aqk/project.yaml; the adapter was not started. Set it to the address the app under test is served at."
+                .to_string(),
+        )
     } else {
         project
             .application

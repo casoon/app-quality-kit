@@ -6,6 +6,31 @@ schemas and CLI behaviour.
 
 ## [Unreleased]
 
+### Breaking
+
+- **Adapters:** a Playwright run without `application.url` is `not_checked` instead of testing whatever runs on `localhost:1420`.
+- **Adapters:** in Playwright runs, `navigate` and `restart_app` fail when the page answers with an HTTP error, unless the step's `expect` describes that page; an app that answers its start URL with an error is `not_checked`. Details: [Playwright](https://casoon.github.io/app-quality-kit/docs/guides/automated-runs/#playwright-web-ui).
+- **Adapters:** a Playwright step that opens a `confirm` or `prompt` is `not_checked` until the scenario says how to answer it with `dialog`; before, the dialog was dismissed silently.
+
+### Added
+
+- **Scenarios:** `dialog: accept` or `dialog: dismiss` on a step answers the native dialog it opens (Playwright).
+
+### Changed
+
+- **CLI:** `aqk scenario run --automated` without `--driver` uses Playwright for web projects and `drivers.regression` for others, instead of always WebdriverIO.
+- **Adapters:** the WebdriverIO adapter installs exact versions of its npm dependencies.
+- **Contributors:** lockfiles for the Playwright and WebdriverIO adapters, and a dependency audit of the Rust crates in CI.
+
+### Fixed
+
+- **CLI:** `aqk init` writes Playwright drivers, the platform `web` and a hint for `application.url` for web projects, not the Tauri drivers.
+- **CLI:** the help of `aqk release check --run` names the run that is evaluated by default.
+
+### Security
+
+- **CLI:** `serde_json` 1.0.157 fixes RUSTSEC-2026-0649, RUSTSEC-2026-0650 and RUSTSEC-2026-0659.
+
 ## [0.9.0] - 2026-12-27
 
 ### Breaking

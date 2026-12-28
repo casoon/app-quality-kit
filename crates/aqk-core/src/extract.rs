@@ -182,6 +182,7 @@ fn step_of(
             target,
             value: None,
             fixture: None,
+            dialog: None,
         },
         ev.screenshot.is_some(),
     ))
@@ -321,6 +322,7 @@ pub fn extract_scenario(
             action: rec.action,
             target,
             value,
+            dialog: rec.dialog,
             expect: None,
             note,
             caption: None,

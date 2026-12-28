@@ -96,6 +96,11 @@
                 "type": "string",
                 "minLength": 1,
                 "description": "Name of the scenario fixture holding the typed value (fill, select, upload)."
+              },
+              "dialog": {
+                "type": "string",
+                "enum": ["accept", "dismiss"],
+                "description": "Answer the scenario gives to a native dialog the step opens."
               }
             }
           }

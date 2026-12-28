@@ -71,7 +71,7 @@ jobs:
 
       - name: Install adapter dependencies
         working-directory: adapters/webdriverio
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
 
       - name: Live check
         shell: bash

@@ -6,6 +6,9 @@ order: 2
 
 `aqk init` writes this file; it is validated against `schemas/project.schema.json` on every load.
 
+For a Tauri app it looks like this; a web project gets `platform: [web]`, Playwright for all drivers and a
+commented `application.url` to fill in.
+
 ```yaml
 project:
   name: my-app
@@ -51,8 +54,9 @@ publishing:
 | Field | Meaning |
 | --- | --- |
 | `application.start` | command that starts the app in test mode |
+| `application.url` | address the running app is served at; required for Playwright runs, which are `not_checked` without it. `aqk init` leaves it to you, because a guessed address could belong to another app |
 | `application.binary` | built debug/test binary of a Tauri app, used by the WebdriverIO adapter (relative to the project root); see [Automated runs](../../guides/automated-runs/#webdriverio-tauri-desktop) |
-| `drivers` | which adapter is used for what (`tauri-mcp`, `webdriverio`, `playwright`) |
+| `drivers` | which adapter is used for what (`tauri-mcp`, `webdriverio`, `playwright`); `regression` is the default driver of automated runs, except for web projects, which always use Playwright |
 | `testing.reset_before_run`, `testing.reset_command` | reset fixtures before automated runs; the command runs in the project root |
 | `testing.allow_production_data` | must stay `false`; `aqk` refuses to run otherwise |
 | `testing.allowed_hosts` | extra hosts automated and agent runs may open: `host`, `host:port` or `*.host` (subdomains only). Local hosts (`localhost`, `127.0.0.1`, `::1`, `*.localhost`, `*.test`) are always allowed. Never list production; see [Safety](../../guides/safety/) |

@@ -14,7 +14,8 @@ aqk init
 
 This creates `.aqk/` with `project.yaml`, a sample scenario `scenarios/smoke-check.yaml`, folders
 for fixtures, baselines and tests, and a `.gitignore` that keeps `runs/` out of Git. Adjust
-`project.yaml` – at least `application.start` and `review.language`. See
+`project.yaml` – at least `application.start`, `review.language` and, for a web app, `application.url`: without
+it automated runs are `not_checked`. See
 [Project config](../../reference/project-config/).
 
 Without flags, `init` detects the package manager from the lockfile (`pnpm-lock.yaml`, `yarn.lock`,
