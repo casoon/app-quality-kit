@@ -71,6 +71,7 @@ pub(crate) fn cmd_run(cwd: &Path, action: RunAction) -> Result<()> {
                     target: target.transpose()?,
                     value: value.map(serde_json::Value::String),
                     fixture,
+                    dialog: None,
                 };
                 set_step_check(
                     &mut run,

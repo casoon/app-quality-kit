@@ -10,6 +10,9 @@ aqk scenario run create-record --automated --driver playwright --dry-run   # no 
 aqk scenario run create-record --automated --driver webdriverio            # Tauri desktop app
 ```
 
+Without `--driver`, web projects (`project.framework: web`) run with Playwright; other projects use
+`drivers.regression` of `.aqk/project.yaml` if it names `playwright` or `webdriverio`, else WebdriverIO.
+
 `aqk` resets fixtures (`testing.reset_command`; not for `--dry-run` or when the adapter's
 dependencies are missing), hands the scenario as JSON to
 `adapters/<driver>/run-scenario.mjs` and stores the `CheckResult[]` the adapter returns.
@@ -28,8 +31,28 @@ resolve from (kit directory or embedded copy) and the exact directory to run `np
 instead of `adapters/playwright`. See [Installation](../../getting-started/installation/#kit-directory-and-adapters).
 
 Start your dev server and set `application.url` in `.aqk/project.yaml` (e.g. `http://localhost:1420`);
-the adapter opens it in Chromium and does not start the server itself. If the URL is not reachable,
-every check is `not_checked`.
+the adapter opens it in Chromium and does not start the server itself. If the URL is not set, not reachable
+or answers with an HTTP error (4xx, 5xx), every check is `not_checked`. An app without a page at its base
+URL is fine when the scenario starts with a `navigate` step.
+
+**HTTP errors.** A `navigate` or `restart_app` step whose page answers with an HTTP error is `failed`. If the
+error page is what you test, describe its content in the step's `expect` (`visible`, `text_contains`,
+`text_equals`, `attribute_equals`, `enabled` or `disabled`); then the expectation decides. Error pages
+reached through a link or a form are not recognized by their status: give such a step an `expect`.
+
+**Native dialogs.** `dialog: accept` or `dialog: dismiss` on a step answers the `confirm`, `prompt` or
+`alert` it opens (a `prompt` is accepted with its default value):
+
+```yaml
+- action: click
+  target: { role: button, label: Delete }
+  dialog: accept
+  expect: { type: hidden, target: { text: Demo Asset 001 } }
+```
+
+A `confirm` or `prompt` without an answer in the scenario is dismissed, and the step and everything after it
+are `not_checked`. An `alert` is always closed. The note of the step names the dialog; `dialog` does not
+require that one opens. Dialogs built in HTML (`role: dialog`) are ordinary page content.
 
 **Steps** run as browser actions: `navigate`, `click`, `double_click`, `right_click`, `fill`, `clear`,
 `select`, `check`, `uncheck`, `press`, `hover`, `scroll`, `wait`, `upload`, `resize_window`,
@@ -185,7 +208,8 @@ neither as passed nor failed (the note says how many). Automated checks find onl
 accessibility issues.
 
 `@axe-core/playwright` and `axe-core` are MPL-2.0 licensed. They are installed from npm as dev
-dependencies of the adapter (pinned versions) and are not bundled or modified by the kit.
+dependencies of the adapter (pinned versions). The unmodified axe-core that `aqk axe serve` hands to agent
+sessions is bundled separately (`vendor/axe-core`).
 
 ## Step cache replay
 
@@ -246,7 +270,8 @@ Anything the adapter cannot do or cannot start is `not_checked`, never `passed`.
 `restart_app` is managed by the adapter (`adapters/webdriverio/restart.mjs`), because
 `@wdio/tauri-service` starts the embedded app once per run and has no restart API (and
 `browser.reloadSession()` alone keeps the process). The adapter sets an in-memory marker in the page,
-looks up the app process that listens on the embedded WebDriver port (`lsof`) and checks that it is
+looks up the app process that listens on the embedded WebDriver port (`lsof`, on Windows
+`Get-NetTCPConnection`) and checks that it is
 your binary, terminates it (SIGTERM, SIGKILL after 5 s), waits for the port to be free, starts the
 same binary again with the service's launch environment (`TAURI_WEBDRIVER_PORT`,
 `WDIO_EMBEDDED_SERVER=true`), waits until the WebDriver server answers, and opens a new session. It
@@ -255,8 +280,8 @@ end of the run. The app data directory is never touched, so persistent storage s
 
 If any stage fails (process not found, not terminable, port not freed, app not starting or not ready,
 marker still there) the step and everything after it are `not_checked` with the precise reason.
-`restart_app` is `not_checked` with "adapter-managed restart not supported" on Windows and other
-platforms. Limitation: the launch mirrors the internals of `@wdio/tauri-service` 1.5.1 (isolated in
+On platforms other than macOS, Linux and Windows `restart_app` is `not_checked` with "adapter-managed
+restart not supported". Limitation: the launch mirrors the internals of `@wdio/tauri-service` 1.5.1 (isolated in
 `buildLaunch`); re-check it when the service is updated. `persisted_after_restart` then looks for its
 `target` (with `value`: containing that text) in the restarted app and is `passed` only with a
 screenshot as evidence, `failed` when the value is missing.
@@ -338,7 +363,7 @@ The whole session may take 60 minutes by default; set `AQK_SESSION_TIMEOUT_MS` (
 environment of `aqk` to change it. When it runs out, the remaining checks are `not_checked` with
 `session ended: timeout after <duration>`.
 
-Stays `not_checked`: `upload`, `command_exit_zero`, `custom`. Differences to Playwright: `no_console_errors` only sees errors after the adapter's hook
+Stays `not_checked`: `upload`, steps with `dialog`, `command_exit_zero`, `custom`. Differences to Playwright: `no_console_errors` only sees errors after the adapter's hook
 was installed (session start or last `navigate`); `visual_baseline` captures the viewport, not the
 full page.
 
@@ -384,6 +409,6 @@ own display or desktop space, and do not cover it with a full-screen terminal. P
 `setTimeout` in the app instead of `requestAnimationFrame` only hides the problem.
 
 The adapters stay in TypeScript and JavaScript; they are not reimplemented in Rust. Their configuration
-is in `adapters/webdriverio/wdio.conf.ts` and `adapters/playwright/playwright.config.ts`. A static
+is in `adapters/webdriverio/wdio.conf.mjs` and `adapters/playwright/playwright.config.ts`. A static
 example page and scenarios used by the tests live in `adapters/playwright/fixtures/`; the Tauri
 fixture app is in `adapters/webdriverio/fixtures/tauri-app/`.

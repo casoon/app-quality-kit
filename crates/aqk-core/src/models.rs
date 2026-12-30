@@ -255,6 +255,8 @@ pub struct StepRecord {
     pub value: Option<serde_json::Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fixture: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dialog: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -615,6 +617,9 @@ pub struct ScenarioStep {
     pub target: Option<serde_json::Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub value: Option<serde_json::Value>,
+    /// Answer to a native dialog the step opens: `accept` or `dismiss`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dialog: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub expect: Option<serde_json::Value>,
     #[serde(skip_serializing_if = "Option::is_none")]

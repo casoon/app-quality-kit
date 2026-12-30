@@ -46,13 +46,25 @@ jobs:
       - name: Install adapter dependencies and Chromium
         working-directory: adapters/playwright
         run: |
-          npm install --no-audit --no-fund
+          npm ci --no-audit --no-fund
           npx playwright install --with-deps chromium
       # One test at a time: some of them measure frame times.
       - name: Run live tests
         env:
           AQK_REQUIRE_LIVE_TESTS: "1"
         run: cargo test -p aqk-core --test playwright_adapter -- --test-threads=1
+
+  audit:
+    name: Dependency audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
+      # Fails on known vulnerabilities; unmaintained or yanked crates are only warnings.
+      - run: cargo audit
 
   site:
     name: Site

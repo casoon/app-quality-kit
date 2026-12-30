@@ -32,7 +32,8 @@ steps:
 `{{fixture.<key>}}` is replaced with the fixture value. Targets are a string or an object with
 `label`, `role`, `test_id`, `selector` or `text`. Actions include `navigate`, `click`, `fill`,
 `select`, `press`, `resize_window`, `restart_app`, `screenshot` and `assert`; see the schema for
-the full list and the expectation types. The web steps `emulate`, `scroll_sweep` and `idle_wait`
+the full list and the expectation types. `dialog: accept` or `dialog: dismiss` on a step answers a native
+`confirm`, `prompt` or `alert`; see [Automated runs](../automated-runs/#playwright-web-ui). The web steps `emulate`, `scroll_sweep` and `idle_wait`
 (see [Motion and rendering](../automated-runs/#motion-and-rendering)) take an object as `value`:
 
 ```yaml

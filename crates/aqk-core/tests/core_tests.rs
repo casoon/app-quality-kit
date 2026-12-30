@@ -446,6 +446,7 @@ fn video_bundle_accepts_trace_written_by_the_webdriverio_adapter() {
         action: action.to_string(),
         target: target.map(|t| serde_json::json!({ "label": t })),
         value: None,
+        dialog: None,
         expect: None,
         note: None,
         caption: None,

@@ -45,12 +45,21 @@ export function firstLine(e) {
 export function stepRecord(s) {
   const rec = { action: s.action };
   if (s.target != null) rec.target = s.target;
+  if (s.dialog != null) rec.dialog = s.dialog;
   if (s.value != null) {
     const m = typeof s.value === "string" ? /^\{\{fixture\.([^{}]+)\}\}$/.exec(s.value) : null;
     if (m) rec.fixture = m[1];
     else if (!TYPED_ACTIONS.includes(s.action) && typeof s.value !== "object") rec.value = s.value;
   }
   return rec;
+}
+
+const PAGE_CONTENT = ["visible", "text_contains", "text_equals", "attribute_equals", "enabled", "disabled", "custom"];
+
+/** Whether an `expect` says what a page shows: a URL, an absent element or a count also fits a broken page. */
+export function describesErrorPage(expect) {
+  const e = normalizeExpect(expect);
+  return e != null && PAGE_CONTENT.includes(e.type);
 }
 
 export function normalizeExpect(e) {

@@ -118,6 +118,17 @@ pub fn init_project(
         };
         let quoted =
             |s: &str| -> Result<String> { Ok(serde_yaml_ng::to_string(s)?.trim_end().to_string()) };
+        // A web app has no desktop driver; its address is not guessed, another app could be running there.
+        let (url, platform, primary, regression) = if framework == "web" {
+            (
+                "  # url: http://localhost:5173  # required: the address `start` serves the app at\n",
+                "web",
+                "playwright",
+                "playwright",
+            )
+        } else {
+            ("", "macos, windows, linux", "tauri-mcp", "webdriverio")
+        };
         let (name, framework, start_cmd) = (quoted(name)?, quoted(framework)?, quoted(start_cmd)?);
         let content = format!(
             r#"project:
@@ -127,11 +138,11 @@ pub fn init_project(
 
 application:
   start: {start_cmd}
-  platform: [macos, windows, linux]
+{url}  platform: [{platform}]
 
 drivers:
-  primary: tauri-mcp
-  regression: webdriverio
+  primary: {primary}
+  regression: {regression}
   frontend: playwright
 
 testing:
@@ -423,6 +434,25 @@ mod init_defaults_tests {
         let p = dir.join(rel);
         fs::create_dir_all(p.parent().unwrap()).unwrap();
         fs::write(p, content).unwrap();
+    }
+
+    #[test]
+    fn drivers_of_a_new_project_fit_its_framework() {
+        use crate::automated::AutomatedDriver;
+        for (framework, regression, driver) in [
+            ("web", "playwright", AutomatedDriver::Playwright),
+            ("tauri", "webdriverio", AutomatedDriver::WebdriverIo),
+        ] {
+            let tmp = tempfile::tempdir().unwrap();
+            init_project(tmp.path(), "demo", framework, "npm run dev").unwrap();
+            let mut cfg = load_project(tmp.path()).unwrap();
+            assert_eq!(cfg.drivers.regression.as_deref(), Some(regression));
+            assert_eq!(AutomatedDriver::for_project(&cfg), driver);
+            assert_eq!(cfg.application.platform == ["web"], framework == "web");
+            // Web projects set up by an older version still name WebdriverIO.
+            cfg.drivers.regression = Some("webdriverio".to_string());
+            assert_eq!(AutomatedDriver::for_project(&cfg), driver);
+        }
     }
 
     #[test]

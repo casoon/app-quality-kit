@@ -9,7 +9,7 @@ export default defineConfig({
   testDir: "./tests",
   snapshotPathTemplate: "{arg}/{testFilePath}-{projectName}{ext}",
   use: {
-    baseURL: process.env.AQK_APP_URL || "http://localhost:1420",
+    baseURL: process.env.AQK_APP_URL,
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
   },

@@ -669,6 +669,7 @@ mod tests {
             action: action.to_string(),
             target: target.map(|t| serde_json::json!(t)),
             value: None,
+            dialog: None,
             expect: None,
             note: None,
             caption: caption.map(str::to_string),

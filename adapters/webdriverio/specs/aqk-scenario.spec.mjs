@@ -341,6 +341,7 @@ async function selectOptions(el, wanted) {
 async function runStep(step, i, T = {}) {
   const t = step.target;
   const v = step.value;
+  if (step.dialog) return { unsupported: true, note: "Answering native dialogs (`dialog`) is not supported by the WebdriverIO adapter; do this step manually." };
   switch (step.action) {
     case "navigate": {
       const dest = typeof v === "string" ? v : typeof t === "string" ? t : "";

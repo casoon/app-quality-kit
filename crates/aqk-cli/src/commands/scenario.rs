@@ -24,7 +24,7 @@ pub(crate) fn cmd_run(
     scenario: String,
     guided: bool,
     automated: bool,
-    driver: DriverArg,
+    driver: Option<DriverArg>,
     dry_run: bool,
     record: bool,
 ) -> Result<()> {
@@ -34,8 +34,9 @@ pub(crate) fn cmd_run(
         let proj = load_project(cwd)?;
         let sc = load_scenario(cwd, Some(&kr), &scenario)?;
         let drv = match driver {
-            DriverArg::Webdriverio => AutomatedDriver::WebdriverIo,
-            DriverArg::Playwright => AutomatedDriver::Playwright,
+            Some(DriverArg::Webdriverio) => AutomatedDriver::WebdriverIo,
+            Some(DriverArg::Playwright) => AutomatedDriver::Playwright,
+            None => AutomatedDriver::for_project(&proj),
         };
         let dry = dry_run || std::env::var("AQK_DRY_RUN").is_ok_and(|v| v == "1");
         let run = run_automated_scenario_recorded(&kr, cwd, &proj, &sc, drv, dry, record)?;
@@ -186,6 +187,9 @@ fn cmd_scenario_guided(cwd: &Path, kit_root: Option<&Path>, scenario_id: &str) -
         );
         if let Some(note) = &step.note {
             println!("  Note: {note}");
+        }
+        if let Some(answer) = &step.dialog {
+            println!("  Dialog: {answer}");
         }
         if let Some(exp) = &step.expect {
             println!("  Expected: {exp}");

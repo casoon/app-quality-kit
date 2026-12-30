@@ -33,7 +33,13 @@ pub(crate) fn cmd_init(
         relative(&dir, cwd).display()
     );
     println!("Next steps:");
-    println!("  1. Review .aqk/project.yaml");
+    if framework == "web" {
+        println!(
+            "  1. Review .aqk/project.yaml and set application.url (required for automated runs)"
+        );
+    } else {
+        println!("  1. Review .aqk/project.yaml");
+    }
     println!("  2. Run `aqk doctor` to verify tools and safety");
     println!("  3. Run `aqk review usability --manual` or `aqk` for the interactive menu");
     Ok(())

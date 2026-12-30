@@ -10,7 +10,8 @@
  *
  * Environment:
  *   AQK_SCENARIO_JSON  scenario as JSON (required)
- *   AQK_APP_URL        base URL of the running web app (default http://localhost:1420)
+ *   AQK_APP_URL        base URL of the running web app; without it everything is `not_checked` (no guessed
+ *                      default: another app could be running there)
  *   AQK_PROJECT_ROOT   project directory; evidence paths are written relative to it
  *   AQK_DRY_RUN=1      do not start a browser; everything is `not_checked`
  *   AQK_RECORD=1       record a video (Playwright `recordVideo`) and write an interaction trace
@@ -44,6 +45,7 @@ import {
   resolveFixtures,
   stepId,
   stepRecord,
+  describesErrorPage,
 } from "./helpers.mjs";
 import { createMotionRunner } from "./motion-runner.mjs";
 
@@ -62,7 +64,7 @@ const scenario = {
 };
 const category = scenario.category || "functional";
 const adapterDir = dirname(fileURLToPath(import.meta.url));
-const baseUrl = process.env.AQK_APP_URL || "http://localhost:1420";
+const baseUrl = process.env.AQK_APP_URL;
 const allowedHosts = (process.env.AQK_ALLOWED_HOSTS ??
   "localhost,127.0.0.1,::1,*.localhost,*.test").split(",").map((h) => h.trim().toLowerCase()).filter(Boolean);
 const dryRun = process.env.AQK_DRY_RUN === "1";
@@ -126,6 +128,11 @@ if (dryRun) {
         : "@playwright/test not installed in adapters/playwright (run `npm install` there to enable live execution); dry run.",
     ),
   );
+  process.exit(0);
+}
+
+if (!baseUrl) {
+  emit(allNotChecked("No app URL given (AQK_APP_URL): set `application.url` in .aqk/project.yaml to the address of the app under test."));
   process.exit(0);
 }
 
@@ -194,6 +201,20 @@ const guard = {
 };
 await guardNavigation(context, page, guard);
 watchNewWindows(context, page, guard);
+let currentStep = steps[0]; // its `dialog` answers native dialogs; the first step's also covers the initial load
+let dialogNote = ""; // the last dialog the current step opened, and how it was answered
+let unansweredDialog = null; // a confirm/prompt the scenario gives no answer for, until a step reports it
+context.on("dialog", (dialog) => {
+  const kind = dialog.type();
+  const answer = currentStep?.dialog;
+  const text = `${kind} dialog "${dialog.message().slice(0, 120)}"`;
+  if (!answer && (kind === "confirm" || kind === "prompt")) unansweredDialog ??= text;
+  // An alert has one button, and leaving the page is what the step asked for.
+  const accept = answer ? answer === "accept" : kind === "alert" || kind === "beforeunload";
+  dialogNote = `${text} ${accept ? "accepted" : "dismissed"}. `;
+  const done = accept ? dialog.accept(kind === "prompt" ? dialog.defaultValue() : undefined) : dialog.dismiss();
+  done.catch(() => {}); // the page is already gone
+});
 const sinceStart = () => Date.now() - videoT0;
 const consoleErrors = [];
 page.on("console", (m) => {
@@ -387,6 +408,30 @@ function reportBlockedNavigation(i) {
   results[i] = { ...results[i], outcome: "failed", note };
 }
 
+/** A dialog without an answer in the scenario was dismissed: the step did not do what it describes. */
+function reportUnansweredDialog(i) {
+  if (!unansweredDialog || i < 0) return;
+  const note = `The step opened a ${unansweredDialog} and the scenario does not say how to answer it; it was dismissed. Set \`dialog: accept\` or \`dialog: dismiss\` on the step.`;
+  unansweredDialog = null;
+  if (notPerformed || (aborted && aborted !== i + 1)) return;
+  aborted = null;
+  notPerformed = i + 1;
+  results[i] = { ...results[i], outcome: "not_checked", note };
+}
+
+// ---- HTTP errors -------------------------------------------------------------------------
+
+const httpStatus = (response) => response?.status() ?? 0; // no response: same-document navigation
+
+/** Fails a page load answered with an HTTP error, unless the step's `expect` describes that error page. */
+function checkResponse(response, step) {
+  const status = httpStatus(response);
+  if (status < 400) return undefined;
+  const what = `HTTP ${status} from ${response.url()}.`;
+  if (describesErrorPage(step.expect)) return { note: `${what} ` };
+  throw new Error(`${what} If the step is meant to open this error page, add an \`expect\` for its content.`);
+}
+
 // ---- step execution ----------------------------------------------------------------------
 
 const stepCache = parseStepCache(process.env.AQK_STEP_CACHE_JSON);
@@ -401,8 +446,7 @@ async function runStep(step, i, T = { timeout: 5000 }) {
       if (!hostAllowed(href)) {
         throw new Error(`Navigation to ${href} blocked: host is neither local nor listed in testing.allowed_hosts.`);
       }
-      await page.goto(href);
-      return;
+      return checkResponse(await page.goto(href), step);
     }
     case "open_navigation": // in a web app a navigation entry is a link or a button
     case "click": return void (await locate(t).click(T));
@@ -456,9 +500,9 @@ async function runStep(step, i, T = { timeout: 5000 }) {
       // The same page is reused so a recording stays one video.
       await page.evaluate(() => { try { sessionStorage.clear(); } catch { /* opaque origin */ } });
       await page.goto("about:blank");
-      await page.goto(baseUrl);
+      const response = await page.goto(baseUrl);
       restarted = true;
-      return;
+      return startFailed ? undefined : checkResponse(response, step);
     }
     default:
       return { unsupported: true };
@@ -475,8 +519,9 @@ if (needsMotion) {
 }
 
 // Reachability: never run steps against a dead server.
+let startStatus;
 try {
-  await page.goto(baseUrl, { timeout: 10000 });
+  startStatus = httpStatus(await page.goto(baseUrl, { timeout: 10000 }));
 } catch (e) {
   await browser.close();
   if (blockedNavigation) {
@@ -484,6 +529,14 @@ try {
     process.exit(0);
   }
   emit(allNotChecked(`App not reachable at ${baseUrl} (start the dev server or set the project's application.url): ${firstLine(e)}`));
+  process.exit(0);
+}
+
+// An app may have no page at its base URL; then the scenario has to open one before it does anything else.
+const startFailed = startStatus >= 400;
+if (startFailed && steps.find((s) => !["emulate", "resize_window"].includes(s.action))?.action !== "navigate") {
+  await browser.close();
+  emit(allNotChecked(`${baseUrl} answered HTTP ${startStatus}; the app was not tested. Fix the app or application.url, or start the scenario with a \`navigate\` step.`));
   process.exit(0);
 }
 
@@ -523,6 +576,7 @@ async function execStep(step, i) {
   }
   let evidence = [];
   let how; // { resolution, target, note? } of the target that performed the action
+  dialogNote = "";
   try {
     how = await performCacheFirst(step, stepCache.get(i), (s, t) => runStep(s, i, t));
     const r = how.value;
@@ -551,7 +605,15 @@ async function execStep(step, i) {
     return;
   }
   const extra = { resolution: how.resolution, target: how.resolution === "cache" ? how.target : undefined };
-  const lead = how.note ? `${how.note} ` : how.resolution === "cache" ? "Cached target used. " : "";
+  if (unansweredDialog) {
+    // Its effect did not happen, so there is nothing to expect; reportUnansweredDialog() writes the note.
+    results.push(stepResult(i, "not_checked", undefined, evidence, extra));
+    return;
+  }
+  const noDialog = step.dialog && !dialogNote ? "No dialog had opened when the action finished. " : "";
+  const lead =
+    (how.note ? `${how.note} ` : how.resolution === "cache" ? "Cached target used. " : "") +
+    (how.value?.note ?? "") + dialogNote + noDialog;
   const exp = normalizeExpect(step.expect);
   if (!exp) {
     results.push(stepResult(i, "passed", `${lead}Action executed.`, evidence, extra));
@@ -571,12 +633,15 @@ async function execStep(step, i) {
 
 for (let i = 0; i < steps.length; i++) {
   const step = steps[i];
+  reportUnansweredDialog(i - 1);
   reportBlockedNavigation(i - 1);
+  currentStep = step;
   const skipped = Boolean(aborted || notPerformed);
   const startMs = sinceStart();
   const bbox = skipped ? null : await boundingBoxOf(step);
   await execStep(step, i);
   if (!skipped && MAY_NAVIGATE.includes(step.action)) await page.waitForTimeout(50); // the request follows the event
+  reportUnansweredDialog(i);
   reportBlockedNavigation(i);
   if (record && !skipped && stepHoldMs > 0) await page.waitForTimeout(stepHoldMs);
   const res = results[results.length - 1];
@@ -595,6 +660,7 @@ for (let i = 0; i < steps.length; i++) {
   }
 }
 
+reportUnansweredDialog(steps.length - 1);
 reportBlockedNavigation(steps.length - 1);
 
 if (!aborted && !notPerformed && assertions.some((a) => a && typeof a === "object" && a.type === "rendering_budget")) {
